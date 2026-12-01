@@ -368,7 +368,7 @@ document.addEventListener("change",ev=>{const t=ev.target;
   if(t.dataset.ui){J.setUI(t.dataset.ui,t.type==="checkbox"?t.checked:t.value);J.render()}});
 document.addEventListener("input",ev=>{const t=ev.target;
   if(t.closest("form[data-hold]")){S.hold=t.closest("form[data-hold]").id;J.holdRefresh.forEach(f=>f());return}
-  if(t.dataset.ui&&(t.tagName==="TEXTAREA"||(t.tagName==="INPUT"&&!["date","month","checkbox","file"].includes(t.type)))){J.setUI(t.dataset.ui,t.value);clearTimeout(J._ft);J._ft=setTimeout(()=>{const id=t.id,pos=t.selectionStart;J.render();const el=document.getElementById(id);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}},280)}});
+  if(t.dataset.ui&&(t.tagName==="TEXTAREA"||(t.tagName==="INPUT"&&!["date","month","checkbox","file"].includes(t.type)))){J.setUI(t.dataset.ui,t.value);clearTimeout(J._ft);J._ft=setTimeout(()=>{const id=t.id,ui=t.dataset.ui,pos=t.selectionStart;J.render();const el=(id&&document.getElementById(id))||document.querySelector('[data-ui="'+ui+'"]');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}},280)}});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("#overlay").innerHTML)J.closeDrawer()});
 J.act("switchmod",el=>J.go(el.value));
 J.act("modmenu",()=>{J.drawer({title:"All modules",body:`<div class="nav">${MODS.filter(m=>J.canSee(m.id)).map(m=>`<button type="button" data-go="${m.id}" data-a2="close">${ICON(m.icon)}<span>${esc(m.label)}</span></button>`).join("")}</div>`});document.querySelectorAll("#drawerForm [data-go]").forEach(b=>b.addEventListener("click",()=>J.closeDrawer()))});
