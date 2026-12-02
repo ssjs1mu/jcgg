@@ -381,7 +381,7 @@ J.act("impTemplate",()=>{const t=T[ui().type];const head=t.grid&&ui().opt?.forma
 let impBusy=false;
 J.act("impGo",async el=>{const U=ui(),t=T[U.type];if(impBusy||!U.recs)return toast("Import already running — please wait");const recs=U.recs.filter(r=>!r.err.length&&r.inc!==false);if(!recs.length&&!U.recs.some(r=>r.dupId))return;impBusy=true;el.disabled=true;const prog=document.getElementById("impProg");let done=0;J.busy.start("Importing "+(U.file||"data"),recs.length);
   const log={id:"imp-"+uid(),docs:{},notes:[],add(c,id){(this.docs[c]??=[]).includes(id)||this.docs[c].push(id)},note(n){this.notes.push(n)},tick(n=1){done+=n;J.busy.set(Math.min(done,recs.length),recs.length);if(prog)prog.textContent="Saving… "+Math.min(done,recs.length)+" / "+recs.length}};
-  try{await t.commit(recs,U.opt,log);await J.store.put("meta",{id:log.id,type:U.type,file:U.file,rows:recs.length,at:Date.now(),docs:log.docs,notes:log.notes});
+  try{await J.bulk(()=>t.commit(recs,U.opt,log));await J.store.put("meta",{id:log.id,type:U.type,file:U.file,rows:recs.length,at:Date.now(),docs:log.docs,notes:log.notes});
     U.done="Imported "+recs.length+" rows from "+U.file+"."+(log.notes.length?" "+log.notes.join(" · ")+".":"")+" You can undo this from Import history.";U.recs=null;U.step=2;toast("Import finished")}
   catch(e){U.err="Stopped after "+done+" rows: "+(e.message||e.code||"error")+". Rows saved so far are listed in Import history.";await J.store.put("meta",{id:log.id,type:U.type,file:U.file,rows:done,at:Date.now(),docs:log.docs,notes:log.notes,partial:true}).catch(()=>{})}
   impBusy=false;J.busy.end();J.render()});
