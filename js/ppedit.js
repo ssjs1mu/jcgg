@@ -62,6 +62,7 @@ J.act("ppEdit",el=>{if(J.readOnly?.())return;const [date,no]=el.dataset.x.split(
       const after=snap(u);if(JSON.stringify(after)===JSON.stringify(before)&&fd.note.trim()===(o.edit?.note||""))return "Nothing has changed.";
       await J.ppLogAdd({kind:o.manual?"manual-edit":"edit",date,no:o.no,note:fd.note.trim(),before:show(before),after:show(after)})}
     try{await locked(day)}catch(e){return e?.frozen||/frozen|passcode/i.test(e?.message||"")?"This day is frozen — unlock it with the passcode first.":(e.message||"Could not unlock")}
+    if(!o.manual&&J.ppIsHouseName)u.house=!!J.ppIsHouseName(u);// the staff / house flag follows the corrected customer, not the name Petpooja printed
     const orders=day.orders.map(x=>String(x.no)===no?u:x);if(fd.saveCl&&!fd.restore)await J.safe(()=>saveClient(u.name,u.phone));await J.safe(()=>save(date,orders),"Correction saved");setTimeout(()=>J.ppDayDrawer(date),250)}})});
 // ---- add a bill ----
 J.act("ppAddBill",el=>{if(J.readOnly?.())return;const [date0,amt0,mode0]=(el.dataset.x||"").split("|");const date=date0||today();
