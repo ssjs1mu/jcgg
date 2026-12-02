@@ -23,7 +23,7 @@ async function saveSvc(id,list){const a=getA(id);const n={...a,svc:list};await J
 const usedCount=sid=>{let n=0;for(const v of J.D?.vs||J.all("vouchers"))for(const l of arr(v.lines))if(l.s===sid)n++;return n};
 function refillPicker(head,sel){const el=document.getElementById("f-svc");if(!el)return;el.innerHTML=J._microOpts(head,sel||"");el.value=sel||"";el.dataset.prev=el.value;el.dispatchEvent(new Event("change",{bubbles:true}))}
 function closeOv(){document.getElementById("mc-ov")?.remove()}
-function microDialog(head,id){closeOv();const a=getA(head);if(!a)return;const list=svcOf(head);const c=id?list.find(x=>x.id===id):null;if(id&&!c)return;const used=c?usedCount(c.id):0;
+function microDialog(head,id,onDone){closeOv();const after=sid=>onDone?onDone(sid):refillPicker(head,sid);const a=getA(head);if(!a)return;const list=svcOf(head);const c=id?list.find(x=>x.id===id):null;if(id&&!c)return;const used=c?usedCount(c.id):0;
   const ov=document.createElement("div");ov.id="mc-ov";ov.className="qa-ov";
   ov.innerHTML=`<div class="qa-box" role="dialog" aria-modal="true"><h3>${c?"Edit":"Add"} micro-category</h3><p class="hint" style="margin-top:0">Under <b>${esc(a.name)}</b>${a.cat?` · ${esc(a.cat)}`:""}</p>
    <label class="f">Name<input id="mc-name" value="${esc(c?.name||"")}" placeholder="e.g. Hotel Swagath"></label>
@@ -36,10 +36,10 @@ function microDialog(head,id){closeOv();const a=getA(head);if(!a)return;const li
   ov.addEventListener("click",e=>{if(e.target===ov)closeOv()});ov.querySelector("#mc-x").onclick=closeOv;
   ov.addEventListener("keydown",e=>{if(e.key==="Escape")closeOv();if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();ov.querySelector("#mc-ok").click()}});
   ov.querySelector("#mc-ok").onclick=async()=>{const name=ov.querySelector("#mc-name").value.trim();if(!name)return toast("Enter a name.");
-    const dup=list.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==c?.id);if(dup&&!c){closeOv();refillPicker(head,dup.id);return toast("“"+dup.name+"” already exists — selected it.")}
+    const dup=list.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==c?.id);if(dup&&!c){closeOv();after(dup.id);return toast("“"+dup.name+"” already exists — selected it.")}
     const rec={...(c||{id:"svc-"+J.uid(),active:true,provider:""}),name,no:ov.querySelector("#mc-no").value.trim(),words:ov.querySelector("#mc-words").value.trim(),budget:+ov.querySelector("#mc-bud").value||0,active:true};
-    const out=c?list.map(x=>x.id===c.id?rec:x):[...list,rec];const ok=await J.safe(()=>saveSvc(head,out));if(ok===false)return;closeOv();refillPicker(head,rec.id);toast((c?"Updated ":"Added ")+"“"+name+"”")};
-  ov.querySelector("#mc-del")?.addEventListener("click",async()=>{const out=used?list.map(x=>x.id===c.id?{...x,active:false}:x):list.filter(x=>x.id!==c.id);await J.safe(()=>saveSvc(head,out));closeOv();refillPicker(head,"");toast(used?"“"+c.name+"” hidden (history kept)":"Deleted “"+c.name+"”")})}
+    const out=c?list.map(x=>x.id===c.id?rec:x):[...list,rec];const ok=await J.safe(()=>saveSvc(head,out));if(ok===false)return;closeOv();after(rec.id);toast((c?"Updated ":"Added ")+"“"+name+"”")};
+  ov.querySelector("#mc-del")?.addEventListener("click",async()=>{const out=used?list.map(x=>x.id===c.id?{...x,active:false}:x):list.filter(x=>x.id!==c.id);await J.safe(()=>saveSvc(head,out));closeOv();after("");toast(used?"“"+c.name+"” hidden (history kept)":"Deleted “"+c.name+"”")})}
 J.microDialog=microDialog;
 document.addEventListener("focusin",e=>{const s=e.target;if(s?.id==="f-svc")s.dataset.prev=s.value},true);
 document.addEventListener("change",e=>{const s=e.target;if(!s)return;
