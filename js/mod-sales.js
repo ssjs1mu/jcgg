@@ -118,7 +118,7 @@ J.ppCheck=(fileOs,file)=>{const iss=[];const add=(t,no,d,why)=>iss.push({t,no,d,
   if(fileOs?.length){const fd=new Set(fileOs.map(o=>o.date).filter(Boolean)),fm=new Map(fileOs.map(o=>[String(o.no),o]));
     for(const {o,d} of appO){if(!fd.has(d))continue;const f=fm.get(String(o.no));
       if(!f){if(!o.manual)add("In app, not in Petpooja file",o.no,d,"₹"+inr0.format(o.net)+" "+(o.status||""));continue}
-      if(o.edit&&sg(f)!==sg(o.edit.orig||o))add("Corrected in app — Petpooja differs",o.no,d,"app ₹"+inr0.format(o.net)+" · Petpooja ₹"+inr0.format(f.net)+(o.edit.note?" · "+o.edit.note:""));
+      if(o.edit&&sg(f)!==sg(o.edit.orig||o)&&o.edit.ack!==f.net)add("Corrected in app — Petpooja differs",o.no,d,"app ₹"+inr0.format(o.net)+" · Petpooja ₹"+inr0.format(f.net)+(o.edit.note?" · "+o.edit.note:""));
       else if(!o.edit&&sg(f)!==sg(o))add("Differs from Petpooja",o.no,d,"app ₹"+inr0.format(o.net)+" · Petpooja ₹"+inr0.format(f.net))}
     const have=new Set(appO.map(x=>String(x.o.no)));const ns=fileOs.map(o=>+o.no).filter(n=>n>0);if(ns.length){const mn=Math.min(...ns),mx=Math.max(...ns);for(let n=mn;n<=mx;n++)if(!fm.has(String(n))&&!have.has(String(n)))add("Bill number missing",n,"","not in the file or in the app")}}
   const seen=new Map();for(const {o,d} of appO){const k=String(o.no);if(seen.has(k)&&!o.manual)add("Duplicate bill number",o.no,d,"also on "+fmtDate(seen.get(k)));seen.set(k,d);
