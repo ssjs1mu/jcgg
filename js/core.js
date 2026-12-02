@@ -130,7 +130,10 @@ document.addEventListener("focusout",()=>setTimeout(flush,200),true);document.ad
 J.softRender=()=>{if(busyUI()){pend=true;return}pend=false;J._soft=true;J.render()};
 // while the app is opening, many collections arrive one after another (cache, then server): redraw at most every ~0.3 s instead of every frame
 const BOOT0=Date.now();
-J.refresh=()=>{derive();if(renderQ)return;renderQ=true;const go=()=>{renderQ=false;J.softRender()};if(Date.now()-BOOT0<9000)setTimeout(go,300);else requestAnimationFrame(go)};
+// bulk work (statement / data import): every saved row used to rebuild all postings and redraw the screen; now that waits until the work ends
+let bulkN=0,bulkDirty=false;
+J.bulk=async fn=>{bulkN++;try{return await fn()}finally{bulkN--;if(!bulkN&&bulkDirty){bulkDirty=false;derive();pend=false;requestAnimationFrame(()=>{J._soft=true;J.render()})}}};
+J.refresh=()=>{if(bulkN){bulkDirty=true;return}derive();if(renderQ)return;renderQ=true;const go=()=>{renderQ=false;J.softRender()};if(Date.now()-BOOT0<9000)setTimeout(go,300);else requestAnimationFrame(go)};
 let unsubs=[],mUnsubs=[];
 function subFull(col){const got=subFull.got||(subFull.got=new Set());
   unsubs.push(db.collection(col).limit(LIMIT[col]||1000).onSnapshot(s=>{const prevStart=J.settings().startMonth;S.c[col]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));got.add(col);firstSnap.add(col);
