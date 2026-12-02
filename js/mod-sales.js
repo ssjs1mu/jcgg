@@ -49,7 +49,7 @@ const live=o=>!/cancel|saved|void|deleted/i.test(o.status||"");
 // a house-account order (all staff KOTs of the day on one bill) is never a sale while the house account is in use for that month
 const isHouseName=o=>new Set(house().map(norm)).has(norm(o.name))||(!!o.phone&&housePh().has(String(o.phone).slice(-10)))||(arr(o.items).length>0&&o.items.every(isStaffItem));
 const houseOf=(o,d)=>o.house||(!!d&&J.foodViaHouse?.(String(d).slice(0,7))&&isHouseName(o));
-J.ppIsHouse=houseOf;
+J.ppIsHouse=houseOf;J.ppIsHouseName=isHouseName;
 J.ppHousePaid=d=>{const x=J.get("ppday",d);return x?r2(x.orders.filter(o=>live(o)&&houseOf(o,d)).flatMap(o=>o.pays).filter(p=>p.m!=="due").reduce((s,p)=>s+p.amt,0)):0};
 const counted=(o,d)=>live(o)&&!houseOf(o,d);
 // ---------- ledgers ----------
