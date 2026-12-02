@@ -112,6 +112,22 @@ function review(){const st=ui().stg;const os=st.orders;const okk=os.filter(live)
   onSubmit:async fd=>{const hn=String(fd.house||"").split(",").map(s=>s.trim()).filter(Boolean);if(hn.join()!==house().join())await J.store.patch("meta","settings",{ppHouse:hn});const hs2=new Set(hn.map(norm));
     for(const o of os){o.house=(hs2.has(norm(o.name))||(!!o.phone&&housePh().has(String(o.phone).replace(/\D/g,"").slice(-10)))||(o.items.length>0&&o.items.every(isStaffItem)))}
     await commit(os,{post:!!fd.post,points:!!fd.points,file:st.file});ui().stg=null}})}
+// ---------- bill check: list every bill to look at in the app ----------
+J.ppCheck=(fileOs,file)=>{const iss=[];const add=(t,no,d,why)=>iss.push({t,no,d,why});const sg=o=>JSON.stringify([o.net,o.status,arr(o.pays).map(p=>p.m+p.amt).join()]);
+  const appO=days().flatMap(d=>arr(d.orders).map(o=>({o,d:d.id})));
+  if(fileOs?.length){const fd=new Set(fileOs.map(o=>o.date).filter(Boolean)),fm=new Map(fileOs.map(o=>[String(o.no),o]));
+    for(const {o,d} of appO){if(!fd.has(d))continue;const f=fm.get(String(o.no));
+      if(!f){if(!o.manual)add("In app, not in Petpooja file",o.no,d,"₹"+inr0.format(o.net)+" "+(o.status||""));continue}
+      if(o.edit&&sg(f)!==sg(o.edit.orig||o))add("Corrected in app — Petpooja differs",o.no,d,"app ₹"+inr0.format(o.net)+" · Petpooja ₹"+inr0.format(f.net)+(o.edit.note?" · "+o.edit.note:""));
+      else if(!o.edit&&sg(f)!==sg(o))add("Differs from Petpooja",o.no,d,"app ₹"+inr0.format(o.net)+" · Petpooja ₹"+inr0.format(f.net))}
+    const have=new Set(appO.map(x=>String(x.o.no)));const ns=fileOs.map(o=>+o.no).filter(n=>n>0);if(ns.length){const mn=Math.min(...ns),mx=Math.max(...ns);for(let n=mn;n<=mx;n++)if(!fm.has(String(n))&&!have.has(String(n)))add("Bill number missing",n,"","not in the file or in the app")}}
+  const seen=new Map();for(const {o,d} of appO){const k=String(o.no);if(seen.has(k)&&!o.manual)add("Duplicate bill number",o.no,d,"also on "+fmtDate(seen.get(k)));seen.set(k,d);
+    if(live(o)&&!o.manual){const pd=r2(arr(o.pays).reduce((s,p)=>s+p.amt,0));if(Math.abs(pd-o.net)>0.5)add("Payments ≠ bill amount",o.no,d,"bill ₹"+inr0.format(o.net)+" · payments ₹"+inr0.format(pd))}}
+  return iss};
+J.ppCheckShow=(fileOs,file)=>{const iss=J.ppCheck(fileOs,file);const ok=!iss.length;
+  J.drawer({title:ok?"Bill check — all clear":"Bills to check in the app · "+iss.length,submit:"Close",wide:true,onSubmit:()=>{},body:ok?`<p class="hint">${fileOs?.length?"Every bill in "+esc(file||"the file")+" matches the app.":"No duplicate numbers or payment mismatches in the app."}</p>`:
+   `<p class="hint">Open each bill in Sales &amp; Cash → Daily sales (pick the date) and correct it, or fix it in Petpooja and upload again.</p><div class="tbl-wrap"><table><thead><tr><th>Check</th><th>Bill no.</th><th>Date</th><th>Detail</th></tr></thead><tbody>${iss.map(x=>`<tr><td>${esc(x.t)}</td><td><b>#${esc(x.no)}</b></td><td>${x.d?fmtDate(x.d):""}</td><td>${esc(x.why)}</td></tr>`).join("")}</tbody></table></div>`})};
+J.act("ppCheck",()=>J.ppCheckShow(null));
 async function commit(os,opt){const byDay={};for(const o of os)if(o.date)(byDay[o.date]??=[]).push(o);const days=Object.keys(byDay).sort();
   J.busy.start("Importing Petpooja orders",days.length+(opt.points?1:0),"steps");let acc=null;try{if(opt.post)acc=await L();
     const frozen=[],up=[];for(const d of days){J.busy.label(fmtDate(d));try{const old=arr(J.get("ppday",d)?.orders);const m=new Map(old.map(o=>[o.no,o]));const sg=o=>JSON.stringify([o.net,o.status,arr(o.pays).map(p=>p.m+p.amt).join()]);let nAdd=0,nChg=0,kept=[];for(const o of byDay[d]){const e=m.get(o.no);if(e?.edit&&!e.manual){if(sg(o)!==sg(e.edit.orig||e))kept.push(o.no);continue}if(!e)nAdd++;else if(sg(e)!==sg(o))nChg++;m.set(o.no,o)}up.push({d,add:nAdd,chg:nChg,kept});const list=[...m.values()].sort((a,b)=>(a.time||"").localeCompare(b.time||""));
@@ -122,7 +138,7 @@ async function commit(os,opt){const byDay={};for(const o of os)if(o.date)(byDay[
     {const ad=up.reduce((t,x)=>t+x.add,0),ch=up.reduce((t,x)=>t+x.chg,0),kp=up.flatMap(x=>x.kept.map(n=>fmtDate(x.d)+" #"+n));J.ppLogAdd?.({kind:"upload",note:opt.file||"",detail:`${days.length} days (${fmtDate(days[0])} – ${fmtDate(days.at(-1))}): ${ad} new bills, ${ch} changed from earlier upload${kp.length?`; ${kp.length} corrected bill${kp.length>1?"s":""} kept as you corrected (Petpooja file differs): ${kp.slice(0,8).join(", ")}${kp.length>8?"…":""}`:""}${frozen.length?`; ${frozen.length} frozen day(s) left unchanged`:""}`})}
     if(frozen.length)toast(frozen.length+" frozen day"+(frozen.length>1?"s":"")+" left unchanged ("+frozen.slice(0,4).map(fmtDate).join(", ")+(frozen.length>4?"…":"")+") — unlock with the passcode to re-import them");
     if(opt.points){J.busy.label("Client history & points");await toClients(os.filter(o=>counted(o)&&o.phone))}J.busy.tick();
-    toast(os.filter(live).length+" orders imported over "+days.length+" days")}catch(e){console.error(e);toast("Stopped: "+(e.message||e))}finally{J.busy.end()}J.go("sales","daily")}
+    toast(os.filter(live).length+" orders imported over "+days.length+" days");setTimeout(()=>J.ppCheckShow(os,opt.file),400)}catch(e){console.error(e);toast("Stopped: "+(e.message||e))}finally{J.busy.end()}J.go("sales","daily")}
 async function toClients(os){const per=+J.settings().rewardPer||100;const byPh={};for(const o of os)(byPh[o.phone]??=[]).push(o);let mx=0;for(const c of J.all("clients")){const n=+String(c.code||"").replace(/\D/g,"");if(n>mx)mx=n}
   const idx=new Map();for(const c of J.all("clients")){const p=String(c.phone||c.wa||"").replace(/\D/g,"").slice(-10);if(p&&!idx.has(p))idx.set(p,c)}
   for(const [ph,list] of Object.entries(byPh)){const cl=idx.get(ph);const cur=cl?{...cl}:{id:"cl-"+uid(),code:"CL-"+String(++mx).padStart(4,"0"),name:list.find(o=>o.name&&!/^\d+$/.test(o.name))?.name||"Guest "+ph.slice(-4),phone:ph,wa:ph,pts:[],family:[],createdAt:Date.now(),src:"petpooja",since:list.map(o=>o.date).sort()[0]};
@@ -134,7 +150,7 @@ async function toClients(os){const per=+J.settings().rewardPer||100;const byPh={
 // ---------- views ----------
 const days=()=>J.all("ppday").sort((a,b)=>a.id.localeCompare(b.id));
 const orderPay=o=>o.pays.map(p=>`<span class="chip ${p.m==="due"?"warn":"plain"}">${MODE_L[p.m]||p.m} ${inr0.format(p.amt)}</span>`).join(" ");
-function head(){const d=days();const last=d.at(-1);return `<div class="filters"><button class="btn primary w" data-a="ppUpload">Upload Petpooja order listing</button><button class="btn w" data-a="ppAddBill" data-x="">+ Add a bill for a date</button><span class="hint">${d.length?`${d.length} days imported · ${fmtDate(d[0].id)} – ${fmtDate(last.id)} · last upload ${esc(last.file||"")}`:"Petpooja → Reports → Order listing → export Excel, then upload it here."}</span></div>${J.aggStrip?J.aggStrip():""}`}
+function head(){const d=days();const last=d.at(-1);return `<div class="filters"><button class="btn primary w" data-a="ppUpload">Upload Petpooja order listing</button><button class="btn w" data-a="ppAddBill" data-x="">+ Add a bill for a date</button><button class="btn w" data-a="ppCheck">Check bills</button><span class="hint">${d.length?`${d.length} days imported · ${fmtDate(d[0].id)} – ${fmtDate(last.id)} · last upload ${esc(last.file||"")}`:"Petpooja → Reports → Order listing → export Excel, then upload it here."}</span></div>${J.aggStrip?J.aggStrip():""}`}
 // how the month's Petpooja total breaks down, and where each part sits in the books
 function matchPanel(m){const ds=days().filter(d=>d.id.startsWith(m));if(!ds.length)return "";const all=ds.flatMap(d=>d.orders.map(o=>({o,d:d.id})));const S2=(l,f)=>r2(l.reduce((s,x)=>s+f(x.o),0));
   const billed=all.filter(x=>live(x.o)),saved=all.filter(x=>/saved/i.test(x.o.status||"")),canc=all.filter(x=>/cancel|void|deleted/i.test(x.o.status||""));const hs=billed.filter(x=>houseOf(x.o,x.d)),sl=billed.filter(x=>!houseOf(x.o,x.d));
