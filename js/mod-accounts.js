@@ -46,7 +46,7 @@ const payeeOf=(p,v)=>{let t=String(p.n||"").split(" | ")[0].trim();if(!t)t=Strin
 const bankRow=(v,id,p)=>{const o=(v.lines||[]).filter(l=>l.a!==id);if(!o.length)return esc(p.n||"");const seen=new Set(),paths=[];
   for(const l of o){const oa=J.get("accounts",l.a);if(!oa)continue;const sv=l.s&&J.svcById?J.svcById(l.s):null;const txt=(v.narr||"")+" "+(l.n||"")+" "+(v.f?.to||"");let t;
     if(oa.kind==="suspense")t=`<span style="color:#b7791f">To classify — ${esc(oa.name)}</span>`;
-    else if(oa.kind==="capital"&&OWNPAY.test(txt)){const sw=J.get("accounts","exp-staffmeals")||J.all("accounts").find(x=>x.kind==="expense"&&/staff welfare/i.test(x.name));const mic=arr(sw?.svc).find(c=>/staff.*(food|kot)|kot/i.test(c.name))?.name||"Staff food (staff KOT)";t=`${esc(oa.name)} <b>→ Joshi’s Corner:</b> ${[sw?.cat,sw?.name||"Staff Welfare & Meals",mic].filter(Boolean).map(esc).join(" › ")}`}
+    else if(oa.kind==="capital"&&OWNPAY.test(txt)){const sw=J.get("accounts","exp-staffmeals")||J.all("accounts").find(x=>x.kind==="expense"&&/staff welfare/i.test(x.name));const mic=(Array.isArray(sw?.svc)?sw.svc:[]).find(c=>/staff.*(food|kot)|kot/i.test(c.name))?.name||"Staff food (staff KOT)";t=`${esc(oa.name)} <b>→ Joshi’s Corner:</b> ${[sw?.cat,sw?.name||"Staff Welfare & Meals",mic].filter(Boolean).map(esc).join(" › ")}`}
     else t=[oa.cat,oa.name,sv?.name].filter(Boolean).map(esc).join(" › ");
     if(!seen.has(t)){seen.add(t);paths.push(t)}}
   const full=[...new Set(String(v.narr||p.n||"").split(" | ").map(x=>x.trim()).filter(Boolean))].join(" · ");
