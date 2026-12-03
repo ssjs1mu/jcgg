@@ -160,9 +160,10 @@ function subscribeCC(){let got=0;const need=4;const done=()=>{if(++got>=need&&!S
   unsubs.push(fdb.collection("ccusers").doc(S.me.email).onSnapshot(d=>{const k=d.exists?d.data():null;if(!k||k.active!==true||(S.me.method==="password"&&k.uid!==S.me.id)){J._gateMsg="The Customer Care login is switched off. Contact the owner.";J.signOut("revoked")}},()=>{}));
   db=fsAdapter(fdb)}
 const mActive=new Set(["vouchers"]);
+const mExpect={};J.monthlyReady=col=>!mExpect[col]||Object.keys(S.monthDocs[col]||{}).length>=mExpect[col];
 function subMonthly(cols){const want=cols||[...mActive];if(!cols){mUnsubs.forEach(u=>u());mUnsubs=[]}
   const end=(()=>{const d=new Date();d.setMonth(d.getMonth()+2);return iso(d).slice(0,7)})();const months=monthsBetween(J.bookFrom(),end);
-  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.monthDocs[col]={};const w=WINDOW[col]||1;
+  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.monthDocs[col]={};const w=WINDOW[col]||1;mExpect[col]=Math.ceil(months.length/w);
     for(let i=0;i<months.length;i+=w){const win=months.slice(i,i+w),key=win[0];const q=win.length===1?db.collection(col).where("m","==",win[0]):db.collection(col).where("m",">=",win[0]).where("m","<=",win.at(-1));
       mUnsubs.push(q.limit(1000).onSnapshot(s=>{S.monthDocs[col][key]=s.docs.map(d=>({id:d.id,...d.data()}));firstSnap.add(col);if(s.size>=1000)toast("More than 1,000 "+col+" records in "+key+": some may not show. Archive older entries.");S.c[col]=new Map(Object.values(S.monthDocs[col]).flat().map(v=>[v.id,v]));if(col==="kotday")rebuildKots();J.refresh()},onErr))}}
 }
