@@ -43,14 +43,16 @@ const cardRow=(v,id,p)=>{const o=(v.lines||[]).filter(l=>l.a!==id);const oa=o.le
 const OWNPAY=/okbizaxis|98500@|josh\/utib|joshis? ?corner/i;
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],tcase=x=>String(x||"").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).trim();
 // clear heading for the repeating bank entries: charges, GST on charges, interest, NACH/ACH credits
-const headOf=(v,isCr)=>{const t=String(v.narr||"").split(" | ")[0].trim();let m;
+const headOf=(v,isCr,c0)=>{const t=String(v.narr||"").split(" | ")[0].trim();let m;
   const per=x=>{let q;if((q=x.match(/\b([A-Z]{3})[- ]?(?:QTR)\s*(\d{4})/i)))return " · "+tcase(q[1])+" qtr";if((q=x.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[- ]*(\d{2,4})\b/i)))return " · "+tcase(q[1])+" "+q[2].slice(-2);return ""};
-  const what=x=>/sms|insta ?alert|bal alert|alert chg/i.test(x)?"SMS / alert charges"+per(x):/cardreiss|card re-?iss/i.test(x)?"Card re-issue charge":/atm|debit card|amc/i.test(x)?"Debit card / ATM charges"+per(x):"Bank charges"+per(x);
+  const what=x=>/atm.*(insuf|funds)|insuf.*funds/i.test(x)?"ATM insufficient-funds charge":/sms|insta ?alert|bal alert|alert chg/i.test(x)?"SMS / alert charges"+per(x):/cardreiss|card re-?iss/i.test(x)?"Card re-issue charge":/atm|debit card|amc/i.test(x)?"Debit card / ATM charges"+per(x):"Bank charges"+per(x);
   if((m=t.match(/^(CGST|SGST|IGST)\s+for\s+(.*)$/i)))return m[1].toUpperCase()+" on "+what(m[2]).replace(/^SMS/,"SMS").replace(/^Bank charges/,"bank charges").replace(/^SMS \/ alert charges/,"SMS / alert charges");
-  if(/^chrg\b|\bamc\b.*charges|atmcrd|\bchg for\b|sms ?chrg|sms charges|insta ?alert|daily bal alert|min(imum)? bal/i.test(t))return what(t);
+  if(/^chrg\b|sms.?chgs?|insufficient|\bamc\b.*charges|atmcrd|\bchg for\b|sms ?chrg|sms charges|insta ?alert|daily bal alert|min(imum)? bal/i.test(t))return what(t);
   if((m=t.match(/\bInt\.?\s?Pd\b[: ]*(\d{2})-?(\d{2})-?(\d{4})\s*to\s*(\d{2})-?(\d{2})-?(\d{4})/i)))return `Interest on savings · ${+m[1]} ${MON[+m[2]-1]}–${+m[4]} ${MON[+m[5]-1]} ${m[6]}`;
   if(isCr&&/\bint\.?\s?pd\b|interest (paid|credit)|credit interest|sb int/i.test(t))return "Interest on savings";
-  if((m=t.match(/^(?:N?ACH)\s*(CR|C|D|DR)?[^/]*\/[^/]*\/(.+)$/i))||(m=t.match(/^(?:N?ACH)[ -]*(CR|C|D|DR)?[ -]*(.+)$/i))){const cr=/^C/i.test(m[1]||"")||(isCr&&!/^D/i.test(m[1]||""));const nm=String(m[2]).replace(/\b(div(idend)?\d*|final|interim|\d{4}(-\d{2})?|inw pay|ltd|limited)\b/gi,"").replace(/[\/_-]+/g," ").replace(/\s+/g," ").trim().split(" ").map(w=>w.length<=4&&w===w.toUpperCase()?w:tcase(w)).join(" ").trim()||tcase(m[2]);return (cr?"Dividend / NACH credit — ":"NACH debit — ")+nm}
+  if((m=t.match(/^N?ACH\s*(CR|DR|C|D)?\b[ :/]*(.*)$/i))){const cr=/^C/i.test(m[1]||"")||(!m[1]&&isCr);const cn=c0&&c0.kind!=="suspense"?c0.name:"";
+    const nm=String(m[2]).replace(/\bnach tran\b|\bindian clearing\b|\binw pay\b|\bcorp\b|\b(div(idend)?|final|interim|ltd|limited|cr|dr)\b|\S*\d\S*|[:\/_-]+/gi," ").replace(/\s+/g," ").trim().split(" ").map(w=>w.length<=4&&w===w.toUpperCase()?w:tcase(w)).join(" ");
+    if(c0&&/dividend/i.test(c0.name))return "Dividend — "+(nm||cn);return (cr?"NACH credit — ":"NACH debit — ")+(cn||nm||"to classify")}
   return ""};
 // payee: never the bank's 4-letter cut-off ("Josh", "Bula") — fall back to the ledger / micro-category name, or leave blank for classification
 const payeeOf=(p,v,o,sv)=>{const oa=o||{};if(oa.kind==="suspense")return "";if(oa.kind==="capital"&&OWNPAY.test((v.narr||"")+" "+(v.f?.to||"")))return "Joshi’s Corner";
@@ -65,7 +67,7 @@ const bankRow=(v,id,p)=>{const o=(v.lines||[]).filter(l=>l.a!==id);if(!o.length)
     else t=[oa.cat,oa.name,sv?.name].filter(Boolean).map(esc).join(" › ");
     if(!seen.has(t)){seen.add(t);paths.push(t)}}
   const full=[...new Set(String(v.narr||p.n||"").split(" | ").map(x=>x.trim()).filter(Boolean))].join(" · ");
-  const hd=headOf(v,!!p.dr)||payeeOf(p,v,c0,sv0);return `${hd?`<b>${esc(hd)}</b>`:""}<div class="hint" style="font-size:12px">${paths.join(" · ")}</div><div class="muted" style="font-size:11px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(full)}">${esc(full)}</div>`};
+  const hd=headOf(v,!!p.dr,c0)||payeeOf(p,v,c0,sv0);return `${hd?`<b>${esc(hd)}</b>`:""}<div class="hint" style="font-size:12px">${paths.join(" · ")}</div><div class="muted" style="font-size:11px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(full)}">${esc(full)}</div>`};
 const BANKISH=new Set(["bank","wallet","cash","aggregator"]);
 const against=(v,acc)=>[...new Set((v.lines||[]).filter(l=>l.a!==acc).map(l=>accName(l.a)))].join(", ");
 const particulars=v=>({dr:[...new Set(v.lines.filter(l=>l.dr>0).map(l=>accName(l.a)))],cr:[...new Set(v.lines.filter(l=>l.cr>0).map(l=>accName(l.a)))]});
