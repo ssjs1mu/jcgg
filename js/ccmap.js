@@ -23,7 +23,7 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
   const days=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
   for(const per of Object.keys(c.stmts||{}).sort()){const st=c.stmts[per];const occ={};
     arr(st.tx).forEach((t,i)=>{if(t.d<BOOKS())return;const key=C.mkey(t.desc);const sig=t.d+"|"+(t.t||"")+"|"+t.amt+"|"+t.desc;occ[sig]=(occ[sig]||0)+1;const id="cct-"+c.last4+"-"+hsh(sig)+"-"+occ[sig];
-      let rule=t.map||R[key]||null;if(!rule&&!t.cr){const sv=J.svcMatch?.(t.desc);if(sv&&J.get("accounts",sv.a))rule={a:sv.a,s:sv.svc,own:"biz"}}const own=t.own||rule?.own||"";const sign=t.cr?-1:1;
+      let rule=t.map||R[key]||R[C.mkeyOld(t.desc)]||null;if(!rule&&!t.cr){const sv=J.svcMatch?.(t.desc);if(sv&&J.get("accounts",sv.a))rule={a:sv.a,s:sv.svc,own:"biz"}}const own=t.own||rule?.own||"";const sign=t.cr?-1:1;
       let ex=null;if(t.cr){ex=candPay.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.dr-l.cr,0)-t.amt)<=12&&days(v.date,t.d)<=5)||null;if(ex)claimed.add(ex.id)}
       if(!t.cr){ex=cand.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.cr-l.dr,0)-t.amt)<0.011&&days(v.date,t.d)<=4)||null;if(ex)claimed.add(ex.id)}
       const cur=J.get("vouchers",id);let state=ex?"matched":cur?"posted":"fresh";let tgt="";
@@ -51,7 +51,7 @@ J._ccRowExtra=(c,s,t,i)=>{const P=J._ccPlanCache?.[c.id]||(J._ccPlanCache={...(J
   const st=it.ex?`<span class="chip ok">already booked</span>`:it.tgt==="personal"?`<span class="chip">personal</span>`:it.tgt==="classify"?`<span class="chip warn">to classify</span>`:`<span class="chip ok">→ ${esc(nm(it.tgt))}${it.rule?.s?" › "+esc(arr(J.get("accounts",it.tgt)?.svc).find(x=>x.id===it.rule.s)?.name||""):""}</span>`;
   return ` <button class="btn small" data-a="ccMap" data-x="${s.period}|${i}">Map</button> ${st}`};
 // ---------- map dialog ----------
-J.act("ccMap",el=>{const c=C.getDoc(C.ui().id);const [per,ix]=el.dataset.x.split("|");const t=c.stmts[per].tx[+ix];const key=C.mkey(t.desc);const r=t.map||rules()[key]||{};
+J.act("ccMap",el=>{const c=C.getDoc(C.ui().id);const [per,ix]=el.dataset.x.split("|");const t=c.stmts[per].tx[+ix];const key=C.mkey(t.desc);const r=t.map||rules()[key]||rules()[C.mkeyOld(t.desc)]||{};
   J.drawer({title:"Map “"+t.desc.slice(0,40)+"”",submit:"Save & push",body:`<p class="hint" style="margin-top:0">Spend ${money(t.amt)} · merchant key “${esc(key)}”. Every similar spend on every card is posted to the chosen ledger automatically.</p>
   <div class="form">${fld("Belongs to",`<select name="own"><option value="biz" ${r.own!=="per"?"selected":""}>Business</option><option value="per" ${r.own==="per"?"selected":""}>Personal (amount only, not in business expenses)</option></select>`)}
   ${fld("Expense ledger (category › sub-category)",J.selA("head",["expense"],r.a||"","— choose —"))}${J.svcField?J.svcField(r.s||"",r.a||""):""}

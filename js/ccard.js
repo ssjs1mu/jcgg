@@ -18,7 +18,9 @@ const save=async d=>{const x={...d,kind:"cc",at:Date.now()};await J.store.put("m
 const ui=()=>J.ui("cc",{id:"",tab:"over",per:""});
 const CATS=[["Fuel",/car fil|service sta|petrol|iocl|indian ?oil|millennium|fuel/i],["Food delivery",/swigg?y|zomato/i],["Online shopping",/flipkart|amazon|myntra/i],["Gifts & flowers",/fnp|ferns|igp/i],["Grocery / stores",/stores?\b|traders|enterprise|mart|bazar/i]];
 const catOf=d=>(CATS.find(([,re])=>re.test(d))||["Other"])[0];
-const mkey=d=>d.toLowerCase().replace(/[^a-z]+/g," ").replace(/\b(upi|pvt|ltd|limited|private|bangalore|internet)\b/g,"").trim().slice(0,22);
+const mkeyOld=d=>d.toLowerCase().replace(/[^a-z]+/g," ").replace(/\b(upi|pvt|ltd|limited|private|bangalore|internet)\b/g,"").trim().slice(0,22);
+// "UPI/NAME/id@bank/ref" (Axis, Federal…) and "UPI-NAME" (HDFC) are the same payee: key on the name only
+const mkey=d=>{d=String(d||"");const u=d.split("/");if(/^UPI\//i.test(d)&&u[1])d=u[1];return mkeyOld(d)};
 // ---------- statement parsing (text PDFs) ----------
 async function pdfText(file,pw){const lib=await J.loadPdfJs();const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),password:pw||undefined,isEvalSupported:false}).promise;const out=[];
   for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();const rows=[];for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2.5);let r=rows.find(r=>r.y===y);if(!r)rows.push(r={y,it:[]});r.it.push({x:it.transform[4],s:it.str,w:it.width})}
@@ -63,7 +65,7 @@ function parseStmt(lines){const T=lines.join("\n");if(T.replace(/\s/g,"").length
   if(o.total==null)throw new Error("Total amount due not found.");if(o.min==null)o.min=0;return o}
 
 const perOf=d=>d.slice(0,7);
-function applyRules(c,tx){return tx.map(t=>({...t,cat:t.cat||catOf(t.desc),own:t.own||(t.cr?"":(c.rules||{})[mkey(t.desc)]||"")}))}
+function applyRules(c,tx){return tx.map(t=>({...t,cat:t.cat||catOf(t.desc),own:t.own||(t.cr?"":(c.rules||{})[mkey(t.desc)]||(c.rules||{})[mkeyOld(t.desc)]||"")}))}
 async function addStmt(c,s,fname){const per=perOf(s.date);const old=(c.stmts||{})[per]||{};
   const rec={...old,...s,period:per,tx:applyRules(c,(s.tx&&s.tx.length?s.tx:(old.tx||[])).map(t=>{const o=arr(old.tx).find(x=>x.d===t.d&&x.amt===t.amt&&x.desc===t.desc&&x.own);return o&&!t.own?{...t,own:o.own,cat:t.cat||o.cat}:t})),rp:s.rp||old.rp||null,file:fname||old.file||"",at:Date.now()};
   const d=await save({...c,stmts:{...(c.stmts||{}),[per]:rec},limit:s.limit||c.limit});await syncDues(d);try{if(d.autoPost)await J._ccAutoPost?.()}catch(e){console.warn("auto-post",e)}return d}
@@ -196,6 +198,6 @@ function chg(c,s){const bal=s?.total||0,min=s?.min||0;const rate=+c.finRate||3.6
   <section class="panel pb"><h3 style="margin-top:0">${c.typicalHead?esc(c.typicalHead):`Typical hidden charges to check <span class="muted" style="font-weight:400">— not printed on the statement; confirm in the card's MITC</span>`}</h3><ul style="margin:0 0 0 18px">${typical.map(b=>`<li>${esc(b)}</li>`).join("")}</ul></section>`}
 function hist(c,per){const rows=per.map(p=>{const s=c.stmts[p];const sp=split(s);return `<tr><td><b>${fmtDate(s.date)}</b><div class="hint">${s.from?fmtDate(s.from)+" → "+fmtDate(s.to):""}</div></td><td class="num">${inr.format(s.prev||0)}</td><td class="num">${inr.format(s.credits||0)}</td><td class="num">${inr.format(s.purch||0)}</td><td class="num">${inr.format(s.fin||0)}</td><td class="num"><b>${inr.format(s.total)}</b><div class="hint">min ${inr.format(s.min||0)}</div></td><td>${s.due?fmtDate(s.due):""}${s.paid?` <span class="chip ok">paid</span>`:""}</td><td class="num">${inr.format(sp.b)}<div class="hint">pers. ${inr.format(sp.p)}</div></td><td class="nowrap"><button class="btn small" data-a="ccManual" data-x="${p}">Edit</button> <button class="btn small danger" data-a="ccDelStmt" data-x="${p}">Delete</button></td></tr>`}).join("");
   return `<section class="panel"><div class="tbl-wrap"><table class="t"><thead><tr><th>Statement</th><th class="num">Previous</th><th class="num">Payments</th><th class="num">Purchases</th><th class="num">Finance</th><th class="num">Total due</th><th>Due</th><th class="num">Business share</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="9" class="muted">No statements yet.</td></tr>`}</tbody></table></div></section><section class="panel pb"><h3 style="margin-top:0">Uploaded files ${J.readOnly?.()||!arr(c.docs).length?"":`<button class="btn small" data-a="ccRereadAll">Re-read all</button>`}</h3>${arr(c.docs).map((d,i)=>`<div class="row" style="gap:8px;align-items:center;margin:3px 0"><span>📄 ${esc(d.name)}</span>${J.readOnly?.()?"":`<button class="btn small" data-a="ccReread" data-x="${i}">Re-read</button>`}</div>`).join("")||"<p class='muted'>None.</p>"}${J.docsPanel("meta",c.id,"Statement PDFs · "+c.name)}</section>`}
-J._cc={parseStmt,getDoc,save,mkey,ui,docs,perOf,split,arr,addStmt,syncDues};
+J._cc={parseStmt,getDoc,save,mkey,mkeyOld,ui,docs,perOf,split,arr,addStmt,syncDues};
 {let k=0;const add=()=>{const m=J.MODS.find(x=>x.id==="dues");if(m){if(!m.tabs.some(t=>t[0]==="cc"))m.tabs.splice(2,0,["cc","Credit cards",vCards]);return}if(++k<40)setTimeout(add,250)};add()}
 })();
