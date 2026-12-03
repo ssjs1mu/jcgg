@@ -33,7 +33,7 @@ const moveDlg=(vid,from)=>{const sel=vid==="sel";const all=vid==="all"||sel;cons
    ${all?J.fld("Add a note to every narration (optional)",J.txt("note","")):J.fld("Narration",`<textarea name="narr" id="f-narr" rows="3">${esc(v0.narr||"")}</textarea>`)}
    <label class="row" style="gap:6px" title="Saves a rule for this payee: every similar payment in every bank, card and wallet ledger waiting in Suspense moves here now, and new statements map the same way"><input type="checkbox" name="similar" checked> Apply to all similar payments (same payee) in every ledger — and use as the default from now on</label>
    ${srcs.some(i=>!J.get("accounts",i)?.sys)?`<label class="row" style="gap:6px"><input type="checkbox" name="remember" checked> Remember: map ${src?esc(src.name):"these parties"} here in future statements</label>`:""}`,
-   onSubmit:async fd=>{let to=fd.sub;let cat=fd.cat;if(!cat)return "Choose the category.";if(!to)return "Choose the sub-category / ledger.";
+   onSubmit:fd=>J.bulk(async()=>{let to=fd.sub;let cat=fd.cat;if(!cat)return "Choose the category.";if(!to)return "Choose the sub-category / ledger.";
      const taken=n=>J.allRaw("accounts").some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.id!==to);
      if(cat==="newcat"){const n=String(fd.newcat||"").trim();if(!n)return "Type the new category name.";if(J.expCatsAll().some(c=>c.toLowerCase()===n.toLowerCase()))return "That category already exists.";if(!String(fd.newsub||"").trim())return "Type the first sub-category name for the new category.";
        const pc=J.personalCats();await J.saveCats({exp:[...J.expCatsAll(),n],personal:fd.pers?[...new Set([...pc,n])]:pc});cat="x:"+n}
@@ -50,6 +50,6 @@ const moveDlg=(vid,from)=>{const sel=vid==="sel";const all=vid==="all"||sel;cons
        await J.postVoucher({...v,id:v.id,lines,party:v.party===from?to:v.party,narr,rec});J.busy.tick()}
      for(const sid of srcs){const sa=J.get("accounts",sid);if(!sa||sa.sys||sid===to)continue;if(fd.remember)await J.rememberParty(sid,to);if(!(J.D.post?.get(sid)||[]).some(p=>!posts.find(x=>x.v.id===p.v.id&&x._f===sid)))await J.store.patch("accounts",sid,{active:false,note:"Merged into "+J.accName(to)})}}finally{J.busy.end()}
      let extra="";if(fd.similar&&J.get("accounts",to)?.kind==="expense"&&J._ccMapEverywhere){const seen=new Set();let m=0;for(const p of posts){const t=p.n||p.v.narr||"";const k=t.replace(/^Card …\d+ · /,"").slice(0,30);if(seen.has(k))continue;seen.add(k);try{const r=await J._ccMapEverywhere(t,to,svc);m+=r.n}catch(e){console.error(e)}}extra=m?" · "+m+" similar entr"+(m===1?"y":"ies")+" in other ledgers moved too":" · rule saved for future entries"}
-     toast((all?posts.length+" entries":"Entry")+" moved to "+J.accName(to)+extra)}});
+     toast((all?posts.length+" entries":"Entry")+" moved to "+J.accName(to)+extra)})});
   setTimeout(upd,30)};J.moveDlg=moveDlg;J.act("susMoveDlg",el=>{const [v,f]=el.dataset.x.split("|");moveDlg(v,f)});
 })();

@@ -44,7 +44,7 @@ async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let
     if(amt>0.004){keep.add(id);if(cur&&Math.abs(J.vAmount(cur)-amt)<0.011)continue;const st=c.stmts[per];await J.postVoucher({id,type:"journal",noTwin:true,date:st.date,lines:[{a:pa,dr:amt,cr:0,n:"Personal spends · card …"+c.last4+" · "+per},{a:L,dr:0,cr:amt,n:"Personal spends · statement "+fmtDate(st.date)}],party:L,narr:"Personal spends on card …"+c.last4+" · "+per,ref:per,src:{col:"meta",id:c.id,label:"Card statement"}});wrote++}}
   for(const v of J.all("vouchers"))if((String(v.id).startsWith("cct-"+c.last4+"-")||String(v.id).startsWith("cc-p-"+c.last4+"-"))&&!keep.has(v.id)){await J.deleteVoucher(v.id);del++}
   return {wrote,del}}
-J._ccAutoPost=async()=>{for(const c of cards())if(c.autoPost&&c.ledger)await push(C.getDoc(c.id))};
+J._ccAutoPost=()=>J.bulk(async()=>{for(const c of cards())if(c.autoPost&&c.ledger)await push(C.getDoc(c.id))});
 // ---------- row helper ----------
 const nm=id=>id==="personal"?"Personal":id==="classify"?"To classify":(J.get("accounts",id)?.name||"?");
 J._ccRowExtra=(c,s,t,i)=>{const P=J._ccPlanCache?.[c.id]||(J._ccPlanCache={...(J._ccPlanCache||{}),[c.id]:plan(c)})[c.id];const it=P.items.find(x=>x.per===s.period&&x.i===i);if(!it)return"";
