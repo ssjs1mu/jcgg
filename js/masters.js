@@ -41,6 +41,11 @@ function microDialog(head,id,onDone){closeOv();const after=sid=>onDone?onDone(si
     const out=c?list.map(x=>x.id===c.id?rec:x):[...list,rec];const ok=await J.safe(()=>saveSvc(head,out));if(ok===false)return;closeOv();after(rec.id);toast((c?"Updated ":"Added ")+"“"+name+"”")};
   ov.querySelector("#mc-del")?.addEventListener("click",async()=>{const out=used?list.map(x=>x.id===c.id?{...x,active:false}:x):list.filter(x=>x.id!==c.id);await J.safe(()=>saveSvc(head,out));closeOv();after("");toast(used?"“"+c.name+"” hidden (history kept)":"Deleted “"+c.name+"”")})}
 J.microDialog=microDialog;
+// every small add-new dialog (.qa-box) can be dragged by its heading, so the form underneath stays readable
+{const mk=box=>{if(box._dr)return;box._dr=1;const h=box.querySelector("h3,h2");if(!h)return;h.style.touchAction="none";h.title="Drag to move";let sx,sy,ox,oy;
+  h.addEventListener("pointerdown",e=>{if(e.button>0)return;const r=box.getBoundingClientRect();box.style.position="fixed";box.style.margin="0";box.style.left=r.left+"px";box.style.top=r.top+"px";sx=e.clientX;sy=e.clientY;ox=r.left;oy=r.top;h.setPointerCapture(e.pointerId);
+    const mv=ev=>{box.style.left=Math.max(0,Math.min(innerWidth-80,ox+ev.clientX-sx))+"px";box.style.top=Math.max(0,Math.min(innerHeight-40,oy+ev.clientY-sy))+"px"};const up=()=>{h.removeEventListener("pointermove",mv);h.removeEventListener("pointerup",up)};h.addEventListener("pointermove",mv);h.addEventListener("pointerup",up)})};
+  new MutationObserver(()=>document.querySelectorAll(".qa-box").forEach(mk)).observe(document.body,{childList:true,subtree:true})}
 document.addEventListener("focusin",e=>{const s=e.target;if(s?.id==="f-svc")s.dataset.prev=s.value},true);
 document.addEventListener("change",e=>{const s=e.target;if(!s)return;
   if(s.id==="f-head"&&document.getElementById("f-svc")){refillPicker(s.value,"");return}
