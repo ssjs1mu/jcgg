@@ -38,15 +38,21 @@ const cardRow=(v,id,p)=>{const o=(v.lines||[]).filter(l=>l.a!==id);const oa=o.le
   if(oa.kind==="suspense"&&p.dr&&/payment|upicc|bppy/i.test((p.n||"")+" "+(v.narr||"")))return `<b>Payment received — dues</b> <span class="hint" style="color:#b7791f">paying account not found in the books yet (${esc(oa.name)}); upload that bank statement and it replaces this</span>`;
   const sv=o[0].s&&J.svcById?J.svcById(o[0].s):null;const sus=oa.kind==="suspense";
   const path=sus?`<span style="color:#b7791f">To classify — ${esc(oa.name)}</span>`:oa.kind==="capital"?`Personal — ${esc(oa.name)}`:[oa.cat,oa.name,sv?.name].filter(Boolean).map(esc).join(" › ");
-  return `<b>${esc(vendorOf(p.n||v.narr))}</b>${p.dr&&oa.kind!=="bank"?` <span class="hint">(refund)</span>`:""}<div class="hint" style="font-size:12px">${path}</div>`};
+  const hd=headOf({narr:String(p.n||v.narr||"").replace(/^Card …\d+ · /,"")},!!p.dr,oa);return `<b>${esc(hd||vendorOf(p.n||v.narr))}</b>${!hd&&p.dr&&oa.kind!=="bank"?` <span class="hint">(refund)</span>`:""}<div class="hint" style="font-size:12px">${path}</div>`};
 // bank / wallet / cash ledgers: payee on the first line, the marking (category › sub-category › micro-category) on the second, the bank text trimmed to one grey line
 const OWNPAY=/okbizaxis|98500@|josh\/utib|joshis? ?corner/i;
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],tcase=x=>String(x||"").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).trim();
 // clear heading for the repeating bank entries: charges, GST on charges, interest, NACH/ACH credits
 const headOf=(v,isCr,c0)=>{const t=String(v.narr||"").split(" | ")[0].trim();let m;
   const per=x=>{let q;if((q=x.match(/\b([A-Z]{3})[- ]?(?:QTR)\s*(\d{4})/i)))return " · "+tcase(q[1])+" qtr";if((q=x.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[- ]*(\d{2,4})\b/i)))return " · "+tcase(q[1])+" "+q[2].slice(-2);return ""};
-  const what=x=>/atm.*(insuf|funds)|insuf.*funds/i.test(x)?"ATM insufficient-funds charge":/sms|insta ?alert|bal alert|alert chg/i.test(x)?"SMS / alert charges"+per(x):/cardreiss|card re-?iss/i.test(x)?"Card re-issue charge":/atm|debit card|amc/i.test(x)?"Debit card / ATM charges"+per(x):"Bank charges"+per(x);
+  const what=x=>/fuel surcharge/i.test(x)?"fuel surcharge":/forex|mark-?up/i.test(x)?"forex markup":/annual fee|joining fee/i.test(x)?"card fee":/atm.*(insuf|funds)|insuf.*funds/i.test(x)?"ATM insufficient-funds charge":/sms|insta ?alert|bal alert|alert chg/i.test(x)?"SMS / alert charges"+per(x):/cardreiss|card re-?iss/i.test(x)?"Card re-issue charge":/atm|debit card|amc/i.test(x)?"Debit card / ATM charges"+per(x):"Bank charges"+per(x);
   if((m=t.match(/^(CGST|SGST|IGST)\s+for\s+(.*)$/i)))return m[1].toUpperCase()+" on "+what(m[2]).replace(/^SMS/,"SMS").replace(/^Bank charges/,"bank charges").replace(/^SMS \/ alert charges/,"SMS / alert charges");
+  if((m=t.match(/^(?:Card …\d+ · )?GST ON (.*)$/i)))return "GST on "+what(m[1]).replace(/^Bank charges/,"card charges").replace(/^SMS/,"SMS");
+  if(/fuel surcharge/i.test(t))return "Fuel surcharge";
+  if(/annual fee|joining fee|membership fee/i.test(t))return /joining/i.test(t)?"Card joining fee":"Card annual fee";
+  if(/late (payment )?fee|late pay/i.test(t))return "Late payment fee";
+  if(/finance charge|interest charged|interest on (card|outstanding)/i.test(t)&&!isCr)return "Card finance charge (interest)";
+  if(/forex|mark-?up/i.test(t))return "Forex markup";
   if(/^chrg\b|sms.?chgs?|insufficient|\bamc\b.*charges|atmcrd|\bchg for\b|sms ?chrg|sms charges|insta ?alert|daily bal alert|min(imum)? bal/i.test(t))return what(t);
   if((m=t.match(/\bInt\.?\s?Pd\b[: ]*(\d{2})-?(\d{2})-?(\d{4})\s*to\s*(\d{2})-?(\d{2})-?(\d{4})/i)))return `Interest on savings · ${+m[1]} ${MON[+m[2]-1]}–${+m[4]} ${MON[+m[5]-1]} ${m[6]}`;
   if(isCr&&/\bint\.?\s?pd\b|interest (paid|credit)|credit interest|sb int/i.test(t))return "Interest on savings";
