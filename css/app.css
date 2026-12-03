@@ -647,3 +647,9 @@ html.splitmode.menu-show #splitFab{left:248px}
 .sk14 .skc input[type=number]::-webkit-inner-spin-button,.sk14 .skc input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .sk14 th.skn{position:relative;padding-right:10px}.sk14 .cr{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;border-right:2px solid transparent}.sk14 th:hover .cr{border-right-color:var(--accent,#b23a0b)}
 .sk14 .mvb{display:flex;justify-content:flex-end;gap:2px;margin-top:2px}.sk14 .mvb button{border:1px solid var(--line,#ccc);background:#fff;border-radius:4px;font-size:9px;line-height:1;padding:3px 4px;cursor:pointer}.sk14 .mvb button:hover{background:#fff1e8}
+
+/* Payroll table: readable columns, wrapped hints, wide inputs */
+.paytbl{width:100%}.paytbl th,.paytbl td{padding:7px 8px;vertical-align:top;font-size:13px;white-space:normal}.paytbl td.num,.paytbl th.num{white-space:nowrap}
+.paytbl td:first-child{min-width:150px}.paytbl .hint{white-space:normal;line-height:1.3;font-size:11.5px}
+.paytbl input.w{width:92px;min-width:92px;text-align:right}.paytbl input.w.auto{border-color:#1f4fa3;color:#1f4fa3;font-style:italic}
+.paytbl .dedrow{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:5px;font-size:12px;white-space:nowrap}
