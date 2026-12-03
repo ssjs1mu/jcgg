@@ -52,7 +52,7 @@ const headOf=(v,isCr,c0)=>{const t=String(v.narr||"").split(" | ")[0].trim();let
   if(isCr&&/\bint\.?\s?pd\b|interest (paid|credit)|credit interest|sb int/i.test(t))return "Interest on savings";
   if((m=t.match(/^N?ACH\s*(CR|DR|C|D)?\b[ :/]*(.*)$/i))){const cr=/^C/i.test(m[1]||"")||(!m[1]&&isCr);const cn=c0&&c0.kind!=="suspense"?c0.name:"";
     const nm=String(m[2]).replace(/\bnach tran\b|\bindian clearing\b|\binw pay\b|\bcorp\b|\b(div(idend)?|final|interim|ltd|limited|cr|dr)\b|\S*\d\S*|[:\/_-]+/gi," ").replace(/\s+/g," ").trim().split(" ").map(w=>w.length<=4&&w===w.toUpperCase()?w:tcase(w)).join(" ");
-    if(c0&&/dividend/i.test(c0.name))return "Dividend — "+(nm||cn);return (cr?"NACH credit — ":"NACH debit — ")+(cn||nm||"to classify")}
+    if(c0&&/dividend/i.test(c0.name))return nm?"Dividend — "+nm:"Dividend (share not named)";return (cr?"NACH credit — ":"NACH debit — ")+(cn||nm||"to classify")}
   return ""};
 // payee: never the bank's 4-letter cut-off ("Josh", "Bula") — fall back to the ledger / micro-category name, or leave blank for classification
 const payeeOf=(p,v,o,sv)=>{const oa=o||{};if(oa.kind==="suspense")return "";if(oa.kind==="capital"&&OWNPAY.test((v.narr||"")+" "+(v.f?.to||"")))return "Joshi’s Corner";
