@@ -236,9 +236,9 @@ J.act("selGroup",el=>{const a=el.dataset.x;const ws=wordsOf(J.ui("acc.sus",{q:""
 const CYCACC=a=>a&&(a.kind==="card"||(a.kind==="wallet"&&/pay ?later|postpaid|credit line/i.test(a.name)));
 const cycDoc=id=>J.all("meta").find(m=>m.kind==="cc"&&m.ledger===id);
 const cycles=id=>{const a=J.get("accounts",id),doc=cycDoc(id),P=J.D.post?.get(id)||[];if(!P.length)return [];const t=today(),addD=J.addDays;
-  const bd=Math.round(+(doc?.billDay||a.billDay||0))||0,mEnd=ym=>J.monthEnd(ym);
+  let bd=Math.round(+(doc?.billDay||a.billDay||0))||0;const mEnd=ym=>J.monthEnd(ym);
   const endOf=d=>{const ym=d.slice(0,7);if(!bd)return mEnd(ym);const e=ym+"-"+String(Math.min(bd,+mEnd(ym).slice(8))).padStart(2,"0");if(d<=e)return e;const n=J.parseISO(ym+"-01");n.setMonth(n.getMonth()+1);const y=J.iso(n).slice(0,7);return y+"-"+String(Math.min(bd,+mEnd(y).slice(8))).padStart(2,"0")};
-  const st=Object.values(doc?.stmts||{}).filter(x=>x&&(x.to||x.date)).map(x=>({s:x,to:x.to||x.date})).sort((x,y)=>x.to.localeCompare(y.to));const out=[];let prev="";
+  const st=Object.values(doc?.stmts||{}).filter(x=>x&&(x.to||x.date)).map(x=>({s:x,to:x.to||x.date})).sort((x,y)=>x.to.localeCompare(y.to));const out=[];let prev="";if(st.length)bd=+st[st.length-1].to.slice(8)||bd;
   for(const {s,to} of st){const from=s.from||(prev?addD(prev,1):"");out.push({from:from||addD(to,-30),to,stmt:s});prev=to}
   const first=P[0].date;
   if(out.length){let b=out[0].from,guard=0;while(b>first&&guard++<60){const to=addD(b,-1);let f;if(bd){const n=J.parseISO(to);n.setDate(1);n.setMonth(n.getMonth()-1);const y=J.iso(n).slice(0,7);f=addD(y+"-"+String(Math.min(bd,+mEnd(y).slice(8))).padStart(2,"0"),1)}else f=to.slice(0,7)+"-01";out.unshift({from:f,to,stmt:null});b=f}}
