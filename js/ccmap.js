@@ -82,4 +82,13 @@ function bankHits(){const R=rules();const out=[];const sus=new Set(J.all("accoun
       const k=Object.keys(R).find(k=>k.length>=4&&R[k].a&&hay.includes(k));if(k)out.push({v,l,k,r:R[k]})}}return out}
 J.act("ccBank",()=>{const H=bankHits();J.drawer({title:"Apply rules to bank / UPI entries",submit:H.length?"Move "+H.length+" lines":"Close",body:H.length?`<p>${H.length} bank / UPI lines now sitting in suspense match your merchant rules and will be moved to the mapped ledgers:</p><ul style="margin:0 0 0 18px;max-height:260px;overflow:auto">${H.slice(0,40).map(h=>`<li>${fmtDate(h.v.date)} · ${esc((h.v.narr||"").slice(0,44))} · ${money(r2(h.l.dr+h.l.cr))} → <b>${esc(nm(h.r.a))}</b></li>`).join("")}</ul>${H.length>40?`<p class="hint">… and ${H.length-40} more</p>`:""}`:`<p>No bank / UPI lines in suspense match your rules. New imports are routed automatically because each mapped merchant is remembered on its ledger.</p>`,
   onSubmit:async()=>{let n=0;for(const h of H){const v=J.get("vouchers",h.v.id);if(!v)continue;const lines=v.lines.map(l=>l.a===h.l.a&&l.dr===h.l.dr&&l.cr===h.l.cr?{...l,a:h.r.a,...(h.r.s?{s:h.r.s}:{})}:l);await J.store.patch("vouchers",v.id,{lines});S.c.vouchers.set(v.id,{...v,lines});n++}toast(n+" lines moved");J.render()}})});
+// ---------- map one payee everywhere (used by the ledger Classify dialog) ----------
+const vend=n=>{const d=String(n||"").replace(/^Card …\d+ · /,"").replace(/^Refund · /,"");const u=d.split("/");if(/^UPI\//i.test(d)&&u[1])return u[1].trim();const m=d.match(/^UPI-(.+)$/i);return (m?m[1]:d).slice(0,48)};
+J._ccMapEverywhere=async(text,to,svc)=>{const key=C.mkey(vend(text));if(!key||key.length<4)return {key:"",n:0};
+  const rule={a:to,s:svc||"",own:"biz",label:vend(text).slice(0,50),at:Date.now()};await saveRules({...rules(),[key]:rule});
+  const a=J.get("accounts",to);if(a&&!arr(a.aliases).includes(key)){const al=[...arr(a.aliases),key].slice(-12);try{await J.store.patch("accounts",a.id,{aliases:al});S.c.accounts.set(a.id,{...a,aliases:al})}catch(e){}}
+  const sus=new Set(J.all("accounts").filter(x=>x.kind==="suspense").map(x=>x.id));let n=0;
+  for(const v of J.all("vouchers")){let ch=false;const lines=v.lines.map(l=>{if(!sus.has(l.a))return l;const k=C.mkey(vend(l.n||v.narr));if(k!==key&&!(key.length>=6&&C.mkey((l.n||"")+" "+(v.narr||"")).includes(key)))return l;ch=true;return {...l,a:to,...(svc&&+l.dr>0?{s:svc}:{})}});
+    if(ch){await J.postVoucher({...v,id:v.id,lines,noTwin:true,party:sus.has(v.party)?to:v.party});n++}}
+  J._ccPlanCache=null;try{await J._ccAutoPost()}catch(e){}return {key,n}};
 })();
