@@ -653,3 +653,4 @@ html.splitmode.menu-show #splitFab{left:248px}
 .paytbl td:first-child{min-width:150px}.paytbl .hint{white-space:normal;line-height:1.3;font-size:11.5px}
 .paytbl input.w{width:92px;min-width:92px;text-align:right}.paytbl input.w.auto{border-color:#1f4fa3;color:#1f4fa3;font-style:italic}
 .paytbl .dedrow{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:5px;font-size:12px;white-space:nowrap}
+.paytbl input.w{width:112px;min-width:112px;padding-left:6px;padding-right:6px}.paytbl td:first-child,.paytbl th:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:1}
