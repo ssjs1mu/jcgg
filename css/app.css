@@ -654,3 +654,7 @@ html.splitmode.menu-show #splitFab{left:248px}
 .paytbl input.w{width:92px;min-width:92px;text-align:right}.paytbl input.w.auto{border-color:#1f4fa3;color:#1f4fa3;font-style:italic}
 .paytbl .dedrow{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:5px;font-size:12px;white-space:nowrap}
 .paytbl input.w{width:112px;min-width:112px;padding-left:6px;padding-right:6px}.paytbl td:first-child,.paytbl th:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:1}
+
+/* Manual one-page guides */
+.man1{width:100%;border-collapse:collapse}.man1 th,.man1 td{border:1px solid var(--line,#ddd);padding:6px 8px;vertical-align:top;font-size:12.5px;text-align:left}.man1 th{background:var(--soft,#f3efe7)}
+@media print{#man-onepage,#man-payroll{page-break-inside:avoid;page-break-after:always}.man1 th,.man1 td{font-size:10.5px;padding:3px 5px}}
