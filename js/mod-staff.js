@@ -383,7 +383,7 @@ J.act("neft",()=>{const m=WM();const run=J.get("payroll",m)||{};const rows=[["Be
 // differences carried forward or held in escrow — so payslips and the staff-wise view show paid and balance, not just net
 function payMoves(sid,m){const o={paid:[],bf:[],out:[],adj:[],P:0,BF:0,OUT:0,ADJ:0};for(const p of J.D.post?.get(sid)||[]){const v=p.v;if(v.type!=="payment"||v.src?.col!=="payroll"||v.src?.id!==m)continue;const a=r2(p.dr-p.cr);const lb=v.src.label||"";
     const it={date:p.date,no:v.no,amt:a,narr:v.narr||""};
-    if(lb==="Salary carried forward"||(lb==="Salary hold"&&a<0)){it.amt=-a;o.bf.push(it);o.BF=r2(o.BF-a)}else if(/^Salary short-paid|^Excess/.test(lb)){it.kind=/loan/.test(lb)?"loan":"advance";o.adj.push(it);o.ADJ=r2(o.ADJ+a)}else if(lb==="Salary difference"||lb==="Salary hold"){o.out.push(it);o.OUT=r2(o.OUT+a)}else{o.paid.push(it);o.P=r2(o.P+a)}}
+    if(lb==="Salary carried forward"||(lb==="Salary hold"&&a<0)){it.amt=-a;o.bf.push(it);o.BF=r2(o.BF-a)}else if(/^Salary short-paid|^Excess/.test(lb)){it.kind=/loan/.test(lb)?"loan":"advance";o.adj.push(it);o.ADJ=r2(o.ADJ+a)}else if(lb==="Salary difference"||lb==="Salary hold"||lb==="Salary on hold"){o.out.push(it);o.OUT=r2(o.OUT+a)}else{o.paid.push(it);o.P=r2(o.P+a)}}
   return o}
 J.payMoves=payMoves;
 // dues of a customer adjusted against this person's salary: reduces what is left to pay, but is not listed on the payslip
