@@ -21,6 +21,8 @@ const open=()=>{const gs=J.dupGroups();const linked=new Set(J.all("moves").map(m
     J._dupAsk="";J.busy.start("Deleting "+ids.length+" entries",ids.length);let n=0;try{for(const id of ids){await J.deleteVoucher(id);n++;J.busy.tick?.()}}finally{J.busy.end()}
     toast(n+" entries deleted. Check Accounts → Freeze & checks to confirm.");J.afterDup?.()}})};
 J.act("dupReview",open);
+// alert at once when a hand-typed entry doubles an existing one
+{const op=J.postVoucher;if(op&&!op._dupWrap){const w=async spec=>{const v=await op(spec);try{if(v&&!spec.id&&!spec.imp&&!spec.src&&!spec.noTwin){const g=J.dupGroups().find(x=>x.list.some(y=>y.id===v.id));if(g)toast("⚠ Possible double entry: "+g.list.length+" entries share date, amount and ledgers ("+g.list.map(x=>x.no).join(", ")+"). Review in Accounts → Double entries.",9000)}}catch(e){}return v};w._dupWrap=1;J.postVoucher=w}}
 J.act("dupOk",async el=>{const k=el.dataset.x;const l=[...ok(),k];await J.store.put("meta",{id:"dupok",list:l});toast("Marked as not a duplicate");open()});
 {const m=J.MODS.find(x=>x.id==="accounts");if(m){const old=m.headBtns;m.headBtns=()=>(old?old():"").replace('<button class="btn w" data-a="accMerge"','<button class="btn w" data-a="dupReview">Double entries</button><button class="btn w" data-a="accMerge"')}}
 })();

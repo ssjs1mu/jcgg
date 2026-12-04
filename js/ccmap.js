@@ -35,6 +35,10 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
   return out}
 async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let wrote=0,del=0;
   const sus=P.items.some(x=>!x.ex&&x.tgt==="classify")?await J.ensureAcc("Card spends to classify","suspense"):"";
+  // a spend typed by hand that the statement now confirms: the statement's date and wording replace what was typed
+  for(const it of P.items){if(!it.ex||it.sign<0)continue;const v=J.get("vouchers",it.ex);if(!v||v.cardStmt===it.id)continue;
+    const nar="Card …"+c.last4+" · "+it.t.desc;
+    await J.postVoucher({...v,id:v.id,noTwin:true,date:it.t.d,narr:nar,ref:it.per,lines:v.lines.map(l=>l.a===L?{...l,n:it.t.desc}:l),cardStmt:it.id,hand:{narr:v.narr||"",date:v.date,ref:v.ref||"",at:Date.now()}});wrote++}
   for(const it of P.items){if(it.ex||it.tgt==="personal")continue;const acc=it.tgt==="classify"?sus:it.tgt;if(!J.get("accounts",acc))continue;keep.add(it.id);
     const s=it.tgt==="classify"?"":(it.t.map?.s||it.rule?.s||"");const cur=J.get("vouchers",it.id);
     const pay=it.sign<0&&isPay(it.t.desc);const dl=it.sign>0?{a:acc,dr:it.t.amt,cr:0,n:it.t.desc,...(s?{s}:{})}:{a:L,dr:it.t.amt,cr:0,n:(pay?"Payment received · ":"Refund · ")+(it.t.desc||"credit")};const cl=it.sign>0?{a:L,dr:0,cr:it.t.amt,n:it.t.desc}:{a:acc,dr:0,cr:it.t.amt,n:it.t.desc,...(s?{s}:{})};
