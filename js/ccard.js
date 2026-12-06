@@ -280,6 +280,10 @@ function attention(asOn){const out=[];const cards=docs().filter(c=>c.ledger);con
     if(sum.last){const s=sum.last;const atSt=r2(-J.balanceOf(c.ledger,s.date));const diff=r2(atSt-(+s.total||0));if(Math.abs(diff)>=1)items.push({d:s.date,st:s.date,type:"Balance differs from statement",amt:diff,det:"Statement total "+inr.format(s.total||0)+" · ledger owes "+inr.format(atSt)+" on that date",acc:c.ledger});
       const dueD=s.due||"";const paidAfter=r2(L.filter(p=>p.dr>0&&p.date>s.date&&p.date<=asOn).reduce((t,p)=>t+p.dr,0));sum.pend=dueD&&dueD>asOn&&(s.total||0)>0.5&&paidAfter<(s.total||0)-0.5;sum.paidAfter=paidAfter;
       if(!sum.pend&&(s.total||0)>0.5&&dueD&&dueD<=asOn&&paidAfter<(s.total||0)-0.5)items.push({d:dueD,st:s.date,type:"Due date passed — payment not found",amt:r2((s.total||0)-paidAfter),det:"Statement "+fmtDate(s.date)+" total "+inr.format(s.total||0)+", paid after statement "+inr.format(paidAfter),acc:c.ledger})}
+    // a statement payment and a ledger payment a few rupees apart are one payment booked with a different amount
+    for(const a of items.filter(x=>x.type==="Payment not in books"||x.type==="Payment booked to another ledger")){const b=items.find(x=>x.type==="Ledger payment not on statement"&&!x.m&&Math.abs((new Date(x.d)-new Date(a.d))/864e5)<=6&&Math.abs(x.amt-a.amt)<=60);if(b){b.m=a.m=1;a.type="Payment amount differs";a.det="Statement "+inr.format(a.amt)+" · books "+inr.format(b.amt)+" ("+b.det.slice(0,60)+")";a.amt=r2(a.amt-b.amt);a.acc=b.acc}}
+    const fin=items.filter(x=>!(x.type==="Ledger payment not on statement"&&x.m));
+    items.length=0;items.push(...fin);
     items.sort((a,b)=>a.d.localeCompare(b.d));out.push(sum)}
   return out}
 function vCardAttn(){const U=J.ui("ccAttn",{on:today(),card:""});const on=U.on||today();const R=attention(on);const sel=R.filter(r=>!U.card||r.c.id===U.card);const n=sel.reduce((t,r)=>t+r.items.length,0);
