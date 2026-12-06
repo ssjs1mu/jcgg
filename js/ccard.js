@@ -78,7 +78,7 @@ async function syncDues(c){const dd=J.get("meta","dues")||{id:"dues",items:[],em
   const x={...dd,items,stmt,done,id:"dues"};await J.store.put("meta",x);try{S.c.meta.set("dues",x)}catch(e){}}
 const split=s=>{let b=0,p=0,u=0;for(const t of arr(s.tx)){if(t.cr)continue;if(t.own==="biz")b+=t.amt;else if(t.own==="per")p+=t.amt;else u+=t.amt}return {b:r2(b),p:r2(p),u:r2(u)}};
 // ---------- upload ----------
-async function readStmt(file,pw,onStep){let lines=await pdfText(file,pw);let ocr=false;if(lines.join("").replace(/\s/g,"").length<200){lines=await ocrLines(file,pw,onStep);ocr=true}
+async function readStmt(file,pw,onStep){let lines=await pdfText(file,pw);let ocr=false;if(lines.join("").replace(/\s/g,"").length<200){if(readStmt.noOcr)throw new Error("NOTEXT");lines=await ocrLines(file,pw,onStep);ocr=true}
   let s;try{s=parseStmt(lines)}catch(e){e.lines=lines;throw e}s.ocr=ocr;s.lines=lines;return s}
 const cardEq=(a,b)=>{const x=String(a||"").replace(/\D/g,""),y=String(b||"").replace(/\D/g,"");if(x.length<2||y.length<2)return true;const n=Math.min(2,x.length,y.length);return x.slice(-n)===y.slice(-n)};
 async function ingestFile(c,f,pw,onStep){const s=await readStmt(f,pw,onStep);if(!cardEq(s.card,c.last4))throw new Error("this statement is for card …"+(s.card||"?").slice(-4)+", not …"+c.last4);
@@ -127,13 +127,13 @@ function harvest(c,lines,period,acc){
     if(BEN.test(l)&&l.length<260&&!/^\d{2}[\/-]\d{2}/.test(l)){const k=NORM(l).slice(0,90);if(!acc.be.has(k))acc.be.set(k,l)}}
 }
 J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can refresh cards");
-  const cards=docs();const rep=[];J.busy.start("Refreshing card details");
+  const cards=docs();const rep=[];readStmt.noOcr=true;J.busy.start("Refreshing card details");
   try{
   const bankAcc=J.all("accounts").filter(a=>["bank","wallet","cash"].includes(a.kind));const used=new Set();
   for(const c0 of cards){let c=getDoc(c0.id);const R={c:c.name,id:c.id,read:0,fail:[],pen:0,penAmt:0,cl:0,ben:0,pay:[],rw:0};
     J.busy.set?.("Reading statements — "+c.name);
     const acc={cl:new Map(),be:new Map()};
-    for(const d of arr(c.docs).filter(x=>/pdf/i.test(x.type||x.name))){try{const b=await J.fileBlob(d);const f=new File([b],d.name,{type:"application/pdf"});const r=await ingestFile(getDoc(c.id),f,getDoc(c.id).pw||"");R.read++;harvest(c,r.lines||[],perOf(r.s.date),acc)}catch(e){R.fail.push(d.name.slice(0,34)+": "+((e.message||"").slice(0,60)))}}
+    for(const d of arr(c.docs).filter(x=>/pdf/i.test(x.type||x.name))){try{const r=await Promise.race([(async()=>{const b=await J.fileBlob(d);const f=new File([b],d.name,{type:"application/pdf"});return ingestFile(getDoc(c.id),f,getDoc(c.id).pw||"")})(),new Promise((_,rj)=>setTimeout(()=>rj(new Error("took too long")),30000))]);R.read++;harvest(c,r.lines||[],perOf(r.s.date),acc)}catch(e){R.fail.push(d.name.slice(0,34)+": "+(e.message==="NOTEXT"?"picture-only PDF, kept as stored":(e.message||"").slice(0,60)))}}
     c=getDoc(c.id);
     // penalties & charges from every statement's transactions
     const pen=[];for(const per of Object.keys(c.stmts||{}).sort()){const s=c.stmts[per];for(const t of arr(s.tx))if(!t.cr&&PEN.test(t.desc||"")&&!(t.own==="biz"&&/amazon|flipkart/i.test(t.desc||"")))pen.push({period:per,d:t.d,desc:t.desc,amt:t.amt});if(s.fees)pen.push({period:per,d:s.date,desc:"Fees as printed on statement",amt:s.fees});if(s.interest)pen.push({period:per,d:s.date,desc:"Interest / finance charge as printed",amt:s.interest})}
@@ -158,7 +158,7 @@ J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can
       if(led&&other&&oa&&oa.kind==="suspense"){try{await J.store.patch("vouchers",hit.p.v.id,{lines:hit.p.v.lines.map(l=>l===other?{...l,a:led}:l),party:led,f:{...(hit.p.v.f||{}),to:led},payRemark:"Mapped to "+c.name+" by statement payment of "+fmtDate(t.d)});R.pay.push({d:t.d,amt:t.amt,st:"fixed",txt:"Re-mapped "+hit.p.v.no+" from Suspense to this card ("+hit.a.name.slice(0,20)+")"})}catch(e){R.pay.push({d:t.d,amt:t.amt,st:"miss",txt:"Could not re-map "+hit.p.v.no+": "+(e.message||"")})}}
       else R.pay.push({d:t.d,amt:t.amt,st:"rev",txt:"Bank "+hit.p.v.no+" is booked to "+(oa?.name||"another ledger")+" — review"});}
     rep.push(R)}
-  }finally{J.busy.end()}
+  }finally{readStmt.noOcr=false;J.busy.end()}
   const chip=s=>({ok:'<span class="chip ok">✓ matched</span>',fixed:'<span class="chip ok">re-mapped</span>',rev:'<span class="chip warn">review</span>',miss:'<span class="chip bad">not found</span>'}[s]);
   const tot=k=>rep.reduce((a,r)=>a+r.pay.filter(p=>p.st===k).length,0);
   J.drawer({title:"Card refresh — report",submit:"Close",wide:true,body:`<p class="hint" style="margin-top:0">Every uploaded statement was re-read; rewards, penalties, benefits and clauses are saved on each card (Points &amp; benefits, Charges to watch). Statement payments were checked against all bank, wallet and cash ledgers: ${tot("ok")} matched, ${tot("fixed")} re-mapped from Suspense, ${tot("rev")} to review, ${tot("miss")} not found.</p>
