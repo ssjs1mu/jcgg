@@ -53,7 +53,7 @@ function parseCas(lines){const out={pan:"",name:"",email:"",period:"",folios:[]}
       sch.tx.push({d:date,t:ty,a:r2(Math.abs(amount)),u:Math.abs(units),n:nav||(units?Math.abs(amount/units):0),s:desc.slice(0,60)})}}
   flush();return out}
 // ---------- PDF → lines ----------
-async function pdfLines(file,password){const lib=await J.loadPdfJs();const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),password:password||undefined,isEvalSupported:false}).promise;const out=[];
+async function pdfLines(file,password){const lib=await J.loadPdfJs();const pdf=await J.openPdf(lib,new Uint8Array(await file.arrayBuffer()),password);const out=[];
   for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();const rows=[];for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2.5);let r=rows.find(r=>r.y===y);if(!r)rows.push(r={y,it:[]});r.it.push({x:it.transform[4],s:it.str,w:it.width})}
     rows.sort((a,b)=>b.y-a.y);for(const r of rows){r.it.sort((a,b)=>a.x-b.x);let s="",px=null;for(const t of r.it){if(px!=null&&t.x-px>6)s+="  ";else if(px!=null)s+=" ";s+=t.s;px=t.x+t.w}out.push(s)}}
   return out}

@@ -45,7 +45,7 @@ function parseBill(lines){const T=lines.join("\n");const g=(re,i=1)=>{const m=re
   const lp=/(\d{2}\/\d{2}\/\d{2})\s+([\d,]+\.\d{2})\s+([A-Z][A-Z ]+?)\s+(\d{2}\/\d{2})\s*$/m.exec(T);if(lp)o.lastPay={date:dmy(lp[1]),amt:n(lp[2]),mode:lp[3].trim(),month:lp[4]};
   o.hist=[];for(const m of T.matchAll(/\b(0[1-9]|1[0-2])(\d{2})\s+(\d+)\s+(0[1-9]|1[0-2])(\d{2})\s+(\d+)\b/g)){o.hist.push({m:"20"+m[2]+"-"+m[1],u:+m[3]});o.hist.push({m:"20"+m[5]+"-"+m[4],u:+m[6]})}
   if(!o.gross)throw new Error("Bill amounts not found — is this the full CESC bill PDF?");return o}
-async function pdfLines(file,password){const lib=await J.loadPdfJs();const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),password:password||undefined,isEvalSupported:false}).promise;const out=[];
+async function pdfLines(file,password){const lib=await J.loadPdfJs();const pdf=await J.openPdf(lib,new Uint8Array(await file.arrayBuffer()),password);const out=[];
   for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();const rows=[];for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2.5);let r=rows.find(r=>r.y===y);if(!r)rows.push(r={y,it:[]});r.it.push({x:it.transform[4],s:it.str,w:it.width})}
     rows.sort((a,b)=>b.y-a.y);for(const r of rows){r.it.sort((a,b)=>a.x-b.x);let s="",px=null;for(const t of r.it){if(px!=null&&t.x-px>6)s+="  ";else if(px!=null)s+=" ";s+=t.s;px=t.x+t.w}out.push(s)}}
   return out}
