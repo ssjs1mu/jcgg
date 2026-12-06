@@ -68,7 +68,7 @@ const perOf=d=>d.slice(0,7);
 function applyRules(c,tx){return tx.map(t=>({...t,cat:t.cat||catOf(t.desc),own:t.own||(t.cr?"":(c.rules||{})[mkey(t.desc)]||(c.rules||{})[mkeyOld(t.desc)]||"")}))}
 async function addStmt(c,s,fname){const per=perOf(s.date);const old=(c.stmts||{})[per]||{};
   const rec={...old,...s,period:per,tx:applyRules(c,(s.tx&&s.tx.length?s.tx:(old.tx||[])).map(t=>{const o=arr(old.tx).find(x=>x.d===t.d&&x.amt===t.amt&&x.desc===t.desc&&x.own);return o&&!t.own?{...t,own:o.own,cat:t.cat||o.cat}:t})),rp:s.rp||old.rp||null,file:fname||old.file||"",at:Date.now()};
-  const d=await save({...c,stmts:{...(c.stmts||{}),[per]:rec},limit:s.limit||c.limit});await syncDues(d);try{if(d.autoPost)await J._ccAutoPost?.()}catch(e){console.warn("auto-post",e)}return d}
+  const d=await save({...c,stmts:{...(c.stmts||{}),[per]:rec},limit:s.limit||c.limit});await syncDues(d);try{if(d.autoPost&&!addStmt.skipAuto)await J._ccAutoPost?.()}catch(e){console.warn("auto-post",e)}return d}
 // ---------- dues commitment (reminder + budget) ----------
 async function syncDues(c){const dd=J.get("meta","dues")||{id:"dues",items:[],emis:[],stmt:{}};const items=arr(dd.items).slice();const iid="cc-"+c.last4;const i=items.findIndex(x=>x.id===iid);
   const per=Object.keys(c.stmts||{}).sort();const last=c.stmts?.[per[per.length-1]];
@@ -127,7 +127,7 @@ function harvest(c,lines,period,acc){
     if(BEN.test(l)&&l.length<260&&!/^\d{2}[\/-]\d{2}/.test(l)){const k=NORM(l).slice(0,90);if(!acc.be.has(k))acc.be.set(k,l)}}
 }
 J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can refresh cards");
-  const cards=docs();const rep=[];readStmt.noOcr=true;J.busy.start("Refreshing card details");
+  const cards=docs();const rep=[];readStmt.noOcr=true;addStmt.skipAuto=true;J.busy.start("Refreshing card details");
   try{
   const bankAcc=J.all("accounts").filter(a=>["bank","wallet","cash"].includes(a.kind));const used=new Set();
   for(const c0 of cards){let c=getDoc(c0.id);const R={c:c.name,id:c.id,read:0,fail:[],pen:0,penAmt:0,cl:0,ben:0,pay:[],rw:0};
@@ -158,7 +158,8 @@ J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can
       if(led&&other&&oa&&oa.kind==="suspense"){try{await J.store.patch("vouchers",hit.p.v.id,{lines:hit.p.v.lines.map(l=>l===other?{...l,a:led}:l),party:led,f:{...(hit.p.v.f||{}),to:led},payRemark:"Mapped to "+c.name+" by statement payment of "+fmtDate(t.d)});R.pay.push({d:t.d,amt:t.amt,st:"fixed",txt:"Re-mapped "+hit.p.v.no+" from Suspense to this card ("+hit.a.name.slice(0,20)+")"})}catch(e){R.pay.push({d:t.d,amt:t.amt,st:"miss",txt:"Could not re-map "+hit.p.v.no+": "+(e.message||"")})}}
       else R.pay.push({d:t.d,amt:t.amt,st:"rev",txt:"Bank "+hit.p.v.no+" is booked to "+(oa?.name||"another ledger")+" — review"});}
     window.__ccp=c.name+": done";rep.push(R)}
-  }finally{readStmt.noOcr=false;J.busy.end()}
+  window.__ccp="posting mapped spends";addStmt.skipAuto=false;try{if(docs().some(x=>x.autoPost))await J._ccAutoPost?.()}catch(e){console.warn("auto-post",e)}
+  }finally{readStmt.noOcr=false;addStmt.skipAuto=false;J.busy.end()}
   const chip=s=>({ok:'<span class="chip ok">✓ matched</span>',fixed:'<span class="chip ok">re-mapped</span>',rev:'<span class="chip warn">review</span>',miss:'<span class="chip bad">not found</span>'}[s]);
   const tot=k=>rep.reduce((a,r)=>a+r.pay.filter(p=>p.st===k).length,0);
   J.drawer({title:"Card refresh — report",submit:"Close",wide:true,body:`<p class="hint" style="margin-top:0">Every uploaded statement was re-read; rewards, penalties, benefits and clauses are saved on each card (Points &amp; benefits, Charges to watch). Statement payments were checked against all bank, wallet and cash ledgers: ${tot("ok")} matched, ${tot("fixed")} re-mapped from Suspense, ${tot("rev")} to review, ${tot("miss")} not found.</p>
