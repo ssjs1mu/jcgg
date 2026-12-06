@@ -46,7 +46,7 @@ function parse(lines){const L0=lines.map(x=>String(x).replace(/\s+/g," ").trim()
       const above=pend.slice(-3).filter(x=>!NOISE.test(x));let desc=(above.join(" ")+" "+rest).replace(/\s+/g," ").trim();
       // a trailing one-word row right after (e.g. “Insurance”) is the category of the line above
       const nx=L[i+1]&&!/\d/.test(L[i+1])&&!NOISE.test(L[i+1])&&L[i+1].split(" ").length<=3&&/^(Bills and Utilities|Insurance|Shopping|Travel|Fuel|Food|Grocery|Health|Entertainment)$/i.test(L[i+1])?L[i+1]:"";if(nx&&!cat)cat=nx;if(nx)i++;
-      tx.push({d,t:"",desc:desc||type||"Card transaction",amt,cr:false,pts,type,cat});pend=[];continue}
+      const isP=/^\s*(paid\s+via|payment\b)/i.test(desc);tx.push({d,t:"",desc:desc||type||"Card transaction",amt,cr:isP,pts,type:isP?"PAYMENT":type,cat});pend=[];continue}
     if(/^Repayments$/i.test(l)){inRep=true;pend=[];continue}
     if(!/\d/.test(l)&&!NOISE.test(l)&&l.length<60)pend.push(l);else if(/\d/.test(l))pend=[]}
   // paid-with-points rows are separate lines of the same kind: fold them into one line so the list stays short
