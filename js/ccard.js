@@ -132,9 +132,9 @@ J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can
   const bankAcc=J.all("accounts").filter(a=>["bank","wallet","cash"].includes(a.kind));const used=new Set();
   for(const c0 of cards){let c=getDoc(c0.id);const R={c:c.name,id:c.id,read:0,fail:[],pen:0,penAmt:0,cl:0,ben:0,pay:[],rw:0};
     J.busy.set?.("Reading statements — "+c.name);
-    const acc={cl:new Map(),be:new Map()};
+    const acc={cl:new Map(),be:new Map()};window.__ccp=c.name+": reading";
     for(const d of arr(c.docs).filter(x=>/pdf/i.test(x.type||x.name))){try{const r=await Promise.race([(async()=>{const b=await J.fileBlob(d);const f=new File([b],d.name,{type:"application/pdf"});return ingestFile(getDoc(c.id),f,getDoc(c.id).pw||"")})(),new Promise((_,rj)=>setTimeout(()=>rj(new Error("took too long")),30000))]);R.read++;harvest(c,r.lines||[],perOf(r.s.date),acc)}catch(e){R.fail.push(d.name.slice(0,34)+": "+(e.message==="NOTEXT"?"picture-only PDF, kept as stored":(e.message||"").slice(0,60)))}}
-    c=getDoc(c.id);
+    window.__ccp=c.name+": read "+R.read;c=getDoc(c.id);
     // penalties & charges from every statement's transactions
     const pen=[];for(const per of Object.keys(c.stmts||{}).sort()){const s=c.stmts[per];for(const t of arr(s.tx))if(!t.cr&&PEN.test(t.desc||"")&&!(t.own==="biz"&&/amazon|flipkart/i.test(t.desc||"")))pen.push({period:per,d:t.d,desc:t.desc,amt:t.amt});if(s.fees)pen.push({period:per,d:s.date,desc:"Fees as printed on statement",amt:s.fees});if(s.interest)pen.push({period:per,d:s.date,desc:"Interest / finance charge as printed",amt:s.interest})}
     R.pen=pen.length;R.penAmt=r2(pen.reduce((t,x)=>t+(+x.amt||0),0));
@@ -144,7 +144,7 @@ J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can
     const have=arr(c.benefits).map(NORM);const newB=[...acc.be.values()].filter(t=>!have.some(h=>h&&(h.includes(NORM(t).slice(0,50))||NORM(t).includes(h))));R.ben=newB.length;R.cl=acc.cl.size;
     c=await save({...c,benefits:[...arr(c.benefits),...newB.slice(0,12)],clauses:[...acc.cl.values()].slice(0,60),penalties:pen,rewardsHist:rw,refreshedAt:Date.now()});
     // card payments: statement payment credits -> bank / wallet / cash ledgers
-    J.busy.set?.("Checking payments — "+c.name);
+    window.__ccp=c.name+": payments";J.busy.set?.("Checking payments — "+c.name);
     const led=c.ledger;const cl=led?(J.D.post?.get(led)||[]):[];
     const credits=[];for(const per of Object.keys(c.stmts||{}).sort())for(const t of arr(c.stmts[per].tx))if(t.cr&&t.amt>=100&&isPayDesc(t.desc))credits.push({...t,per});
     const seen=new Set();for(const t of credits){const key=t.d+"|"+t.amt+"|"+NORM(t.desc).slice(0,20);if(seen.has(key))continue;seen.add(key);
@@ -157,7 +157,7 @@ J.act("ccRefresh",async()=>{if(!admin())return toast("Only the owner / admin can
       if(other&&other.a===led){R.pay.push({d:t.d,amt:t.amt,st:"ok",txt:"Bank "+hit.p.v.no+" already on the card ledger ("+hit.a.name.slice(0,20)+")"});continue}
       if(led&&other&&oa&&oa.kind==="suspense"){try{await J.store.patch("vouchers",hit.p.v.id,{lines:hit.p.v.lines.map(l=>l===other?{...l,a:led}:l),party:led,f:{...(hit.p.v.f||{}),to:led},payRemark:"Mapped to "+c.name+" by statement payment of "+fmtDate(t.d)});R.pay.push({d:t.d,amt:t.amt,st:"fixed",txt:"Re-mapped "+hit.p.v.no+" from Suspense to this card ("+hit.a.name.slice(0,20)+")"})}catch(e){R.pay.push({d:t.d,amt:t.amt,st:"miss",txt:"Could not re-map "+hit.p.v.no+": "+(e.message||"")})}}
       else R.pay.push({d:t.d,amt:t.amt,st:"rev",txt:"Bank "+hit.p.v.no+" is booked to "+(oa?.name||"another ledger")+" — review"});}
-    rep.push(R)}
+    window.__ccp=c.name+": done";rep.push(R)}
   }finally{readStmt.noOcr=false;J.busy.end()}
   const chip=s=>({ok:'<span class="chip ok">✓ matched</span>',fixed:'<span class="chip ok">re-mapped</span>',rev:'<span class="chip warn">review</span>',miss:'<span class="chip bad">not found</span>'}[s]);
   const tot=k=>rep.reduce((a,r)=>a+r.pay.filter(p=>p.st===k).length,0);
