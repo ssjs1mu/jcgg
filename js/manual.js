@@ -199,7 +199,7 @@ const GN=[ // id, column, label, sub, detail
 ["staff",0,"Staff & Payroll","Attendance, payroll, advances, loans","Posts salary earned and paid, advances, loans and salary held (escrow). Attendance sets the payroll amount. Finalised people can be locked month by month (nothing changes until unlocked) and balances carry forward."],
 ["kot",0,"Staff KOT","Staff food tickets","Posts staff food charges to the person's ledger, and receipts when staff pay by cash or Google Pay."],
 ["assets",0,"Fixed Assets","Register, repairs, depreciation","Posts asset purchases, repair expense and disposal journals."],
-["dues",0,"Dues, insurance, cards","Rent, taxes, EMIs, premiums, card bills","Posts payments and renewals, monthly fixed-bill journals and credit card statement spend."],
+["dues",0,"Dues, insurance, cards","Rent, taxes, EMIs, premiums, card bills","Posts payments and renewals, monthly fixed-bill journals and credit card statement spend. Credit cards → Refresh re-reads every statement and checks each statement payment against the bank, wallet and cash ledgers (a payment sitting in Suspense is re-mapped to the card)."],
 ["inv2",0,"Investments (MKJ)","Trades, capital, personal spends","Posts buy / sell trade vouchers and settlement of personal spends."],
 ["imp",0,"Import data","Bank statements, old records","Turns statement lines and old Excel / CSV records into vouchers; unknown items go to Suspense."],
 ["bank",1,"Cash & Bank","Cash, bank, card, wallet","Where money actually sits. Every payment and receipt ends here."],
