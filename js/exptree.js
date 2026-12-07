@@ -33,7 +33,14 @@ function stockSplit(valueByLedger,priorByLedger,head,cur,val,stockAcc){const V=v
   for(const k of keys){const d=r2((V[k]||0)-(P[k]||0));if(Math.abs(d)>=0.005)lines.push(d>0?{a:k,dr:0,cr:d}:{a:k,dr:-d,cr:0})}
   const dh=r2((val-mapped)-(cur-priorMapped));if(Math.abs(dh)>=0.005)lines.push(dh>0?{a:head,dr:0,cr:dh}:{a:head,dr:-dh,cr:0});
   const tot=r2(val-cur);if(Math.abs(tot)>=0.005)lines.push(tot>0?{a:stockAcc,dr:tot,cr:0}:{a:stockAcc,dr:0,cr:-tot});return {lines}}
-const _et={stockSplit,purchDebits,parseSize,deriveItem,itemKey,dupGroups,lookAlikes,OLD,title};
+/* Re-tag a past purchase voucher: its single debit on the old head becomes per-item sub-category debits. Returns {lines,D} or null when nothing would change.
+   The total is kept exactly; whether the voucher was booked before or after GST is read from which weighting fits its head debit. */
+function retagPurchase(v,mv,itemOf,head){if(!v||!mv||mv.type!=="purchase"||!(mv.lines||[]).length)return null;
+  const hd=(v.lines||[]).filter(l=>l.a===head&&l.dr>0&&!l.s);if(!hd.length)return null;const D=r2(hd.reduce((t,l)=>t+l.dr,0));
+  const fit=reg=>mv.lines.reduce((t,l)=>t+l.qty*l.rate*(reg?1:1+(+l.gst||0)/100),0);const reg=Math.abs(fit(true)-D)<=Math.abs(fit(false)-D);
+  const nd=purchDebits(mv.lines,itemOf,head,reg,D);if(!nd.some(x=>x.a!==head))return null;
+  const first=v.lines.findIndex(l=>hd.includes(l));const rest=v.lines.filter(l=>!hd.includes(l));rest.splice(first,0,...nd);return {lines:rest,D}}
+const _et={retagPurchase,stockSplit,purchDebits,parseSize,deriveItem,itemKey,dupGroups,lookAlikes,OLD,title};
 if(typeof window==="undefined"){module.exports={_et};return}
 const J=window.J,{S,esc,toast}=J;if(J._etOn)return;J._etOn=true;J._et=_et;
 const ED=new Map(),TICK=new Set();
@@ -57,5 +64,15 @@ J.act("etApply",async()=>{const R=rows().filter(r=>TICK.has(r.id)&&ready(r));if(
     const patch={svc};if(!a.cat)patch.cat=r.category;await J.store.patch("accounts",id,patch);
     await J.store.patch("items",r.id,{ledger:id,svc:m.id,brand:r.brand,packQty:r.packQty,packUnit:r.packUnit,tree:true})}},R.length+" items placed in the expense tree");
   R.forEach(r=>{TICK.delete(r.id);ED.delete(r.id)});J.render()});
-{let k=0;const add=()=>{const m=J.MODS.find(x=>x.id==="inventory");if(m){if(!m.tabs.some(t=>t[0]==="etree")){const i=m.tabs.findIndex(t=>t[0]==="items");m.tabs.splice(i<0?m.tabs.length:i+1,0,["etree","Item tree",vTree])}return}if(k++<50)setTimeout(add,200)};add()}
+const RT=new Set();const headId=()=>J.sysAcc("purch")?.id;
+const rtList=()=>{const h=headId();if(!h)return [];const out=[];for(const v of J.all("vouchers")){if(v.type!=="purchase"||v.src?.col!=="moves")continue;const mv=J.get("moves",v.src.id);const p=retagPurchase(v,mv,id=>J.get("items",id),h);if(p)out.push({v,p})}return out.sort((a,b)=>a.v.date<b.v.date?1:-1)};
+function vRetag(){const L=rtList();const n=L.filter(x=>RT.has(x.v.id)).length;
+  return `<p class="hint" style="margin-top:0">Old purchases were booked entirely to Kitchen Purchases. Here each one is split to the sub-category ledgers of the items bought. Only the debit side moves: the total, vendor, GST and date stay as they are. Nothing changes until you tick and apply.</p>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><span class="chip warn">To re-tag: <b>${L.length}</b></span><button class="btn small" data-a="rtAll">Tick all</button><button class="btn small" data-a="rtNone">Clear</button><button class="btn primary" data-a="rtApply" ${n?"":"disabled"}>Apply to ${n} voucher${n===1?"":"s"}</button></div>
+  <div class="tbl-wrap"><table class="fit"><thead><tr><th></th><th>Voucher</th><th>Date</th><th>Vendor</th><th class="num">On Kitchen Purchases</th><th>Will be split to</th></tr></thead><tbody>${L.map(({v,p})=>`<tr><td><input type="checkbox" data-ach="rtTick" data-x="${esc(v.id)}" ${RT.has(v.id)?"checked":""}></td><td>${esc(v.no||"")}</td><td>${esc(v.date)}</td><td>${esc(J.get("accounts",v.party)?.name||v.party||"")}</td><td class="num">${J.money(p.D)}</td><td>${p.lines.filter(l=>l.dr>0&&!(v.lines||[]).some(o=>o===l)).map(l=>esc(J.get("accounts",l.a)?.name||l.a)+(l.s?" › "+esc((arr(J.get("accounts",l.a)?.svc).find(c=>c.id===l.s)||{}).name||""):"")+" "+J.money(l.dr)).join("<br>")}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">Nothing to re-tag.</td></tr>'}</tbody></table></div>`}
+J.act("rtTick",el=>{el.checked?RT.add(el.dataset.x):RT.delete(el.dataset.x);J.render()});J.act("rtAll",()=>{rtList().forEach(x=>RT.add(x.v.id));J.render()});J.act("rtNone",()=>{RT.clear();J.render()});
+J.act("rtApply",async()=>{const L=rtList().filter(x=>RT.has(x.v.id));if(!L.length)return;
+  await J.safe(async()=>{for(const {v,p} of L)await J.postVoucher({id:v.id,type:v.type,date:v.date,lines:p.lines,party:v.party,narr:v.narr,ref:v.ref,f:v.f,gst:v.gst,src:v.src,imp:v.imp,bank:v.bank,rec:v.rec})},L.length+" purchases re-tagged");
+  L.forEach(x=>RT.delete(x.v.id));J.render()});
+{let k=0;const add=()=>{const m=J.MODS.find(x=>x.id==="inventory");if(m){if(!m.tabs.some(t=>t[0]==="etree")){const i=m.tabs.findIndex(t=>t[0]==="items");m.tabs.splice(i<0?m.tabs.length:i+1,0,["etree","Item tree",vTree])}if(!m.tabs.some(t=>t[0]==="retag")){const i=m.tabs.findIndex(t=>t[0]==="etree");m.tabs.splice(i+1,0,["retag","Re-tag purchases",vRetag])}return}if(k++<50)setTimeout(add,200)};add()}
 })();
