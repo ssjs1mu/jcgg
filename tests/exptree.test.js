@@ -35,3 +35,16 @@ const dn=_et.stockSplit({},{},"HEAD",900,700,"STOCK");assert.deepStrictEqual(dn.
 assert.strictEqual(_et.stockSplit({},{},"HEAD",900,900,"STOCK").lines.length,0,"no difference, no journal");
 const mv=_et.stockSplit({"L-a":100},{},"HEAD",100,100,"STOCK");assert.deepStrictEqual(mv.lines.map(l=>[l.a,l.dr,l.cr]).sort(),[["HEAD",100,0],["L-a",0,100]].sort(),"value unchanged but now held under a ledger: the cost moves from the head to the ledger, no stock line");
 console.log("stockSplit tests passed");
+// re-tag of past purchase vouchers
+const itm={a:{ledger:"L-dairy",svc:"s-milk"},b:{ledger:"L-oil",svc:"s-soy"},c:{}};
+const mv1={type:"purchase",lines:[{item:"a",qty:2,rate:50,gst:5},{item:"b",qty:1,rate:100,gst:0},{item:"c",qty:1,rate:10,gst:0}]};
+const v1={lines:[{a:"HEAD",dr:210,cr:0},{a:"IGST",dr:5,cr:0},{a:"VEN",dr:0,cr:215}]};
+const rt=_et.retagPurchase(v1,mv1,id=>itm[id],"HEAD");
+assert.deepStrictEqual(rt.lines.map(l=>[l.a,l.s||"",l.dr,l.cr]),[["L-dairy","s-milk",100,0],["L-oil","s-soy",100,0],["HEAD","",10,0],["IGST","",5,0],["VEN","",0,215]],"head debit replaced by per-ledger debits, other lines untouched");
+assert.strictEqual(rt.lines.reduce((t,l)=>t+l.dr-l.cr,0),0,"still balances");
+assert.strictEqual(_et.retagPurchase(v1,{...mv1,lines:[{item:"c",qty:1,rate:210,gst:0}]},id=>itm[id],"HEAD"),null,"nothing mapped: no change");
+assert.strictEqual(_et.retagPurchase({lines:[{a:"L-dairy",s:"s-milk",dr:215,cr:0},{a:"VEN",dr:0,cr:215}]},mv1,id=>itm[id],"HEAD"),null,"already re-tagged: no change");
+const v2={lines:[{a:"HEAD",dr:215,cr:0},{a:"VEN",dr:0,cr:215}]};
+const rt2=_et.retagPurchase(v2,mv1,id=>itm[id],"HEAD");assert.strictEqual(rt2.lines.reduce((t,l)=>t+l.dr,0),215,"unregistered: GST inside the debits, total kept");
+assert.strictEqual(_et.retagPurchase(v1,{type:"consume",lines:[]},id=>itm[id],"HEAD"),null,"not a purchase");
+console.log("retagPurchase tests passed");
