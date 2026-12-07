@@ -1,0 +1,16 @@
+const assert=require("assert");const {_mb}=require("../js/manualbook.js");
+const en={t:"Kitchen",p:"Menu with recipes.",i:"None on the books.",l:["Inventory","KOT"],d:["Keep recipes current."],n:["Don't change prices."],s:["Open a dish"],tabs:{menu:"Recipes by dish.",pics:"Pictures."}};
+const hi={t:"रसोई",p:"रेसिपी वाला मेनू।",l:["इन्वेंटरी","केओटी"],tabs:{menu:"डिश के अनुसार रेसिपी।"}};
+const r=_mb.mergeMod(en,hi);
+assert.strictEqual(r.t,"रसोई");assert.strictEqual(r.p,"रेसिपी वाला मेनू।");assert.deepStrictEqual(r.l,["इन्वेंटरी","केओटी"]);
+assert.strictEqual(r.i,"None on the books.","untranslated field falls back to English");assert.deepStrictEqual(r.d,en.d);
+assert.deepStrictEqual(r.tabs,{menu:"डिश के अनुसार रेसिपी।",pics:"Pictures."},"tabs merge one by one");
+assert.strictEqual(_mb.mergeMod(en,undefined).t,"Kitchen","no translation at all: English");
+assert.deepStrictEqual(_mb.coverage(en,hi),{done:4,total:9},"t,p,l,tabs.menu translated of t,p,i,l,d,n,s and 2 tabs");
+assert.deepStrictEqual(_mb.coverage(en,undefined),{done:0,total:9});
+const L={purpose:"Purpose",how:"How to use",links:"Linked to",impact:"Impact on the books",do:"Do",dont:"Don't",screens:"Screens"};
+assert.deepStrictEqual(_mb.topicsOf(en,L,k=>k.toUpperCase()).map(t=>t.id),["how","links","impact","do","dont","tab:menu","tab:pics"]);
+assert.deepStrictEqual(_mb.topicsOf({t:"X",p:"y"},L,k=>k),[],"a chapter with nothing but a purpose has no topics");
+assert.strictEqual(_mb.topicsOf(en,L,k=>k.toUpperCase()).find(t=>t.id==="tab:menu").title,"MENU");
+assert.deepStrictEqual(_mb.neighbors(["a","b","c"],"b"),{prev:"a",next:"c"});assert.deepStrictEqual(_mb.neighbors(["a","b","c"],"a"),{prev:null,next:"b"});assert.deepStrictEqual(_mb.neighbors(["a"],"zz"),{prev:null,next:null});
+console.log("manualbook tests passed");
