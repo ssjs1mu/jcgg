@@ -48,10 +48,15 @@ function plan(){const c=cfg(),S0=sold(),cache=new Map(),byDay={},dishes=[],ings=
   const first=id=>{const b=J.D?.inv?.items[id]?.buys||[];return b.length?b.map(x=>x.date).sort()[0]:null};
   for(const [k,e] of Object.entries(S0)){const rc=recipeOf(e.name,cache);const per=+(c.dish[k]?.per)||1;
     const row={k,name:e.name,n:e.n,per,rc,mapped:0,total:0,skip:0};dishes.push(row);if(!rc)continue;
-    for(const l of rc.L){row.total++;const id=itemOfLine(l,c);const ik=ikey(l.name);const g=ings[ik]??={key:ik,name:l.name,base:l.base,amt:0,item:id,by:c.ing[ik]?"you":"auto",n:c.ing[ik]?0:strict(l.name).n,dishes:new Set()};g.amt+=l.amt*e.n*per;g.dishes.add(e.name);
-      if(!id)continue;const it=J.get("items",id);const q=it?toStock(l.amt,l.base,it):null;if(q==null){row.skip++;g.unit=true;continue}row.mapped++;
+    // recipe versions ("effective from"): each day's sales use the version in force that day
+    const vers=J._bv?J._bv.verList(rc.m):[];const multi=vers.length>1;const VL=multi?vers.map(v=>J.recipeStock(J._bv.asItem(rc.m,v))):[rc.L];
+    const seen=new Set(rc.L.map(l=>ikey(l.name)));const lines=[...rc.L.map(l=>({l,extra:false}))];if(multi)for(const L of VL)for(const l of L)if(!seen.has(ikey(l.name))){seen.add(ikey(l.name));lines.push({l,extra:true})}
+    for(const {l,extra} of lines){const ik=ikey(l.name);const id=itemOfLine(l,c);if(!extra){row.total++;const g=ings[ik]??={key:ik,name:l.name,base:l.base,amt:0,item:id,by:c.ing[ik]?"you":"auto",n:c.ing[ik]?0:strict(l.name).n,dishes:new Set()};g.amt+=l.amt*e.n*per;g.dishes.add(e.name)}
+      if(!id)continue;const it=J.get("items",id);const q0=it?toStock(l.amt,l.base,it):null;if(q0==null){if(!extra)row.skip++;if(!extra)ings[ik].unit=true;continue}if(!extra)row.mapped++;
       const f=first(id);if(!f)continue;
-      for(const [d,n] of Object.entries(e.days)){if(d<f)continue;if(c.from&&d<c.from)continue;const day=byDay[d]??={};day[id]=(day[id]||0)+q*n*per;units+=q*n*per}}}
+      for(const [d,n] of Object.entries(e.days)){if(d<f)continue;if(c.from&&d<c.from)continue;let q=q0;
+        if(multi){const x=VL[J._bv.pickVer(vers,d)].find(y=>ikey(y.name)===ik);if(!x)continue;q=it?toStock(x.amt,x.base,it):null;if(q==null)continue}
+        const day=byDay[d]??={};day[id]=(day[id]||0)+q*n*per;units+=q*n*per}}}
   return {c,dishes,ings,byDay,units}}
 
 let busy=false;

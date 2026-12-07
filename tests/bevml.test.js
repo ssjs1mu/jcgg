@@ -21,3 +21,18 @@ const lines=[{name:"milk",amt:100,base:"ml"},{name:"tea powder",amt:3,base:"g"},
 assert.deepStrictEqual(_bv.applySize(lines,2).map(l=>l.amt),[200,6,1],"ml and g scale with the glass; pieces do not");
 assert.strictEqual(_bv.liquidMl(["200 ml milk","50 ml water","2 tsp sugar","30 ml syrup"]),280,"suggested base volume = liquid ml written");
 console.log("bevml tests passed");
+// recipe versions: effective-from dates
+const base0={recipe:{en:{ing:"150 ml milk\n3 g tea"}},serves:1,serveMl:150,size:""};
+assert.deepStrictEqual(_bv.verList(base0).map(v=>v.from),[""],"never edited: one version, from the beginning");
+const next={...base0,recipe:{en:{ing:"250 ml milk\n5 g tea"}},serveMl:250};
+const p=_bv.archivePatch(base0,next,"2026-12-01");
+assert.deepStrictEqual(p.rcpVer,[{from:"",ing:"150 ml milk\n3 g tea",serves:1,serveMl:150,size:""}],"old version kept with the range it ran");assert.strictEqual(p.rcpFrom,"2026-12-01");
+const m2={...next,...p};const L=_bv.verList(m2);assert.deepStrictEqual(L.map(v=>[v.from,v.ing.split("\n")[0]]),[["","150 ml milk"],["2026-12-01","250 ml milk"]]);
+assert.strictEqual(_bv.pickVer(L,"2026-11-30"),0,"before the change date: the old recipe");assert.strictEqual(_bv.pickVer(L,"2026-12-01"),1,"from the date itself: the new one");assert.strictEqual(_bv.pickVer(L,"2027-01-01"),1);
+assert.deepStrictEqual(_bv.archivePatch(base0,base0,"2026-12-01"),{},"nothing changed: no new version");
+assert.deepStrictEqual(_bv.archivePatch(base0,next,""),{},"no date given: edit in place, as before");
+assert.deepStrictEqual(_bv.archivePatch(m2,{...m2,serveMl:300},"2026-12-01"),{},"same start date as the live version: overwrite it, no extra version");
+assert.strictEqual(_bv.archivePatch(m2,{...m2,serveMl:300},"2026-11-15").error!==undefined,true,"cannot start before the live version began");
+const p3=_bv.archivePatch(m2,{...m2,size:"glass"},"2026-12-10");assert.strictEqual(p3.rcpVer.length,2);assert.deepStrictEqual(p3.rcpVer.map(v=>v.from),["","2026-12-01"],"a size change from a date is a version too");
+const it=_bv.asItem(m2,L[0]);assert.strictEqual(it.recipe.en.ing.split("\n")[0],"150 ml milk");assert.strictEqual(it.serveMl,150);
+console.log("recipe versions tests passed");
