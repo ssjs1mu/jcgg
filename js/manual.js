@@ -323,5 +323,6 @@ function vManual(){const q=(J.ui("man",{q:""}).q||"").toLowerCase();const vis=J.
   ${accs.length?`<section class="panel" id="man-ledgers"><h2>Ledgers and accounts</h2><div class="pb">${accs.map(([,v])=>`<details><summary><b>${esc(v.t)}</b></summary>${block(v)}</details>`).join("")}</div></section>`:""}
   ${!mods.length&&!accs.length?`<div class="panel pb muted">Nothing matches “${esc(q)}”.</div>`:""}`}
 J.act("manPrint",()=>{const vis=J.MODS.filter(m=>J.canSee(m.id)&&M[m.id]);J.printDoc("Operating manual",`<h1>${esc(J.settings().business)} — Operating manual</h1>${onePage()}${payrollGuide()}${booksMap()}${vis.map(m=>`<h2>${esc(M[m.id].t)}</h2>${guideBox(m.id)}${block(M[m.id])}${m.id==="inventory"?"<h3>Supplier bills</h3>"+block(M.bills):""}`).join("")}<h2>Ledgers and accounts</h2>${Object.values(A).map(v=>`<h3>${esc(v.t)}</h3>${block(v)}`).join("")}`)});
-J.mod({id:"manual",label:"Manual",group:"Governance",icon:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h7"/>',sub:"How to use every screen and ledger — what it does, its impact on the books, and what to do and not do.",tabs:[["manual","Manual",vManual]]});
+J.MAN_GUIDE=G;J._manParts={onePage,payrollGuide,booksMap};
+J.mod({id:"manual",label:"Manual",group:"Governance",icon:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h7"/>',sub:"How to use every screen and ledger — what it does, its impact on the books, and what to do and not do.",tabs:[["manual","Book",()=>J.vManualBook?J.vManualBook():vManual()],["all","All on one page",vManual]]});
 })();
