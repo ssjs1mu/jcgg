@@ -1,3 +1,4 @@
 Task 1: complete (node tests/billdiv.test.js → passed)
 Task 2: complete (tests passed)
 Task 3: complete. Ruling: electricity consumer docs auto-created by bill upload start unmarked (hidden from others) until pre-marked or marked — fail-safe, cost: staff don't see a new meter until marked
+Task 4a: released 20261206p
