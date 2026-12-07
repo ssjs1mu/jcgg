@@ -20,7 +20,7 @@ async function saveOps(op,list,src){const d=doc();const old=arr(d.ops?.[op]?.pla
 J.telPlansSave=saveOps;
 const sel=(n,v,o)=>`<select data-ui="telplans.${n}">${o.map(([k,l])=>`<option value="${esc(k)}" ${String(v)===String(k)?"selected":""}>${esc(l)}</option>`).join("")}</select>`;
 const need=it=>{if(it.needGB!==undefined&&it.needGB!==""&&it.needGB!==null)return +it.needGB;const c=plans().find(p=>p.op===String(it.provider||"").toLowerCase()&&p.price===+it.amt);return c?(c.vo?0:(c.gb||null)):null};
-const elig=(p,n)=>n===0?!!p.vo:(!p.vo&&(p.unl||(p.gb||0)>=n||(p.tot>0&&p.days>0&&p.tot/p.days>=n)));
+const elig=(p,n)=>!/unlimited/i.test(p.calls||"")?false:n===0?!!p.vo:(!p.vo&&(p.unl||(p.gb||0)>=n||(p.tot>0&&p.days>0&&p.tot/p.days>=n)));
 function suggest(it){const n=need(it);if(n===null||isNaN(n))return null;const L=plans().filter(p=>elig(p,n)&&p.days>=28&&p.days<=366&&p.price>0&&!p.unv).sort((a,b)=>per30(a)-per30(b));
   const op=String(it.provider||"").toLowerCase();const same=L.filter(p=>p.op===op)[0],any=L[0];return {n,same,any}}
 const pl=p=>p?`<b>${money0(p.price)}</b> · ${p.days} d · ${esc(dataTxt(p))}<br><span class="muted">${OPS[p.op]} · ${money0(Math.round(per30(p)))} per 30 days${p.ben?" · "+esc(p.ben.slice(0,70)):""}${p.unv?" · <b>verify on operator site</b>":""}</span>`:"—";
