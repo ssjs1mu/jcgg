@@ -36,3 +36,5 @@ assert.strictEqual(p.doc.emis[0].div,"mkj");assert.deepStrictEqual(p.set,4,"coun
 p=_bd.premarkDoc({id:"cc-1",ledger:"L2"},divFor);assert.strictEqual(p.doc.div,"mkj");
 p=_bd.premarkDoc({id:"ebill-1",ledger:"nope"},divFor);assert.strictEqual(p.doc.div,undefined);assert.strictEqual(p.left,1);
 console.log("billdiv premark passed");
+assert.strictEqual(_bd.divCheck({div:""}),"Mark it JCGG or Personal.");assert.strictEqual(_bd.divCheck({}),"Mark it JCGG or Personal.");assert.strictEqual(_bd.divCheck({div:"mkj"}),null);assert.strictEqual(_bd.divCheck({div:"x"}),"Mark it JCGG or Personal.");
+console.log("billdiv check passed");

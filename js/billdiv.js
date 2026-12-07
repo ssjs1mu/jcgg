@@ -16,7 +16,8 @@ function mergeHidden(next,raw,all,seen){if(!next||!raw||all||!isBillDoc(raw.id||
 const LINK=["ledger","exp","party","cled","svc"];
 function premarkDoc(doc,divFor){let set=0,left=0;const one=r=>{if(r.div)return r;const d=LINK.map(k=>r[k]?divFor(r[k]):"").find(Boolean);if(d){set++;return {...r,div:d}}left++;return r};
   const f=ARR[doc.id];if(!f)return {doc:one(doc),set,left};const o={...doc};for(const k of f)if(k in o)o[k]=arr(o[k]).map(one);return {doc:o,set,left}}
-const _bd={isBillDoc,filterDoc,mergeHidden,premarkDoc};
+const divCheck=fd=>/^(jcgg|mkj|fam)$/.test(String(fd&&fd.div||""))?null:"Mark it JCGG or Personal.";
+const _bd={isBillDoc,filterDoc,mergeHidden,premarkDoc,divCheck};
 if(typeof window==="undefined"){module.exports={_bd};return}
 const J=window.J,{S}=J;if(J._bdOn)return;J._bdOn=true;J._bd=_bd;
 const ctx=()=>({all:J.seePersonal(),seen:J.divsSeen()});
@@ -43,6 +44,7 @@ J.act("bdNone",()=>{SEL.clear();J.render()});
 J.act("bdSet",async el=>{const ids=[...SEL];if(!ids.length)return;await J.safe(()=>setDiv(ids,el.dataset.x),ids.length+" marked "+DL(el.dataset.x));SEL.clear();J.render()});
 J.act("bdPre",async()=>{const r=await J.billPremark();J.toast(r.set+" marked from their ledgers · "+r.left+" still unmarked");J.render()});
 {let k=0;const add=()=>{const m=J.MODS.find(x=>x.id==="dues");if(m){if(!m.tabs.some(t=>t[0]==="bdiv"))m.tabs.push(["bdiv","Mark JCGG / Personal",vBdiv]);return}if(k++<50)setTimeout(add,200)};add()}
+J.billDivCheck=divCheck;J.billDivField=cur=>`<label class="f ">Belongs to<select name="div" required><option value="">Choose…</option>${J.DIVS.map(([d,l])=>`<option value="${d}" ${cur===d?"selected":""}>${l}</option>`).join("")}</select></label>`;
 J.billVisible=r=>{const c=ctx();return vis(r,c.all,c.seen)};
 const g=J.get;J.get=(col,id)=>{const d=g(col,id);if(col!=="meta"||!d||!isBillDoc(id))return d;const c=ctx();return filterDoc(d,c.all,c.seen)};
 const a=J.all;J.all=col=>{const l=a(col);if(col!=="meta")return l;const c=ctx();if(c.all)return l;return l.map(d=>isBillDoc(d.id)?filterDoc(d,c.all,c.seen):d).filter(Boolean)};
