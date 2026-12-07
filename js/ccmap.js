@@ -26,6 +26,8 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
       let rule=t.map||R[key]||R[C.mkeyOld(t.desc)]||null;if(!rule&&!t.cr&&(t.type==="CHARGE"||/surcharge|^(cgst|sgst|igst|gst)\b|annual fee|joining fee|late (payment )?fee|finance charge|processing fee|forex|markup|mark-up|\bchg\b|\bchrg\b|sms ?charge/i.test(t.desc))){const fx=/forex|mark-?up/i.test(t.desc)?J.all("accounts").find(a=>/forex markup/i.test(a.name)):null;const ch=fx||J.get("accounts","exp-charges");if(ch)rule={a:ch.id,own:"biz"}}
       // points / stars redeemed against the bill: the card liability falls and the reward is income (Dr card, Cr Card Reward & Cashback)
       if(!rule&&t.cr&&t.type==="POINTS"){const rw=J.all("accounts").find(a=>a.kind==="income"&&/reward/i.test(a.name));if(rw)rule={a:rw.id,own:"biz"}}
+      // a spend already moved by hand off Suspense (any screen, any ledger kind) keeps that mapping: the statement never overrides a manual remap
+      if(!rule){const c0=J.get("vouchers",id);const o=c0&&c0.lines.find(l=>l.a!==L);const oa=o&&J.get("accounts",o.a);if(oa&&oa.kind!=="suspense")rule={a:o.a,s:o.s||"",own:"biz",kept:1}}
       if(!rule&&!t.cr){const sv=J.svcMatch?.(t.desc);if(sv&&J.get("accounts",sv.a))rule={a:sv.a,s:sv.svc,own:"biz"}}const own=t.own||rule?.own||"";const sign=t.cr?-1:1;
       let ex=null;if(t.cr){ex=candPay.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.dr-l.cr,0)-t.amt)<=12&&days(v.date,t.d)<=5)||null;if(ex)claimed.add(ex.id)}
       if(!t.cr){ex=cand.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.cr-l.dr,0)-t.amt)<0.011&&days(v.date,t.d)<=4)||null;if(ex)claimed.add(ex.id)}
@@ -36,6 +38,8 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
       if(!ex&&tgt==="personal")out.personal[per]=r2((out.personal[per]||0)+t.amt*sign)});}
   return out}
 async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let wrote=0,del=0;
+  // manual remaps found on posted vouchers become saved rules, so they also carry to new statements
+  const kept=P.items.filter(x=>x.rule?.kept&&!x.ex&&x.key&&x.key.length>=4);if(kept.length){const RR={...rules()};let ch=false;for(const x of kept)if(!RR[x.key]){RR[x.key]={a:x.rule.a,s:x.rule.s||"",own:"biz",label:String(x.t.desc||"").slice(0,50),at:Date.now()};ch=true}if(ch)await saveRules(RR)}
   const sus=P.items.some(x=>!x.ex&&x.tgt==="classify")?await J.ensureAcc("Card spends to classify","suspense"):"";
   // a spend typed by hand that the statement now confirms: the statement's date and wording replace what was typed
   for(const it of P.items){if(!it.ex||it.sign<0)continue;const v=J.get("vouchers",it.ex);if(!v||v.cardStmt===it.id)continue;
