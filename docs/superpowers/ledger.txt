@@ -1,1 +1,2 @@
 Task 1: complete (node tests/billdiv.test.js → passed)
+Task 2: complete (tests passed)
