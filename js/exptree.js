@@ -19,7 +19,21 @@ const itemKey=d=>[norm(d.micro),norm(d.brand),d.packQty,d.packUnit].join("|");
 function dupGroups(list){const g=new Map();for(const d of list){const k=itemKey(d);(g.get(k)||g.set(k,[]).get(k)).push(d)}return [...g.values()].filter(x=>x.length>1)}
 const stem=s=>{const n=norm(s);return n.endsWith("ies")?n.slice(0,-3)+"y":n.endsWith("oes")?n.slice(0,-2):n.endsWith("s")&&!n.endsWith("ss")?n.slice(0,-1):n};
 function lookAlikes(list){const by=new Map();for(const d of list){const s=stem(d.micro);const set=by.get(s)||by.set(s,new Set()).get(s);set.add(d.micro)}return [...by.values()].filter(x=>x.size>1).map(x=>[...x])}
-const _et={parseSize,deriveItem,itemKey,dupGroups,lookAlikes,OLD,title};
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
+/* Debit side of a stock purchase: one debit per item's sub-category ledger + micro-category tag; items not placed in the tree, and lines marked Expense / Asset / Personal (moved out by their own journal), stay on the old head.
+   The debits always add up to `target` (the original single debit): any rounding difference goes to the largest line. */
+function purchDebits(lines,itemOf,head,reg,target){const g=new Map();
+  for(const l of lines){const it=(l.grp||l.personal)?{}:(itemOf(l.item)||{});const a=it.ledger||head,sv=it.ledger&&it.svc?it.svc:"";const k=a+"|"+sv;const amt=l.qty*l.rate*(reg?1:1+(+l.gst||0)/100);const x=g.get(k)||g.set(k,{a,s:sv,v:0}).get(k);x.v+=amt}
+  const out=[...g.values()].map(x=>({a:x.a,...(x.s?{s:x.s}:{}),dr:r2(x.v),cr:0}));const diff=r2(target-out.reduce((t,x)=>t+x.dr,0));
+  if(diff&&out.length){const big=out.reduce((m,x)=>x.dr>m.dr?x:m,out[0]);big.dr=r2(big.dr+diff)}return out}
+/* Month-end stock valuation, split by sub-category ledger. valueByLedger: closing value of mapped items per ledger; priorByLedger: what earlier valuation journals
+   already credited to each ledger; cur: stock balance in the books; val: closing value now. Unmapped stock is the remainder on the old head. */
+function stockSplit(valueByLedger,priorByLedger,head,cur,val,stockAcc){const V=valueByLedger||{},P=priorByLedger||{};const mapped=Object.values(V).reduce((t,x)=>t+x,0),priorMapped=Object.values(P).reduce((t,x)=>t+x,0);
+  const keys=[...new Set([...Object.keys(V),...Object.keys(P)])];const lines=[];
+  for(const k of keys){const d=r2((V[k]||0)-(P[k]||0));if(Math.abs(d)>=0.005)lines.push(d>0?{a:k,dr:0,cr:d}:{a:k,dr:-d,cr:0})}
+  const dh=r2((val-mapped)-(cur-priorMapped));if(Math.abs(dh)>=0.005)lines.push(dh>0?{a:head,dr:0,cr:dh}:{a:head,dr:-dh,cr:0});
+  const tot=r2(val-cur);if(Math.abs(tot)>=0.005)lines.push(tot>0?{a:stockAcc,dr:tot,cr:0}:{a:stockAcc,dr:0,cr:-tot});return {lines}}
+const _et={stockSplit,purchDebits,parseSize,deriveItem,itemKey,dupGroups,lookAlikes,OLD,title};
 if(typeof window==="undefined"){module.exports={_et};return}
 const J=window.J,{S,esc,toast}=J;if(J._etOn)return;J._etOn=true;J._et=_et;
 const ED=new Map(),TICK=new Set();
