@@ -20,7 +20,7 @@ function trail(moves,itemIds,from,to){const want=new Set(itemIds),R={};
     if(b==="issue"||b==="sales"||b==="waste"||b==="countOut"){const d=mv.dept||"Other";x.depts[d]=r3((x.depts[d]||0)-q)}
     if(b==="in")x.buys.push({date:mv.date,vendor:mv.vendor||"",inv:mv.inv||"",qty:+l.qty||0,rate:+l.rate||0,gst:+l.gst||0,q:l.q||"",exp:l.exp||"",mfg:l.mfg||"",batch:l.batch||"",move:mv.id,line:(mv.lines||[]).indexOf(l)});
     if(isCount(mv)&&mv.date>x.lastCount)x.lastCount=mv.date;
-    if((b==="issue"||b==="waste"||b==="countOut"||b==="in")&&mv.by){const w=x.by[mv.by]||(x.by[mv.by]={n:0,qty:0});w.n++;w.qty=r3(w.qty+Math.abs(q))}}}
+    if((b==="issue"||b==="waste"||b==="countOut"||b==="in")&&(mv.hand||mv.by)){const hk=mv.hand||mv.by;const w=x.by[hk]||(x.by[hk]={n:0,qty:0});w.n++;w.qty=r3(w.qty+Math.abs(q))}}}
   for(const x of Object.values(R)){x.open=r3(x.open);for(const k of [...IN,...OUT])x[k]=r3(x[k]);x.close=r3(x.open+IN.reduce((t,k)=>t+x[k],0)-OUT.reduce((t,k)=>t+x[k],0))}
   return R}
 /* tolerance by sub-category / item name: staples 2%, oils 3%, fresh produce 8%, everything else 5% — overridden by `over` (name → %) */
