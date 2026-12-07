@@ -69,7 +69,7 @@ const LIQ=/\b(oil|milk|water|cream|sauce|vinegar|essence|juice|syrup|soy|rose wa
 function toBase(q,unit,name,r){// returns [amount, "g"|"ml"|"pc"]
   const liquid=r?.unit==="l";const tsp=liquid?5:(r?.gTsp||3);
   switch(unit){case"kg":return [q*1000,"g"];case"g":return [q,"g"];case"l":return [q*1000,"ml"];case"ml":return [q,"ml"];
-    case"tsp":return liquid?[q*5,"ml"]:[q*tsp,"g"];case"tbsp":return liquid?[q*15,"ml"]:[q*tsp*3,"g"];case"cup":return liquid?[q*240,"ml"]:[q*(r?.gCup||150),"g"];
+    case"tsp":return liquid?[q*5,"ml"]:[q*tsp,"g"];case"tbsp":return liquid?[q*15,"ml"]:[q*tsp*3,"g"];case"cup":return liquid?[q*(J.cupMl?J.cupMl():240),"ml"]:[q*(r?.gCup||150),"g"];
     case"inch":return [q*(/cinnamon/i.test(name)?2:10),"g"];case"pinch":return [q*0.3,"g"];case"bunch":return [q*100,"g"];
     default:return r?.unit==="pc"?[q,"pc"]:r?.gPc?[q*r.gPc,"g"]:[q*50,"g"]}}
 function costOf(amt,base,r){if(!r)return null;if(r.unit==="pc")return base==="pc"?amt*r.rate:amt/50*r.rate;return amt/1000*r.rate}
@@ -120,7 +120,7 @@ J.recipeStock=(m,depth=0)=>{const kit=K();const base=kit.baseServes(m)||4;const 
       if(p.q==null)continue;
       const r=rateFor(p.name);const kind=kit.kindOf(p.name)[0];const k=Math.pow(f,KINDX[kind]??1);const [amt,b]=toBase(p.q,p.unit,p.name,r);
       out.push({name:p.name,amt:amt*k,base:b,item:r?.src==="inv"?r.item:null,kind})}}
-  return out};
+  return depth===0&&J._bv?J._bv.applySize(out,J._bv.scale(m,J.vessels())):out};
 const fmtAmt=(a,b)=>b==="pc"?(Math.round(a*10)/10)+" pc":b==="ml"?(a>=1000?(a/1000).toFixed(2)+" L":Math.round(a)+" ml"):(a>=1000?(a/1000).toFixed(2)+" kg":a<10?a.toFixed(1)+" g":Math.round(a)+" g");
 const tgt=()=>+J.settings().targetFood||32;
 const priceOf=m=>K().rate(m,"gr");
