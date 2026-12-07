@@ -28,3 +28,11 @@ console.log("billdiv tests passed");
 // merging into a doc that already holds the hidden record does not duplicate it
 m=_bd.mergeHidden(dues,dues,false,seen);assert.strictEqual(m.items.length,3,"no duplicates");
 console.log("billdiv dedupe passed");
+// pre-mark from the linked ledger
+const divFor=id=>({L1:"jcgg",L2:"mkj",L3:"fam"})[id]||"";
+let p=_bd.premarkDoc({id:"dues",items:[{id:"a",exp:"L2"},{id:"b",party:"L1"},{id:"c",exp:"zz"},{id:"d",exp:"L1",div:"fam"},{id:"e",exp:"",cled:"L3"}],emis:[{id:"m",exp:"L2"}],lics:[]},divFor);
+assert.deepStrictEqual(p.doc.items.map(x=>x.div),["mkj","jcgg",undefined,"fam","fam"],"linked ledger sets div; marked kept; unlinked left");
+assert.strictEqual(p.doc.emis[0].div,"mkj");assert.deepStrictEqual(p.set,4,"counts records newly marked");assert.strictEqual(p.left,1);
+p=_bd.premarkDoc({id:"cc-1",ledger:"L2"},divFor);assert.strictEqual(p.doc.div,"mkj");
+p=_bd.premarkDoc({id:"ebill-1",ledger:"nope"},divFor);assert.strictEqual(p.doc.div,undefined);assert.strictEqual(p.left,1);
+console.log("billdiv premark passed");
