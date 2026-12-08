@@ -34,27 +34,31 @@ const billVid=(c,m)=>"due-"+c.id+"-"+m;
 function salaryAmt(m){const v=J.get("vouchers","salm-"+m);if(!v)return null;return r2(v.lines.filter(l=>J.get("accounts",l.a)?.kind==="staff").reduce((s,l)=>s+l.cr-l.dr,0))}
 function occ(c,m){const k=key(c,m);let bill=null,billed=false;if(doc().done?.[k])return {c,m,k,bill:null,billed:true,paid:0,done:true,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)};
   if(c.kind==="salary"){const pm=mAdd(m,-1);bill=salaryAmt(pm);billed=bill!=null;const paid=bill==null?0:r2(J.all("vouchers").filter(v=>v.type==="payment"&&v.src?.col==="payroll"&&v.src?.id===pm&&v.src?.label!=="Salary difference"&&v.src?.label!=="Salary carried forward").reduce((s,v)=>s+v.lines.filter(l=>J.get("accounts",l.a)?.kind==="staff").reduce((a,l)=>a+l.dr-l.cr,0),0));return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:"Salaries for "+monthLabel(pm)}}
-  if(c.kind==="card"||c.stmtOnly){const s=doc().stmt?.[k];if(s!=null){bill=+s;billed=true}}
+  if(c.kind==="card"||c.stmtOnly){const s=doc().stmt?.[k];if(s!=null){bill=+s;billed=true}
+    else if(c.kind==="card"&&dayIn(m,c.billDay||1)<=today()){// statement date passed, none uploaded: if the card ledger owes nothing at that date there is no bill
+      const sd=dayIn(m,c.billDay||1);const bal=r2(J.all("vouchers").filter(v=>v.date<=sd).reduce((a,v)=>a+v.lines.filter(l=>l.a===c.party).reduce((x,l)=>x+l.cr-l.dr,0),0));if(Math.abs(bal)<=TOL){bill=0;billed=true}}}
   else{const v=J.get("vouchers",billVid(c,m));if(v){bill=r2(J.vAmount(v));billed=true}else bill=amountFor(c,m)}
   // card bills: a payment booked from a bank statement / UPI / CRED carries no bill tag, so also count any payment or contra that debits the card ledger between this statement date and the next
   const cw=c.kind==="card"?[dayIn(m,c.billDay||1),dayIn(mAdd(m,1),c.billDay||1)]:null;
   const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k||(cw&&v.date>=cw[0]&&v.date<cw[1]&&(((v.type==="payment"||v.type==="contra")&&!/^cct-/.test(v.id))||(/^cct-/.test(v.id)&&/·\s*(UPI-|UPICC|BPPY|CC ?PAYMENT|PAYMENT)/i.test(v.narr||"")&&v.lines.some(l=>l.cr>0&&J.get("accounts",l.a)?.kind==="suspense")))&&!v.f?.occ)).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
   return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)}}
-const state=o=>o.done?["ok","Booked earlier"]:o.bill==null?["plain","Bill amount not entered"]:o.paid>=o.bill-TOL&&o.bill>0?["ok","Paid"]:o.paid>0.5?["warn","Part paid · "+money(r2(o.bill-o.paid))+" left"]:daysBetween(today(),o.due)<0?["bad","Overdue "+(-daysBetween(today(),o.due))+" d"]:daysBetween(today(),o.due)<=(+o.c.remind||5)?["crit","Due in "+daysBetween(today(),o.due)+" d"]:["plain","Due "+fmtDate(o.due)];
+// no reminder for a lifetime plan (bought once, never due again) nor for a card whose statement has not been issued yet
+const quiet=(c,o)=>(c.kind==="sub"&&(/lifetime/i.test(c.plan||"")||(+c.freq||1)>=600))||(c.kind==="card"&&o.bill==null&&dayIn(o.m,c.billDay||1)>today());
+const state=o=>o.done?["ok","Booked earlier"]:o.bill==null?["plain","Bill amount not entered"]:o.bill===0&&o.c.kind==="card"?["ok","Nil statement"]:o.paid>=o.bill-TOL&&o.bill>0?["ok","Paid"]:o.paid>0.5?["warn","Part paid · "+money(r2(o.bill-o.paid))+" left"]:daysBetween(today(),o.due)<0?["bad","Overdue "+(-daysBetween(today(),o.due))+" d"]:daysBetween(today(),o.due)<=(+o.c.remind||5)?["crit","Due in "+daysBetween(today(),o.due)+" d"]:["plain","Due "+fmtDate(o.due)];
 // ---------- EMI schedule ----------
 function emiRows(e){const P=+e.principal||0,n=+e.n||0,r=(+e.rate||0)/1200;if(!P||!n)return [];const emi=r?P*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1):P/n;let bal=P;const out=[];const g=(+e.gst||0)/100;
   for(let i=1;i<=n;i++){const int=r2(bal*r);let pr=r2((i===n?bal:emi-int));bal=r2(bal-pr);out.push({i,date:dayIn(mAdd(ym(e.first),i-1),+e.first.slice(8)),emi:r2(pr+int),int,pr,gst:r2(int*g),bal:Math.max(0,bal)})}return out}
 const emiVid=(e,i)=>"emi-"+e.id+"-"+i;
 // ---------- Home reminders ----------
 J.duesAlerts=()=>{const out=[];const t=today();const from=mAdd(ym(t),-3),to=mAdd(ym(t),1);
-  for(const c of items().filter(x=>x.active!==false))for(const m of occMonths(c,from,to)){const o=occ(c,m);if(o.done)continue;const s=state(o);if(s[0]==="bad"||s[0]==="crit"||(s[0]==="warn"&&o.due<=addDays(t,+c.remind||5)))out.push({lvl:s[0]==="warn"?"warn":s[0],text:o.label+" — "+s[1]+(o.bill!=null?" · "+money(r2(o.bill-o.paid)):""),go:"dues",tab:"month",d:o.due,pay:o.bill!=null?c.id+"|"+m:"",amt:o.bill!=null?r2(o.bill-o.paid):null,nm:o.label,ck:c.kind});
+  for(const c of items().filter(x=>x.active!==false))for(const m of occMonths(c,from,to)){const o=occ(c,m);if(o.done||quiet(c,o))continue;const s=state(o);if(s[0]==="bad"||s[0]==="crit"||(s[0]==="warn"&&o.due<=addDays(t,+c.remind||5)))out.push({lvl:s[0]==="warn"?"warn":s[0],text:o.label+" — "+s[1]+(o.bill!=null?" · "+money(r2(o.bill-o.paid)):""),go:"dues",tab:"month",d:o.due,pay:o.bill!=null?c.id+"|"+m:"",amt:o.bill!=null?r2(o.bill-o.paid):null,nm:o.label,ck:c.kind});
     else if(o.bill==null&&o.due<=addDays(t,+c.remind||5)&&c.kind!=="salary")out.push({lvl:"warn",text:o.label+" — enter the bill amount (due "+fmtDate(o.due)+")",go:"dues",tab:"month",d:o.due})}
   for(const e of emis().filter(x=>x.active!==false))for(const r of emiRows(e))if(!J.get("vouchers",emiVid(e,r.i))&&r.date<=addDays(t,5))out.push({lvl:r.date<t?"bad":"crit",text:"EMI "+r.i+"/"+e.n+" "+e.item+" "+money(r.emi+r.gst)+" due "+fmtDate(r.date),go:"dues",tab:"emi",d:r.date,amt:r2(r.emi+r.gst),nm:"EMI "+r.i+"/"+e.n+" "+e.item,emi:e.id+"|"+r.i});
   for(const l of lics().filter(x=>x.active!==false&&x.till)){const d=daysBetween(t,l.till);if(d<=(+l.remind||30))out.push({lvl:d<0?"bad":d<=7?"crit":"warn",text:l.name+(l.no?" ("+l.no+")":"")+(d<0?" expired / overdue since ":l.kind==="tax"?" due ":" valid till ")+fmtDate(l.till)+(l.consultant?" · "+l.consultant+(l.phone?" "+l.phone:""):""),go:"dues",tab:"lic",d:l.till,amt:null,nm:l.name})}
   return out};
 // open bills (bill entered, not fully paid) — used by Accounts → Bank check → Match everything to find the bank payment that settles each
 J.duesOpen=()=>{const out=[];const t=today();const from=mAdd(ym(t),-8),to=mAdd(ym(t),1);
-  for(const c of items().filter(x=>x.active!==false&&x.party))for(const m of occMonths(c,from,to)){const o=occ(c,m);if(o.done||o.bill==null||!(o.bill>0))continue;const left=r2(o.bill-o.paid);if(left>TOL)out.push({c:c.id,k:o.k,m,party:c.party,label:o.label,due:o.due,left,bill:o.bill})}
+  for(const c of items().filter(x=>x.active!==false&&x.party))for(const m of occMonths(c,from,to)){const o=occ(c,m);if(o.done||quiet(c,o)||o.bill==null||!(o.bill>0))continue;const left=r2(o.bill-o.paid);if(left>TOL)out.push({c:c.id,k:o.k,m,party:c.party,label:o.label,due:o.due,left,bill:o.bill})}
   return out};
 // every bill still to settle — reminders plus upcoming bills with an entered amount — in priority order, shared by the popup and the MIS report
 const priOf=(d,t)=>{const n=daysBetween(t,d);return n<0?1:n<=3?2:n<=7?3:n<=15?4:5};
