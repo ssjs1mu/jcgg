@@ -36,7 +36,8 @@ function occ(c,m){const k=key(c,m);let bill=null,billed=false;if(doc().done?.[k]
   if(c.kind==="salary"){const pm=mAdd(m,-1);bill=salaryAmt(pm);billed=bill!=null;const paid=bill==null?0:r2(J.all("vouchers").filter(v=>v.type==="payment"&&v.src?.col==="payroll"&&v.src?.id===pm&&v.src?.label!=="Salary difference"&&v.src?.label!=="Salary carried forward").reduce((s,v)=>s+v.lines.filter(l=>J.get("accounts",l.a)?.kind==="staff").reduce((a,l)=>a+l.dr-l.cr,0),0));return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:"Salaries for "+monthLabel(pm)}}
   if(c.kind==="card"||c.stmtOnly){const s=doc().stmt?.[k];if(s!=null){bill=+s;billed=true}
     else if(c.kind==="card"&&dayIn(m,c.billDay||1)<=today()){// statement date passed, none uploaded: if the card ledger owes nothing at that date there is no bill
-      const sd=dayIn(m,c.billDay||1);const bal=r2(J.all("vouchers").filter(v=>v.date<=sd).reduce((a,v)=>a+v.lines.filter(l=>l.a===c.party).reduce((x,l)=>x+l.cr-l.dr,0),0));if(Math.abs(bal)<=TOL){bill=0;billed=true}}}
+      const sd=dayIn(m,c.billDay||1);const bal=r2(J.all("vouchers").filter(v=>v.date<=sd).reduce((a,v)=>a+v.lines.filter(l=>l.a===c.party).reduce((x,l)=>x+l.cr-l.dr,0),0));const cov=Object.values(J._cc?.getDoc?.(c.id)?.stmts||{}).some(x=>x.from&&x.to&&x.from<=sd&&sd<x.to);// another statement's period spans this date (e.g. one statement for two months)
+      if(cov||Math.abs(bal)<=TOL){bill=0;billed=true}}}
   else{const v=J.get("vouchers",billVid(c,m));if(v){bill=r2(J.vAmount(v));billed=true}else bill=amountFor(c,m)}
   // card bills: a payment booked from a bank statement / UPI / CRED carries no bill tag, so also count any payment or contra that debits the card ledger between this statement date and the next
   const cw=c.kind==="card"?[dayIn(m,c.billDay||1),dayIn(mAdd(m,1),c.billDay||1)]:null;
