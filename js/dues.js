@@ -36,7 +36,9 @@ function occ(c,m){const k=key(c,m);let bill=null,billed=false;if(doc().done?.[k]
   if(c.kind==="salary"){const pm=mAdd(m,-1);bill=salaryAmt(pm);billed=bill!=null;const paid=bill==null?0:r2(J.all("vouchers").filter(v=>v.type==="payment"&&v.src?.col==="payroll"&&v.src?.id===pm&&v.src?.label!=="Salary difference"&&v.src?.label!=="Salary carried forward").reduce((s,v)=>s+v.lines.filter(l=>J.get("accounts",l.a)?.kind==="staff").reduce((a,l)=>a+l.dr-l.cr,0),0));return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:"Salaries for "+monthLabel(pm)}}
   if(c.kind==="card"||c.stmtOnly){const s=doc().stmt?.[k];if(s!=null){bill=+s;billed=true}}
   else{const v=J.get("vouchers",billVid(c,m));if(v){bill=r2(J.vAmount(v));billed=true}else bill=amountFor(c,m)}
-  const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
+  // card bills: a payment booked from a bank statement / UPI / CRED carries no bill tag, so also count any payment or contra that debits the card ledger between this statement date and the next
+  const cw=c.kind==="card"?[dayIn(m,c.billDay||1),dayIn(mAdd(m,1),c.billDay||1)]:null;
+  const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k||(cw&&v.date>=cw[0]&&v.date<cw[1]&&(v.type==="payment"||v.type==="contra")&&!/^cct-/.test(v.id)&&!v.f?.occ)).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
   return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)}}
 const state=o=>o.done?["ok","Booked earlier"]:o.bill==null?["plain","Bill amount not entered"]:o.paid>=o.bill-TOL&&o.bill>0?["ok","Paid"]:o.paid>0.5?["warn","Part paid · "+money(r2(o.bill-o.paid))+" left"]:daysBetween(today(),o.due)<0?["bad","Overdue "+(-daysBetween(today(),o.due))+" d"]:daysBetween(today(),o.due)<=(+o.c.remind||5)?["crit","Due in "+daysBetween(today(),o.due)+" d"]:["plain","Due "+fmtDate(o.due)];
 // ---------- EMI schedule ----------
