@@ -769,10 +769,10 @@ table.xl thead th:first-child{background:var(--panel2,#f1f3f6);z-index:3}
 .pb-b-face{position:absolute;left:50%;top:48%;width:20px;height:20px;transform:translate(-50%,-30%);border-radius:50%;overflow:hidden;border:1.5px solid #FFE27A;background:#7A1F1F}
 .pb-b-face svg,.pb-b-face img{width:100%;height:100%;object-fit:cover;display:block}
 .pb-b-txt{display:flex;flex-direction:column;gap:1px;min-width:0}.pb-b-txt strong{font-size:17px}
-.pb-ov{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 55%,rgba(60,20,0,.0),rgba(20,8,0,.86) 70%);opacity:0;transition:opacity .45s;padding:12px;overflow:auto}
+.pb-ov{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 55%,rgba(40,14,0,.78),rgba(12,5,0,.94) 72%);opacity:0;transition:opacity .45s;padding:12px;overflow:auto}
 .pb-ov.go{opacity:1}
 .pb-rays{position:absolute;left:50%;top:48%;width:140vmax;height:140vmax;margin:-70vmax 0 0 -70vmax;background:repeating-conic-gradient(from 0deg,rgba(255,214,90,.0) 0 8deg,rgba(255,214,90,.20) 8deg 12deg);border-radius:50%;opacity:0;transform:scale(.2) rotate(0);transition:opacity .9s,transform 2.4s;pointer-events:none}
-.pb-ov.open .pb-rays{opacity:1;transform:scale(1) rotate(25deg)}
+.pb-ov.show .pb-rays{opacity:.35}.pb-ov.open .pb-rays{opacity:1;transform:scale(1) rotate(25deg)}
 .pb-stage{position:relative;width:min(980px,100%);display:flex;flex-direction:column;align-items:center;perspective:900px}
 .pb-chest{position:relative;width:min(300px,70vw);height:min(230px,52vw);transition:transform .8s cubic-bezier(.5,0,.2,1),opacity .6s,height .8s,margin .8s;transform:scale(.6) translateY(30px)}
 .pb-ov.go .pb-chest{transform:scale(1) translateY(0)}
