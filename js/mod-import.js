@@ -159,6 +159,7 @@ async function stmtCommit(recs,o,log){const susp=async()=>J.sysAcc("suspense")?.
     let c=r.counter;if(c==="suspense")c=await susp();else if(c.startsWith("new:")){const nm=c.slice(4);c=made[nm]||(made[nm]=matchAcc(nm)?.id||await J.ensureAcc(nm,r.out?"expense":"income"));log.add("accounts",c)}
     else if(c.startsWith("make:")){const [,kind,...rest]=c.split(":");const nm=rest.join(":");if(!made[c]){const ex=J.all("accounts").find(a=>nameKey(a.name)===nameKey(nm));if(ex)made[c]=ex.id;else{const id=(kind==="suspense"?"party":kind)+"-"+uid();const acc={id,name:nm,kind,opening:0,active:true,...(kind==="suspense"?{note:"Created from a bank statement — open Accounts → Suspense to move its entries to the right ledger."}:{})};await J.store.put("accounts",acc);S.c.accounts.set(id,acc);made[c]=id;log.add("accounts",id)}}c=made[c]}
     else if(/^(adv|loan)-/.test(c)&&!J.get("accounts",c))await J.staffSubAcc(c.slice(c.indexOf("-")+1),c.startsWith("adv")?"adv":"loan");
+    if(r.regSub||r.regCat||r.regMicro)await J.wregApply(r,c);
     if(r.party)await saveParty(/^(adv|loan)-/.test(c)?J.get("accounts",c)?.staff||c:c,r.party,r).catch(()=>{});
     const ck=J.get("accounts",c)?.kind;const money_=J.MONEY.includes(ck);let type,f;const A=r.out||r.inn;
     if(r.out){type=money_?"contra":ck==="expense"?"expense":"payment";f=type==="contra"?{from:r.target,to:c}:type==="expense"?{head:c,from:r.target}:{to:c,from:r.target}}else{type=money_?"contra":"receipt";f=type==="contra"?{from:c,to:r.target}:{from:c,into:r.target}}
