@@ -701,3 +701,22 @@ html.splitmode.menu-show #splitFab{left:248px}
 .flyout button[aria-current="page"]{background:linear-gradient(180deg,color-mix(in srgb,var(--mc,#5b4bd6) 80%,#fff),var(--mc,#5b4bd6));color:#fff;font-weight:700}
 @keyframes foIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.flyout{animation:none}}
+
+/* more reading and working space (desktop): one-line page header, slim tiles, tighter tables and filter rows */
+@media (min-width:861px){
+.main{padding-block:8px 40px}
+.wrap{gap:8px}
+.head:not(.wx){padding:6px 14px;border-radius:11px;align-items:center;flex-wrap:nowrap;box-shadow:var(--lift),0 2px 0 color-mix(in srgb,var(--mc) 60%,#000)}
+.head:not(.wx)>div:first-child{display:flex;align-items:baseline;gap:14px;min-width:0;flex:1}
+.head:not(.wx) h1{font-size:19px;white-space:nowrap}
+.head:not(.wx) p{margin:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.head:not(.wx) .row{flex-wrap:nowrap;gap:6px}
+.head:not(.wx) .btn{padding:3px 9px;font-size:12.5px}
+.kpis{gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{padding:5px 12px;gap:0;border-radius:10px}
+.kpi strong{font-size:17px;line-height:1.2}.kpi small{font-size:10.5px}.kpi em{display:none}
+td{padding:4px 8px}th{padding:5px 8px}
+.panel>h2,.ph{padding-top:8px}
+.filters{gap:6px 10px;align-items:center;margin:0}
+.seg button{padding:4px 11px}
+}
