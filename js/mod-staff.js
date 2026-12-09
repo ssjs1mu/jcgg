@@ -189,12 +189,22 @@ const clrC=new Map();
 J.salCleared=(m,sid)=>{if(!J.H||m>J.H.lastClosedMonth())return false;const k=m+"|"+sid;const h=clrC.get(k);if(h&&Date.now()-h.t<1500)return h.v;if(clrC.busy)return false;clrC.busy=1;let v=false;
   try{const sv=svOf(m);if(sv&&onV(sv,sid)){const x=setlCalc(m,sid,{});v=Math.abs(x.bal)<0.5&&(x.paidAmt>0.5||x.c.net<=0.5)}}catch(e){}clrC.busy=0;clrC.set(k,{t:Date.now(),v});return v};
 const hrLog=(cur,e)=>[...(Array.isArray(cur.log)?cur.log:[]),{at:Date.now(),by:S.me?.name||S.me?.email||"",...e}].slice(-200);
+// database lock: once every person's salary in a closed month is processed and cleared, dblock/<m> is written. firestore.rules then
+// refuse any change to that month's attendance, payroll and payroll vouchers until dbunlock/<m> carries the Super Admin password proof.
+async function dbLockSweep(force){if(!J.fdb||!J.fdb()||J.readOnly())return 0;const last=J.H.lastClosedMonth();const cur=J.get("meta","attLock")||{id:"attLock",months:{},staff:{}};const have=new Set(cur.dbl||[]);const add=[];
+  for(const m of J.monthsBetween(J.settings().startMonth,last)){if(have.has(m))continue;const who=J.staffInMonth(m);if(who.length&&who.every(x=>J.salCleared(m,x.id)))add.push(m)}
+  for(const m of add){try{await J.fdb().collection("dblock").doc(m).set({m,at:Date.now(),by:S.me?.name||S.me?.email||""});have.add(m)}catch(e){if(force)toast("Database lock failed for "+monthLabel(m)+": "+e.message);have.delete(m)}}
+  if(add.length&&have.size!==(cur.dbl||[]).length)await J.store.put("meta",{...(J.get("meta","attLock")||cur),id:"attLock",dbl:[...have]}).catch(()=>{});return add.length}
+J.dbLockSweep=dbLockSweep;
 function hrUnlock(m,sid){const s0=J.get("accounts",sid);const K=J.get("meta","hrKey");const SA=J.myRole()==="Super Admin";const key=m+"|"+sid;
   if(!K&&!SA){toast("The Super Admin must first set the payroll password — open this lock as Super Admin.");return}
   J.drawer({title:"Super Admin password · "+s0.name+" · "+monthLabel(m),submit:K?"Open for 30 minutes":"Set password and open",body:`<p class="hint" style="margin-top:0">${K?"Salary for this month is processed. Attendance and payroll stay frozen until the Super Admin password is entered. The opening lasts 30 minutes, then it locks again.":"No payroll password exists yet. Set one now (Super Admin only). From then on every unlock asks for it."}</p>${K?fld("Super Admin password",`<input type="password" name="pw" autocomplete="off" required>`):fld("New password (6+ characters)",`<input type="password" name="pw" autocomplete="new-password" required>`)+fld("Repeat password",`<input type="password" name="pw2" autocomplete="new-password" required>`)}`,
     onSubmit:async fd=>{let cur=J.get("meta","attLock")||{id:"attLock",months:{},staff:{}};
       if(K){if(await sha(K.salt+(fd.pw||""))!==K.hash){await J.store.put("meta",{...cur,id:"attLock",log:hrLog(cur,{k:key,t:"wrong password"})}).catch(()=>{});return "Wrong password."}}
       else{if(!fd.pw||fd.pw.length<6)return "Use at least 6 characters.";if(fd.pw!==fd.pw2)return "The two passwords are different.";const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);await J.store.put("meta",{id:"hrKey",salt,hash:await sha(salt+fd.pw),by:S.me?.name||"",at:Date.now()});cur=J.get("meta","attLock")||cur}
+      const proof=await sha(fd.pw);
+      if(!K){try{await J.fdb().collection("hrsecret").doc("key").set({h:await sha(proof),at:Date.now()})}catch(e){/* already set, or rules not yet published */}}
+      if((cur.dbl||[]).includes(m)){try{await J.fdb().collection("dbunlock").doc(m).set({proof,until:Date.now()+29*60000,by:S.me?.name||S.me?.email||""})}catch(e){return "The database refused the password — "+monthLabel(m)+" stays locked."}}
       const st={...(cur.staff||{})},mo={...(cur.months||{})};
       if(mo[m]&&!st[key]){const stamp=mo[m];delete mo[m];for(const x of J.staffInMonth(m))if(x.id!==sid)st[m+"|"+x.id]={by:stamp.by||"",at:stamp.at||Date.now()}}else delete st[key];
       await J.store.put("meta",{...cur,id:"attLock",months:mo,staff:st,log:hrLog(cur,{k:key,t:"unlocked with Super Admin password (30 min)"})});
@@ -207,7 +217,7 @@ J.act("eaLockTog",async el=>{const [m,sid]=el.dataset.x.split("|");const s0=J.ge
   if(await J.safe(()=>J.store.put("meta",{...cur,id:"attLock",staff:{...(cur.staff||{}),[key]:{by:S.me?.name||S.me?.email||"",at:Date.now()}},log:hrLog(cur,{k:key,t:"locked"})}),s0.name+" locked for "+monthLabel(m)))J.render()});
 J.act("lockAllPay",async()=>{const last=J.H.lastClosedMonth();const ms=J.monthsBetween(J.settings().startMonth,last);const cur=J.get("meta","attLock")||{id:"attLock",months:{},staff:{}};const st={...(cur.staff||{})};let n=0;const who={by:S.me?.name||S.me?.email||"",at:Date.now()};
   for(const m of ms){if(cur.months?.[m])continue;for(const x of J.staffInMonth(m)){const k=m+"|"+x.id;if(!st[k]){st[k]=who;n++}}}
-  S.hrGrant={};if(await J.safe(()=>J.store.put("meta",{...cur,id:"attLock",staff:st,log:hrLog(cur,{t:"locked all processed months ("+n+" person-months)"})}),"Locked "+n+" person-months up to "+monthLabel(last)))J.render()});
+  S.hrGrant={};if(await J.safe(()=>J.store.put("meta",{...cur,id:"attLock",staff:st,log:hrLog(cur,{t:"locked all processed months ("+n+" person-months)"})}),"Locked "+n+" person-months up to "+monthLabel(last))){const d=await dbLockSweep(true);if(d)toast("Database locked for "+d+" month(s)");J.render()}});
 J.act("eaRecalc",async el=>{const sid=el.dataset.x,m=WM();const s=J.get("accounts",sid);if(!s)return;let note0="";const before=J.get("payroll",m)?.calcAt;const c0=calc(s,m,J.get("payroll",m)?.ov?.[sid]||{});
   if(J.monthLocked(m,sid)){toast("🔒 "+s.name+" is locked for "+monthLabel(m)+" — tap the lock icon to unlock, then recalculate.");return}
   // present days with no punches: insert the shift's own timings (marked automatic; a day you type on is never touched again)
@@ -316,7 +326,7 @@ const MENU=(label,items)=>`<details class="dd"><summary class="btn">${label} ▾
 const MI=(a,label,x,dis,extra)=>`<button class="ddi" data-a="${a}" ${x!=null?`data-x="${esc(x)}"`:""} ${extra||""} ${dis?"disabled":""}>${label}</button>`;
 function payBar(m,extraLeft,menus){const U=ui();const v=U.pview==="staff"?"staff":"month";
   return `<div class="filters prbar">${fld("View",`<select data-ui="staff.pview"><option value="month" ${v==="month"?"selected":""}>Month-wise · all staff</option><option value="staff" ${v==="staff"?"selected":""}>Staff-wise · whole year</option></select>`)}${extraLeft}<div class="row" style="margin-left:auto;gap:6px;flex-wrap:wrap">${menus}</div></div>`}
-function vPayroll(){const U=ui();if(U.pview==="staff")return vPayStaff();const m=WM();const run=J.get("payroll",m)||{};const sv=svOf(m);
+function vPayroll(){const U=ui();if(!S.dbSweep&&J.canWriteAny!==false){S.dbSweep=1;setTimeout(()=>dbLockSweep().catch(()=>{}),2500)}if(U.pview==="staff")return vPayStaff();const m=WM();const run=J.get("payroll",m)||{};const sv=svOf(m);
   const rows=payRows(m);const T=k=>r2(rows.reduce((a,r)=>a+(+r.c[k]||0),0));const unpaid=rows.filter(r=>r.posted&&!r.pv&&r.c.net>0);const closed=m<=J.H.lastClosedMonth();const fy=J.fyOf(J.monthEnd(m));
   TILE.month={rows};const tile=(l,v,sub,k)=>`<button class="kpi" data-a="payTile" data-x="month|${k}"><small>${esc(l)} ⓘ</small><strong>${v}</strong><em>${sub||""}</em></button>`;
   const L=rows.map(r=>payLine(r.s,m));

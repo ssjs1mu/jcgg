@@ -54,6 +54,27 @@ service cloud.firestore {
     }
     function ccMayEditAttendance(m) { return m == curM() || (m == prevM() && !payLocked(m)); }
 
+    // ---- DATABASE LOCK for processed payroll months -------------------------------------------------------------
+    // dblock/<YYYY-MM> is created by the app once every person's salary for that month is processed and cleared.
+    // While it exists, attendance/<m>, payroll/<m> and every voucher belonging to that payroll month (salary entry,
+    // salary payments, carried-forward differences) cannot be created, changed or deleted by anybody —
+    // not the owner, not the app, not a script — unless dbunlock/<m> holds a valid, unexpired opening.
+    // A valid opening is written only with the Super Admin password: proof = SHA-256 (hex) of the password, checked here
+    // against hrsecret/key.h = SHA-256 (hex) of that proof. hrsecret and dbunlock can never be read by any app login.
+    function dbLockedM(m) { return exists(/databases/$(database)/documents/dblock/$(m)); }
+    function dbOpenM(m) {
+      return !dbLockedM(m)
+        || (exists(/databases/$(database)/documents/dbunlock/$(m))
+            && get(/databases/$(database)/documents/dbunlock/$(m)).data.until > request.time.toMillis());
+    }
+    function vOk(d) { return !(d.get('src', {}).get('col', '') == 'payroll') || dbOpenM(string(d.get('src', {}).get('id', ''))); }
+    function vouchersOpen() {
+      return (resource == null || vOk(resource.data)) && (request.resource == null || vOk(request.resource.data));
+    }
+    function payDocOpen(collection, docId) {
+      return !(collection in ['attendance', 'payroll']) || dbOpenM(docId);
+    }
+
     // who has access: readable by members, changed only by the owner
     match /meta/roles {
       allow read: if isMember();
@@ -74,7 +95,7 @@ service cloud.firestore {
     // it may change only the day marks and its own change log
     match /attendance/{m} {
       allow read: if isMember() || (isCC() && (m == curM() || m == prevM()));
-      allow create, update: if isCC() && ccMayEditAttendance(m)
+      allow create, update: if isCC() && ccMayEditAttendance(m) && dbOpenM(m)
         && (resource == null || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['days', 'cclog', 'id']));
     }
     // clients & loyalty and bill feedback: Customer Care reads and writes, never deletes
@@ -110,12 +131,36 @@ service cloud.firestore {
             || (!authed() && request.resource.data.event == 'failed'));
       allow update, delete: if false;
     }
+    // database lock records: created by the app, never changed or deleted
+    match /dblock/{m} {
+      allow read: if isMember();
+      allow create: if canWrite() && request.resource.data.keys().hasOnly(['m', 'at', 'by']);
+      allow update, delete: if false;
+    }
+    // temporary opening (max 29 minutes) — written only with the Super Admin password; no login can read it
+    match /dbunlock/{m} {
+      allow read, delete: if false;
+      allow create, update: if canWrite()
+        && request.resource.data.keys().hasOnly(['proof', 'until', 'by'])
+        && request.resource.data.until is number
+        && request.resource.data.until > request.time.toMillis()
+        && request.resource.data.until <= request.time.toMillis() + 1800000
+        && exists(/databases/$(database)/documents/hrsecret/key)
+        && hashing.sha256(string(request.resource.data.proof)).toHexString() == get(/databases/$(database)/documents/hrsecret/key).data.h;
+    }
+    // the password check value: set once by the owner, readable by nobody, changed only in the Firebase console
+    match /hrsecret/{id} {
+      allow read, update, delete: if false;
+      allow create: if isOwner() && id == 'key' && request.resource.data.keys().hasOnly(['h', 'at']);
+    }
     // every other record (ledgers, entries, stock, KOT days, staff, attendance, payroll, assets, policies…)
     match /{collection}/{docId} {
-      allow read: if isMember() && collection != 'loginlog';
+      allow read: if isMember() && !(collection in ['loginlog', 'dbunlock', 'hrsecret']);
       allow write: if canWrite()
         && !(collection == 'meta' && docId == 'roles')
-        && !(collection in ['loginlog', 'kitchenusers', 'ccusers']);
+        && !(collection in ['loginlog', 'kitchenusers', 'ccusers', 'dblock', 'dbunlock', 'hrsecret'])
+        && payDocOpen(collection, docId)
+        && (collection != 'vouchers' || vouchersOpen());
     }
   }
 }
