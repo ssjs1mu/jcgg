@@ -810,3 +810,7 @@ table.xl thead th:first-child{background:var(--panel2,#f1f3f6);z-index:3}
 
 .wk-sec{background:#E6F7F4!important;color:#0F5E54!important;text-align:left;font-size:12px}
 tr.wk-done td{opacity:.55;text-decoration:line-through}tr.wk-done td:first-child,tr.wk-done td:last-child{text-decoration:none;opacity:1}
+.back-btn{margin-right:8px;white-space:nowrap;font-weight:600}
+.mtop:has(.back-btn){display:flex;align-items:center}
+.mtop:has(.back-btn){display:flex!important}
+@media(min-width:861px){.mtop select{display:none}.mtop:has(.back-btn){padding:0 0 6px}}
