@@ -755,3 +755,7 @@ table.xl button.lock,table.xl td>b+button,table.xl td button[data-a*="lock"],tab
 table.xl td:first-child .btn,table.xl td:first-child button{min-height:0!important;padding:0 3px!important;height:20px!important;font-size:11px!important;box-shadow:none!important}
 table.xl .btn.small{min-height:0!important;height:20px!important;padding:0 6px!important}
 table.xl .sm .btn{margin-top:2px}
+table.xl thead th{white-space:normal!important;line-height:1.15;font-size:11px}
+table.xl .sm{max-width:165px!important;font-size:10px!important}
+table.xl td:first-child{min-width:130px}
+table.xl td:last-child .sm{display:flex;gap:3px;flex-wrap:wrap}
