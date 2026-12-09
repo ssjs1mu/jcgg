@@ -42,6 +42,17 @@ const drawer=id=>{const e=arr(doc().entries).find(x=>x.id===id)||{};const A=accs
      list.push({id:id||"wr-"+J.uid(),d:fd.d||today(),acc:fd.acc,p:String(fd.p||"").trim(),in:i,out:o,note:String(fd.note||"").trim(),at:e.at||Date.now()});await save({...d,entries:list});toast("Saved")}})};
 J.act("wrAdd",()=>drawer(""));J.act("wrEdit",el=>drawer(el.dataset.x));
 J.act("wrCsv",()=>J.saveFile("weekly-register.csv",J.toCSV([["Date","Account","Party","Note","In","Out"],...arr(doc().entries).map(e=>[e.d,nm(e.acc),e.p||"",e.note||"",e.in||"",e.out||""])])));
+// ---- reference used while a statement is being read (mod-import.js) and again after posting
+const toks=x=>norm(x).split(" ").filter(w=>w.length>=3);
+const wrAcc=party=>{const t=norm(party);if(!t)return null;const L=J.all("accounts").filter(a=>!a.sys&&!KINDS.includes(a.kind)&&a.kind!=="suspense");
+  const names=a=>[a.name,...arr(a.aliases),a.upiName||""].map(norm).filter(Boolean);
+  let h=L.filter(a=>names(a).includes(t));if(h.length===1)return h[0];if(h.length>1)return null;
+  const w=toks(party);if(!w.length)return null;h=L.filter(a=>{const hay=" "+names(a).join(" | ")+" ";return w.every(x=>hay.includes(x))});return h.length===1?h[0]:null};
+J.wregAcc=wrAcc;
+const loose=a=>a==="suspense"||/^make:suspense:/.test(a)||J.get("accounts",a)?.kind==="suspense";
+J.wregRef=(target,r,c,used)=>{if(!c||!loose(c.a))return null;const amt=r.out||r.inn;const side=r.out?"out":"in";
+  const e=arr(doc().entries).find(x=>x.acc===target&&!used.has(x.id)&&(+x[side]||0)&&Math.abs((+x[side])-amt)<0.01&&Math.abs((new Date(x.d)-new Date(r.d))/864e5)<=5&&String(x.p||"").trim());
+  if(!e)return null;used.add(e.id);const a=wrAcc(e.p);return a?{a:a.id,by:"Weekly register · "+e.p}:{a:c.a,by:c.by,regParty:e.p,note:"Weekly register: "+e.p+(e.note?" — "+e.note:"")}};
 // ---- statement arrives → reference, then erase
 let busy=false;
 const sweep=async()=>{if(busy||J.readOnly?.())return;const d=doc(),E=arr(d.entries);if(!E.length)return;busy=true;
@@ -50,9 +61,9 @@ const sweep=async()=>{if(busy||J.readOnly?.())return;const d=doc(),E=arr(d.entri
       if(!P.length){keep.push(e);continue}
       // reference: an unassigned (Suspense) statement line of the same amount within 5 days takes the party's ledger
       const amt=+e.in||+e.out,t=norm(e.p);
-      if(t){const hit=J.all("accounts").filter(a=>!a.sys&&!KINDS.includes(a.kind)&&a.kind!=="suspense"&&norm(a.name)===t);
-        if(hit.length===1){const tw=P.find(p=>Math.abs((+p.dr||+p.cr)-amt)<0.01&&Math.abs((new Date(p.date)-new Date(e.d))/864e5)<=5&&arr(p.v.lines).some(l=>J.get("accounts",l.a)?.kind==="suspense"));
-          if(tw){const lines=arr(tw.v.lines).map(l=>J.get("accounts",l.a)?.kind==="suspense"?{...l,a:hit[0].id}:l);try{await J.store.patch("vouchers",tw.v.id,{lines})}catch(x){}}}}
+      if(t){const a=wrAcc(e.p);
+        if(a){const tw=P.find(p=>Math.abs((+p.dr||+p.cr)-amt)<0.01&&Math.abs((new Date(p.date)-new Date(e.d))/864e5)<=5&&arr(p.v.lines).some(l=>J.get("accounts",l.a)?.kind==="suspense"));
+          if(tw){const lines=arr(tw.v.lines).map(l=>J.get("accounts",l.a)?.kind==="suspense"?{...l,a:a.id}:l);try{await J.store.patch("vouchers",tw.v.id,{lines})}catch(x){}}}}
       gone.push({...e,clearedAt:Date.now()})}
     if(gone.length)await save({...d,entries:keep,cleared:[...gone,...arr(d.cleared)].slice(0,300)})}
   finally{busy=false}};
