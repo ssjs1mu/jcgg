@@ -189,10 +189,10 @@ const clrC=new Map();
 J.salCleared=(m,sid)=>{if(!J.H||m>J.H.lastClosedMonth())return false;const k=m+"|"+sid;const h=clrC.get(k);if(h&&Date.now()-h.t<1500)return h.v;if(clrC.busy)return false;clrC.busy=1;let v=false;
   try{const sv=svOf(m);if(sv&&onV(sv,sid)){const x=setlCalc(m,sid,{});v=Math.abs(x.bal)<0.5&&(x.paidAmt>0.5||x.c.net<=0.5)}}catch(e){}clrC.busy=0;clrC.set(k,{t:Date.now(),v});return v};
 const hrLog=(cur,e)=>[...(Array.isArray(cur.log)?cur.log:[]),{at:Date.now(),by:S.me?.name||S.me?.email||"",...e}].slice(-200);
-// database lock: once every person's salary in a closed month is processed and cleared, dblock/<m> is written. firestore.rules then
-// refuse any change to that month's attendance, payroll and payroll vouchers until dbunlock/<m> carries the Super Admin password proof.
+// database lock: once a closed month's salary entry is posted (processed), dblock/<m> is written. firestore.rules then
+// refuse any change to that month's attendance, payroll inputs and posted salary entry until dbunlock/<m> carries the Super Admin password proof.
 async function dbLockSweep(force){if(!J.fdb||!J.fdb()||J.readOnly())return 0;const last=J.H.lastClosedMonth();const cur=J.get("meta","attLock")||{id:"attLock",months:{},staff:{}};const have=new Set(cur.dbl||[]);const add=[];
-  for(const m of J.monthsBetween(J.settings().startMonth,last)){if(have.has(m))continue;const who=J.staffInMonth(m);if(who.length&&who.every(x=>J.salCleared(m,x.id)))add.push(m)}
+  for(const m of J.monthsBetween(J.settings().startMonth,last)){if(have.has(m))continue;if(svOf(m))add.push(m)}
   for(const m of add){try{await J.fdb().collection("dblock").doc(m).set({m,at:Date.now(),by:S.me?.name||S.me?.email||""});have.add(m)}catch(e){if(force)toast("Database lock failed for "+monthLabel(m)+": "+e.message);have.delete(m)}}
   if(add.length&&have.size!==(cur.dbl||[]).length)await J.store.put("meta",{...(J.get("meta","attLock")||cur),id:"attLock",dbl:[...have]}).catch(()=>{});return add.length}
 J.dbLockSweep=dbLockSweep;
