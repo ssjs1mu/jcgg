@@ -114,6 +114,13 @@ function markDups(recs){const used=new Set();for(const r of recs){if(r.err.lengt
   // the other bank's statement already booked this as a bank-to-bank transfer
   const xt=J.xferTwin?.(r.target,r.out?"out":"in",amt,r.d,r._imp,used);
   if(xt){used.add(xt.id);r.dup=xt.no;r.dupId=xt.id;if(r.inc===undefined)r.inc=false;continue}
+  // the other bank's line was booked as capital / a party / a staff ledger, but both narrations carry the same UPI / NEFT reference number:
+  // it is the same money moving between your two banks, so the earlier entry becomes ONE transfer (contra) instead of a second entry
+  {const refs=x=>(String(x||"").match(/\d{9,}/g)||[]);const mine=refs(txt);
+   if(mine.length){const px=J.all("vouchers").filter(v=>v.imp&&v.imp!==r._imp&&!v.bank?.from&&!used.has(v.id)&&v.type!=="contra"&&Math.abs(daysBetween(v.date,r.d))<=3).map(v=>({v,s:J.bankShape?.(v.lines)}))
+      .filter(({v,s})=>s&&s.acc!==r.target&&J.get("accounts",s.acc)?.kind==="bank"&&s.side===(r.out?"in":"out")&&Math.abs(s.amt-amt)<0.005&&refs(v.narr+" "+(v.bank?.narr||"")+" "+(v.ref||"")).some(x=>mine.includes(x)))
+      .sort((a,b)=>Math.abs(daysBetween(a.v.date,r.d))-Math.abs(daysBetween(b.v.date,r.d)))[0];
+    if(px){used.add(px.v.id);r.pairV=px.v.id;r.dup=px.v.no;r.pairFrom=J.accName(px.s.acc);if(r.inc===undefined)r.inc=true;continue}}}
   // the other bank's line is waiting in Suspense (or a party ledger made from the narration): this line is its other half
   const cK=J.get("accounts",r.counter)?.kind;const loose=!r.counter||r.counter==="suspense"||/^make:suspense:/.test(r.counter)||cK==="suspense"||J.MONEY.includes(cK);
   const pv=loose&&J.all("vouchers").filter(v=>v.imp&&!v.bank?.from&&!used.has(v.id)&&Math.abs(daysBetween(v.date,r.d))<=3).map(v=>({v,s:J.bankShape?.(v.lines)}))
