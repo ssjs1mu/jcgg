@@ -8,7 +8,8 @@
 const J=window.J,{S,esc,fmtDate,today,toast}=J;const arr=x=>Array.isArray(x)?x:[];
 const ID="weekly";const doc=()=>J.get("meta",ID)||{id:ID,kind:"weekly",weeks:{}};
 const save=async d=>{d={...d,id:ID,kind:"weekly"};await J.store.put("meta",d);try{S.c.meta.set(ID,d)}catch(e){}};
-const addDays=(d,n)=>{const t=new Date(d+"T00:00:00");t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)};
+const ymd=t=>t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+const addDays=(d,n)=>{const t=new Date(d+"T00:00:00");t.setDate(t.getDate()+n);return ymd(t)};
 const monday=d=>{const t=new Date(d+"T00:00:00");const w=(t.getDay()+6)%7;return addDays(d,-w)};
 const days=(a,b)=>Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/864e5);
 const maxD=(xs)=>xs.reduce((m,x)=>x&&x>m?x:m,"");
@@ -51,7 +52,7 @@ J.weeklyPanel=()=>{const d=doc(),L=list(),cur=monday(today());const secs=[...new
       const nm=i.acc?(J.ledLink?J.ledLink(i.acc,J.accName(i.acc)):esc(J.accName(i.acc))):esc(i.name);
       const act=i.go?`<button class="btn small w" data-a="${i.go}" data-x="${esc(i.acc)}">Upload</button>`:`<button class="btn small" data-go="${i.mod}" data-tab="${i.tab}">Open</button>`;
       return `<tr class="${dn?"wk-done":""}"><td style="width:28px"><input type="checkbox" data-a="wkTick" data-x="${w}|${esc(i.key)}" ${dn?"checked":""} ${closed?"disabled":""} aria-label="Done"></td><td>${nm}</td><td>${i.last?esc(fmtDate(i.last)):'<span class="muted">never</span>'}${fresh?' <span class="chip ok">updated this week</span>':""}</td><td class="hint">${esc(i.dl)}</td><td style="white-space:nowrap">${closed?"":act}</td></tr>`}).join("")).join("");
-    return `<section class="panel" style="margin:0 0 12px"><div class="row pb" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>Week ${esc(fmtDate(w))} – ${esc(fmtDate(sun))}</b> ${closed?`<span class="chip ok">Finished ${esc(fmtDate(new Date(W.closed).toISOString().slice(0,10)))}</span>`:dueChip(w)}</div>
+    return `<section class="panel" style="margin:0 0 12px"><div class="row pb" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>Week ${esc(fmtDate(w))} – ${esc(fmtDate(sun))}</b> ${closed?`<span class="chip ok">Finished ${esc(fmtDate(ymd(new Date(W.closed))))}</span>`:dueChip(w)}</div>
       <div class="row" style="gap:8px"><button class="btn small" data-a="wkCsv" data-x="${w}">Download list</button>${closed?"":`<button class="btn small ${left?"":"primary"}" data-a="wkClose" data-x="${w}" ${left||w>cur?"disabled":""}>${w>cur?"Not started":left?left+" left":"Mark week finished"}</button>`}</div></div>
       <div class="tbl-wrap"><table class="fit"><thead><tr><th></th><th>Update</th><th>Last updated</th><th>Download from</th><th></th></tr></thead><tbody>${body}</tbody></table></div></section>`}).join("")};
 J.act("wkTick",async el=>{const [w,k]=String(el.dataset.x).split("|");const d=doc();const W={...(d.weeks?.[w]||{}),done:{...(d.weeks?.[w]?.done||{})}};if(W.closed)return;
