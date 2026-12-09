@@ -93,7 +93,10 @@ function deepMerge(t,p){for(const k in p){if(p[k]&&typeof p[k]==="object"&&!Arra
 // Month lock (Staff & Payroll): a locked month refuses every change to its attendance, payroll overrides and salary entry — by hand or by the app
 const MRE=/^\d{4}-\d\d$/;
 // lock: months[m] = whole month (older), staff["m|sid"] = one person's month
-J.monthLocked=(m,sid)=>{const L=S.c.meta.get("attLock");return !!(m&&L&&(L.months?.[m]||(sid&&L.staff?.[m+"|"+sid])))};
+// Locked = ticked lock, OR (per person) the month's salary is processed and cleared — that stays locked even if the tick is removed,
+// and only a Super Admin password (30-minute grant, S.hrGrant) opens it. Whole-month check (no sid) is the tick only.
+J.monthLocked=(m,sid)=>{const L=S.c.meta.get("attLock");if(!m)return false;if(L&&(L.months?.[m]||(sid&&L.staff?.[m+"|"+sid])))return true;
+  if(sid&&J.salCleared&&MRE.test(m)){const g=S.hrGrant?.[m+"|"+sid];if(g&&g>Date.now())return false;return !!J.salCleared(m,sid)}return false};
 const sidsOf=(col,d)=>{const o=new Set();if(col==="attendance")for(const v of Object.values(d?.days||{}))for(const k of Object.keys(v||{}))o.add(k);else if(col==="payroll")for(const k of Object.keys(d?.ov||{}))o.add(k);return [...o]};
 const lockHit=(col,id,d,del)=>{let m=null;if(col==="attendance")m=id;else if(col==="payroll"){if(del||d===undefined||Object.keys(d).some(k=>["vid","calcAt","posted"].includes(k)))m=id}
   else if(col==="vouchers"){if(del){if(/^salm-/.test(id))m=id.slice(5);else if(/^salpre-/.test(id))m=id.slice(7)}else if(d&&d.type==="salary"&&d.src?.col==="payroll")m=d.src.id}
