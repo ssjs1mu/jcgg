@@ -749,3 +749,9 @@ details.dd>summary::-webkit-details-marker{display:none}
 .ddi{background:none;border:0;text-align:left;padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit;color:inherit}
 .ddi:hover:not(:disabled){background:rgba(127,127,127,.15)}
 .ddi:disabled{opacity:.45;cursor:default}
+table.xl input.xi{width:56px!important;min-width:0!important;height:22px!important;min-height:0!important;padding:0 4px!important;font-size:12px!important;box-shadow:none!important;border-radius:3px!important}
+table.xl td{line-height:1.25}
+table.xl button.lock,table.xl td>b+button,table.xl td button[data-a*="lock"],table.xl td button[data-a*="Lock"]{min-height:0!important;padding:0 3px!important;height:20px!important;font-size:11px!important;vertical-align:middle}
+table.xl td:first-child .btn,table.xl td:first-child button{min-height:0!important;padding:0 3px!important;height:20px!important;font-size:11px!important;box-shadow:none!important}
+table.xl .btn.small{min-height:0!important;height:20px!important;padding:0 6px!important}
+table.xl .sm .btn{margin-top:2px}
