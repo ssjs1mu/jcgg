@@ -759,3 +759,5 @@ table.xl thead th{white-space:normal!important;line-height:1.15;font-size:11px}
 table.xl .sm{max-width:165px!important;font-size:10px!important}
 table.xl td:first-child{min-width:130px}
 table.xl td:last-child .sm{display:flex;gap:3px;flex-wrap:wrap}
+table.xl td:first-child,table.xl th:first-child{position:sticky;left:0;z-index:2;background:var(--panel,#fff)}
+table.xl thead th:first-child{background:var(--panel2,#f1f3f6);z-index:3}
