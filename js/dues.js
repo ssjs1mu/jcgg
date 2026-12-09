@@ -41,7 +41,8 @@ function occ(c,m){const k=key(c,m);let bill=null,billed=false;if(doc().done?.[k]
   else{const v=J.get("vouchers",billVid(c,m));if(v){bill=r2(J.vAmount(v));billed=true}else bill=amountFor(c,m)}
   // card bills: a payment booked from a bank statement / UPI / CRED carries no bill tag, so also count any payment or contra that debits the card ledger between this statement date and the next
   const cw=c.kind==="card"?[dayIn(m,c.billDay||1),dayIn(mAdd(m,1),c.billDay||1)]:null;
-  const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k||(cw&&v.date>=cw[0]&&v.date<cw[1]&&(((v.type==="payment"||v.type==="contra")&&!/^cct-/.test(v.id))||(/^cct-/.test(v.id)&&/·\s*(UPI-|UPICC|BPPY|CC ?PAYMENT|PAYMENT)/i.test(v.narr||"")&&v.lines.some(l=>l.cr>0&&J.get("accounts",l.a)?.kind==="suspense")))&&!v.f?.occ)).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
+  const rwW=[billDate(c,m),billDate(c,mAdd(m,1))];// a reward / cashback / instant discount used against this bill (Cashback & Rewards register) counts as part of the payment
+  const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k||(v.f?.rw==="u"&&!v.f?.occ&&v.date>=rwW[0]&&v.date<rwW[1])||(cw&&v.date>=cw[0]&&v.date<cw[1]&&(((v.type==="payment"||v.type==="contra")&&!/^cct-/.test(v.id))||(/^cct-/.test(v.id)&&/·\s*(UPI-|UPICC|BPPY|CC ?PAYMENT|PAYMENT)/i.test(v.narr||"")&&v.lines.some(l=>l.cr>0&&J.get("accounts",l.a)?.kind==="suspense")))&&!v.f?.occ)).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
   return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)}}
 // no reminder for a lifetime plan (bought once, never due again) nor for a card whose statement has not been issued yet
 // reminders start a week before the due date (longer if the item sets more days)
