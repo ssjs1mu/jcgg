@@ -729,3 +729,23 @@ td input,td select{padding:3px 6px}
 td .hint{font-size:11px;line-height:1.2;margin:0}
 td .btn.small,td .btn{padding-top:2px;padding-bottom:2px}
 }
+
+/* Payroll — compact Excel-style grid */
+table.xl{border-collapse:collapse;width:100%;font-size:12px}
+table.xl th,table.xl td{border:1px solid var(--line,#d9dde3);padding:3px 6px;vertical-align:top}
+table.xl thead th{background:var(--panel2,#f1f3f6);position:sticky;top:0;z-index:1;white-space:nowrap;font-weight:600}
+table.xl tbody tr:nth-child(even){background:rgba(127,127,127,.05)}
+table.xl tfoot td{font-weight:600;background:var(--panel2,#f1f3f6)}
+table.xl td.num,table.xl th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.xl .sm{display:block;font-size:10.5px;line-height:1.3;color:var(--muted,#6b7280);font-weight:400;white-space:normal;max-width:210px}
+table.xl .sm b{color:inherit}
+table.xl input.xi{width:58px;padding:1px 4px;font-size:12px;text-align:right;border:1px solid var(--line,#cfd4dc);border-radius:3px;background:transparent}
+table.xl .btn.small{padding:1px 6px;font-size:10.5px}
+.prbar{align-items:flex-end}
+details.dd{position:relative}
+details.dd>summary{list-style:none;cursor:pointer}
+details.dd>summary::-webkit-details-marker{display:none}
+.ddm{position:absolute;right:0;top:100%;z-index:30;min-width:240px;background:var(--panel,#fff);border:1px solid var(--line,#cfd4dc);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column}
+.ddi{background:none;border:0;text-align:left;padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit;color:inherit}
+.ddi:hover:not(:disabled){background:rgba(127,127,127,.15)}
+.ddi:disabled{opacity:.45;cursor:default}
