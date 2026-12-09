@@ -45,6 +45,13 @@ function vEscrow(){const U=J.ui("esc",{m:""});const lc=J.H?.lastClosedMonth?.()|
 // difference between net payable and the amount actually paid: carry it forward to next month's salary, or hold it in escrow.
 // diff > 0 = paid less (still owed to staff); diff < 0 = paid more (staff owes it back). Goes through the person's escrow ledger.
 const nextM=m=>{const [y,mo]=m.split("-").map(Number);return mo===12?(y+1)+"-01":y+"-"+String(mo+1).padStart(2,"0")};
+// write-off / round-off of a small salary difference: always Staff Welfare & Meals. bal>0 = owed to the person (written off: Dr staff, Cr welfare);
+// bal<0 = person has been paid more (written off: Dr welfare, Cr staff).
+J.salWriteOff=async(sid,m,bal,date,why)=>{bal=r2(bal);if(Math.abs(bal)<0.005)return null;const sw=J.get("accounts","exp-staffmeals");if(!sw)throw new Error("Staff Welfare & Meals ledger not found");const nm=J.get("accounts",sid)?.name||"";const A=Math.abs(bal);const d=date||today();
+  const v=await J.postVoucher({type:"payment",noTwin:true,date:d,lines:bal>0?[{a:sid,dr:A,cr:0,n:"Written off · "+monthLabel(m)+" salary"},{a:sw.id,dr:0,cr:A,n:"Salary write-off — "+nm}]:[{a:sw.id,dr:A,cr:0,n:"Salary write-off — "+nm},{a:sid,dr:0,cr:A,n:"Written off · "+monthLabel(m)+" salary"}],party:sid,narr:(why||"Salary round-off")+" · "+monthLabel(m)+" · "+nm+" · "+money(A)+" → Staff Welfare & Meals",ref:m,src:{col:"payroll",id:m,label:"Salary round-off"}});
+  await J.H?.logChange?.(m,{type:"payment",sid,text:nm+" · "+money(A)+" written off to Staff Welfare & Meals"}).catch(()=>{});return v};
+J.act("salWriteOff",async el=>{const [sid,m]=el.dataset.x.split("|");const b=r2(J.salBal?J.salBal(m,sid):0);if(Math.abs(b)<0.005)return toast("Nothing to write off");
+  if(S.confirm!=="wo:"+sid+m){S.confirm="wo:"+sid+m;toast("Tap again to write off "+money(Math.abs(b))+" to Staff Welfare & Meals");return J.render()}S.confirm=null;await J.safe(()=>J.salWriteOff(sid,m,b,J.monthEnd(m)<today()?today():J.monthEnd(m)),"Written off to Staff Welfare & Meals");J.render()});
 J.payDiff=async(sid,m,diff,how,date)=>{diff=r2(diff);if(Math.abs(diff)<0.5)return;const s=J.get("accounts",sid);const d=date||today();const nm=s?.name||"";
   if(how!=="esc"){ // automatic: shortfall → against advance, then loan, rest carried forward as salary due; excess → advance carried forward
     if(diff<0){const A=-diff;const ad="adv-"+sid;if(!J.get("accounts",ad))return J.payDiff(sid,m,diff,"esc",date);
