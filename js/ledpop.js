@@ -11,7 +11,11 @@ J.accLogo=id=>{const a=J.get("accounts",id);if(!a||!LK[a.kind])return "";const i
   if(a.logo)return `<img class="al" src="${esc(a.logo)}" alt="">`;const d=DOM.find(([r])=>r.test(a.name||""));
   return d?`<span class="al-w"><img class="al al-fav" src="https://www.google.com/s2/favicons?domain=${d[1]}&sz=64" alt="" data-ini="${ini}" data-bg="${LK[a.kind]}"></span>`:fb};
 document.addEventListener("error",e=>{const t=e.target;if(t&&t.classList&&t.classList.contains("al-fav")){const sp=document.createElement("span");sp.className="al al-i";sp.style.background=t.dataset.bg;sp.textContent=t.dataset.ini;t.replaceWith(sp)}},true);
-J.ledLink=(id,name,from,to)=>`<button type="button" class="linkbtn" data-a="ledPop" data-x="${esc(id)}|${from||""}|${to||""}">${J.accLogo(id)}${esc(name)}</button>`;
+// with a real logo showing, the bank's name is redundant: show "SB 8500" / "CA 5928" / "CC 7204" (type + last 4 digits); the full name stays as the hover text
+J.accShort=id=>{const a=J.get("accounts",id);if(!a||!["bank","card"].includes(a.kind))return "";if(!(a.logo||DOM.some(([r])=>r.test(a.name||""))))return "";
+  const n=String(a.name||"");const dg=(n.match(/(\d{4})\s*$/)||[])[1]||String(a.acNo||a.last4||"").replace(/\D/g,"").slice(-4);if(!dg)return "";
+  const ty=a.kind==="card"?"CC":((n.match(/\b(SB|CA|OD|CC|FD|RD)\b/i)||[])[1]||"A/c").toUpperCase();return ty+" "+dg};
+J.ledLink=(id,name,from,to)=>{const sh=J.accShort(id);return `<button type="button" class="linkbtn" data-a="ledPop" data-x="${esc(id)}|${from||""}|${to||""}"${sh?` title="${esc(name)}"`:""}>${J.accLogo(id)}${esc(sh||name)}</button>`};
 J.ledAmt=(id,html,from,to,tip)=>id?`<button type="button" class="linkbtn" title="${esc(tip||"Open ledger")}" data-a="ledPop" data-x="${esc(id)}|${from||""}|${to||""}">${html}</button>`:html;
 J.ledPop=(id,from,to)=>{const a=J.get("accounts",id);if(!a)return;const fy=J.fyOf(today()).start;from=from||fy;to=to||today();
   const day=J.addDays?J.addDays(from,-1):from;const open=r2(J.balanceOf(id,day));let run=open,tdr=0,tcr=0;
