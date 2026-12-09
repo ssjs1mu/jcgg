@@ -691,3 +691,13 @@ html.splitmode.menu-show #splitFab{left:248px}
 .nav .subnav button:hover{background:color-mix(in srgb,var(--mc,#5b4bd6) 12%,transparent);transform:none;box-shadow:none}
 .nav .subnav button[aria-current="page"]{background:color-mix(in srgb,var(--mc,#5b4bd6) 18%,#fff);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 0 var(--mc,#5b4bd6)}
 @media (min-width:861px){.modbar{display:none}}
+
+/* floating section menu beside the left bar */
+.nav .subnav{display:none}
+.flyout{position:fixed;z-index:60;min-width:190px;max-width:260px;padding:6px;border-radius:12px;background:linear-gradient(180deg,#fff,#f1f3f9);border:1px solid rgba(20,20,60,.18);box-shadow:0 10px 28px rgba(20,20,50,.28),0 2px 0 rgba(20,20,60,.12);animation:foIn .12s ease-out}
+.flyout .fo-h{font:700 10.5px/1 inherit;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3,#667);padding:5px 8px 6px}
+.flyout button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:8px;cursor:pointer;font:500 13.5px/1.2 inherit;color:var(--ink,#223)}
+.flyout button:hover,.flyout button:focus-visible{background:color-mix(in srgb,var(--mc,#5b4bd6) 16%,#fff);outline:none}
+.flyout button[aria-current="page"]{background:linear-gradient(180deg,color-mix(in srgb,var(--mc,#5b4bd6) 80%,#fff),var(--mc,#5b4bd6));color:#fff;font-weight:700}
+@keyframes foIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.flyout{animation:none}}
