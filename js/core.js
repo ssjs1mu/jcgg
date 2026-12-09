@@ -262,7 +262,11 @@ const actions={};J.act=(name,fn)=>{if(actions[name])console.warn("Duplicate acti
 const GROUPS=["Home","Operations","Finance","Governance","MKJ"];
 const ICON=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 J.ICON=ICON;
-J.go=(mod,tab)=>{const m=MODS.find(x=>x.id===mod);if(!m)return;S.route={mod,tab:tab||m.tabs[0][0]};S.hold=null;S.confirm=null;J.render();window.scrollTo(0,0);try{history.replaceState(null,"","#"+mod+(tab?"-"+tab:""))}catch(e){}};
+// screen history: every move to another module / tab remembers the screen it left, so the Back button (and the phone's back key) returns to it
+J.nav=[];const sameR=(a,b)=>a&&b&&a.mod===b.mod&&a.tab===b.tab;
+J.back=()=>{const r=J.nav.pop();if(!r)return false;J.go(r.mod,r.tab,true);return true};
+window.addEventListener("popstate",()=>{if(J.nav.length)J.back()});
+J.go=(mod,tab,isBack)=>{const m=MODS.find(x=>x.id===mod);if(!m)return;const nr={mod,tab:tab||m.tabs[0][0]};if(!isBack&&S.route&&S.route.mod&&!sameR(S.route,nr)){J.nav.push({mod:S.route.mod,tab:S.route.tab});if(J.nav.length>40)J.nav.shift();try{history.pushState(null,"")}catch(e){}}S.route=nr;S.hold=null;S.confirm=null;J.render();window.scrollTo(0,0);try{history.replaceState(null,"","#"+mod+(tab?"-"+tab:""))}catch(e){}};
 const setHTML=(el,h)=>{if(el&&el._h!==h){el.innerHTML=h;el._h=h}};
 function renderRail(){
   const vis=MODS.filter(m=>J.canSee(m.id));
@@ -283,7 +287,7 @@ J.render=()=>{
   let m=MODS.find(x=>x.id===S.route.mod);if(!m||!J.canSee(m.id)){m=MODS.find(x=>J.canSee(x.id))||MODS[0];S.route={mod:m.id,tab:m.tabs[0][0]}}
   const TABS=m.tabs.filter(t=>!t[4]||t[4]());let tab=TABS.find(t=>t[0]===S.route.tab)||TABS[0];S.route.tab=tab[0];document.documentElement.dataset.mod=m.id;
   const vis=MODS.filter(x=>J.canSee(x.id));
-  const mtop=`<div class="mtop"><select id="m-switch" aria-label="Module" data-a="switchmod">${vis.map(x=>`<option value="${x.id}" ${x.id===m.id?"selected":""}>${esc(x.label)}</option>`).join("")}</select></div>`;
+  const mtop=`<div class="mtop">${J.nav.length?`<button type="button" class="btn small back-btn" data-a="navBack" title="Back to the previous screen">← Back</button>`:""}<select id="m-switch" aria-label="Module" data-a="switchmod">${vis.map(x=>`<option value="${x.id}" ${x.id===m.id?"selected":""}>${esc(x.label)}</option>`).join("")}</select></div>`;
   const bar=TABS.length>1?`<nav class="modbar" aria-label="${esc(m.label)} sections">${TABS.map(t=>`<button data-go="${m.id}" data-tab="${t[0]}" ${t[0]===tab[0]?'aria-current="page"':""}>${esc(t[1])}</button>`).join("")}</nav>`:"";
   let body;try{body=tab[2]()}catch(e){console.error(e);J.logErr?.(e,location.hash);body=`<div class="err">This screen hit a problem: ${esc(e.message)}. Your data is safe; try another section or reload.</div>`}
   const html=mtop+(m.id!=="home"?`<div class="head"><div><h1>${esc(m.label)}</h1>${m.sub?`<p>${esc(typeof m.sub==="function"?m.sub():m.sub)}</p>`:""}</div><div class="row">${J.verBtn?.(m.id)||""}${J.manualBtn?.(m.id,tab[0])||""}${m.headBtns?.()||""}</div></div>`:`<div class="row" style="justify-content:flex-end;margin-bottom:6px">${J.verBtn?.(m.id)||""}${J.manualBtn?.(m.id,tab[0])||""}</div>`)+bar+body;
@@ -292,6 +296,7 @@ J.render=()=>{
   tab[3]?.();J.afterRender.forEach(f=>{try{f(m.id)}catch(e){console.error(e)}});
 };
 J.afterRender=[];
+J.act("navBack",()=>{J.back()});
 J.holdRefresh=[];
 
 // ---------- drawers ----------
