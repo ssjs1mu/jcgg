@@ -681,3 +681,13 @@ html.splitmode.menu-show #splitFab{left:248px}
 .upd[hidden]{display:none}.upd:active{transform:translateY(2px);box-shadow:none}.upd:disabled{animation:none;opacity:.8}
 @keyframes updBlink{0%,100%{opacity:1;box-shadow:0 2px 0 #9a3412,0 0 0 0 rgba(234,88,12,.7)}50%{opacity:.55;box-shadow:0 2px 0 #9a3412,0 0 0 7px rgba(234,88,12,0)}}
 @media (prefers-reduced-motion:reduce){.upd{animation:none}.nav button{transition:none}}
+
+/* brand on one line; module sections live in the left bar under the open module */
+.brand span{white-space:nowrap;font-size:9.5px;letter-spacing:.05em}
+.nav button[aria-current="location"]{background:linear-gradient(180deg,color-mix(in srgb,var(--mc,#5b4bd6) 82%,#fff),var(--mc,#5b4bd6));color:var(--mc-ink,#fff);border-color:color-mix(in srgb,var(--mc,#5b4bd6) 70%,#000);box-shadow:0 2px 0 color-mix(in srgb,var(--mc,#5b4bd6) 55%,#000),0 4px 7px rgba(20,20,50,.25),inset 0 1px 0 rgba(255,255,255,.35)}
+.nav button[aria-current="location"] svg{color:var(--mc-ink,#fff);background:rgba(255,255,255,.18)}
+.nav .subnav{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 14px;padding-left:8px;border-left:2px solid color-mix(in srgb,var(--mc,#5b4bd6) 40%,transparent)}
+.nav .subnav button{padding:3px 8px;font-size:12.5px;border-radius:7px;border-color:transparent;background:transparent;box-shadow:none;color:var(--ink-2);transform:none}
+.nav .subnav button:hover{background:color-mix(in srgb,var(--mc,#5b4bd6) 12%,transparent);transform:none;box-shadow:none}
+.nav .subnav button[aria-current="page"]{background:color-mix(in srgb,var(--mc,#5b4bd6) 18%,#fff);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 0 var(--mc,#5b4bd6)}
+@media (min-width:861px){.modbar{display:none}}
