@@ -56,8 +56,8 @@ service cloud.firestore {
 
     // ---- DATABASE LOCK for processed payroll months -------------------------------------------------------------
     // dblock/<YYYY-MM> is created by the app once every person's salary for that month is processed and cleared.
-    // While it exists, attendance/<m>, payroll/<m> and every voucher belonging to that payroll month (salary entry,
-    // salary payments, carried-forward differences) cannot be created, changed or deleted by anybody —
+    // While it exists, attendance/<m>, payroll/<m> (except its paid marks and change log) and that month's posted salary entry
+    // cannot be created, changed or deleted by anybody —
     // not the owner, not the app, not a script — unless dbunlock/<m> holds a valid, unexpired opening.
     // A valid opening is written only with the Super Admin password: proof = SHA-256 (hex) of the password, checked here
     // against hrsecret/key.h = SHA-256 (hex) of that proof. hrsecret and dbunlock can never be read by any app login.
@@ -67,12 +67,15 @@ service cloud.firestore {
         || (exists(/databases/$(database)/documents/dbunlock/$(m))
             && get(/databases/$(database)/documents/dbunlock/$(m)).data.until > request.time.toMillis());
     }
-    function vOk(d) { return !(d.get('src', {}).get('col', '') == 'payroll') || dbOpenM(string(d.get('src', {}).get('id', ''))); }
+    // only the posted SALARY entry of a locked month is frozen; real payments and carried differences stay open
+    function vOk(d) { return !(d.get('type', '') == 'salary' && d.get('src', {}).get('col', '') == 'payroll') || dbOpenM(string(d.get('src', {}).get('id', ''))); }
     function vouchersOpen() {
       return (resource == null || vOk(resource.data)) && (request.resource == null || vOk(request.resource.data));
     }
     function payDocOpen(collection, docId) {
-      return !(collection in ['attendance', 'payroll']) || dbOpenM(docId);
+      return !(collection in ['attendance', 'payroll']) || dbOpenM(docId)
+        || (collection == 'payroll' && resource != null && request.resource != null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'log']));
     }
 
     // who has access: readable by members, changed only by the owner
