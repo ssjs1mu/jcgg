@@ -164,7 +164,7 @@ async function saveBill(b){const id="bill-"+(b.invNo||uid()).replace(/[^\w-]/g,"
     let item=m.item;if(item==="new"){const nm=(m.newName||l.desc).replace(/\s+/g," ").trim();const ex=matchItem(nm);item=ex?.id||uid();if(!ex){NEWN.push(nm);await J.store.put("items",{id:item,name:nm,cat:m.cat,sub:(m.sub||"").trim(),unit:m.unit,reorder:0,gst:0,shelf:0,vendor:vend,img:"",veg:true,active:true,src:"bill"})}}
     const q=r3(m.stockQty??(l.qty*(m.perPack||1)))||l.qty;stock.push({item,qty:q,rate:r2(l.total/q),gst:0,batch:"BILL-"+(b.invNo||id).slice(-8)+"-"+(stock.length+1),exp:"",desc:l.desc});stockTotal=r2(stockTotal+l.total)}
   const L=[];if(pers)L.push(...await persLines(b.lines,b.charges,div));else{if(stockTotal)L.push({a:J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch"),dr:stockTotal,cr:0});
-  for(const [sys,e] of Object.entries(exp))L.push({a:await J.ensureAcc(e.n,"expense",sys),dr:e.amt,cr:0})}
+  for(const [sys,e] of Object.entries(exp)){const hp=sys==="subs"?await hpPlus(vend):null;L.push(hp?{a:hp.a,dr:e.amt,cr:0,s:hp.s}:{a:await J.ensureAcc(e.n,"expense",sys),dr:e.amt,cr:0})}}
   const tot=r2(L.reduce((s,l)=>s+l.dr,0));L.push({a:vend,dr:0,cr:tot});
   const moveId=stock.length?"mv-"+id:"";
   const v=await J.postVoucher({newId:"v-"+id,type:"purchase",date:b.date||today(),lines:L,party:vend,ref:b.invNo,narr:`${b.docType} ${b.invNo}${b.orderNo?" · order "+b.orderNo:""} · ${[...b.lines,...b.charges].map(l=>nameOf(l.desc)).slice(0,4).join(", ")}${b.lines.length+b.charges.length>4?"…":""}`,src:{col:"bills",id,label:"Supplier bill"}});
@@ -194,6 +194,10 @@ J.billSetDiv=async(billId,div)=>{const b0=J.get("bills",billId);if(!b0||!/^(jcgg
     if(b.diffVid&&grp.filter(x=>x.diffVid===b.diffVid).length<=1)await J.store.del("vouchers",b.diffVid);
     await J.store.patch("bills",b.id,{div,vendor:vend,lines:patchL,stock,moveId,total:tot,jc:snap||null,pay:null,status:"unpaid",diff:0,diffVid:"",groupTotal:0});n++}
   if(n)setTimeout(()=>J.billsReconcile(),600);return n};
+// Hyperpure Plus (the ₹99 subscription charge) is a membership: it books to Membership & Subscriptions under its own micro-category, never to a general head
+const hpPlus=async vend=>{if(!/hyperpure/i.test(J.accName(vend)||""))return null;const a=J.get("accounts","exp-sub-member");if(!a)return null;let c=(a.svc||[]).find(x=>/hyperpure/i.test(x.name));
+  if(!c){c={id:"svc-"+J.uid(),name:"Hyperpure - Plus",no:"",provider:"",words:"",active:true,budget:0};await J.store.patch("accounts",a.id,{svc:[...(a.svc||[]),c]})}return {a:a.id,s:c.id}};
+J.hpPlus=hpPlus;
 // ---------------- tally with payments ----------------
 const vendWords=vid=>{const n=(J.get("accounts",vid)?.name||"").toLowerCase();const w=n.split(/[^a-z]+/).filter(w=>w.length>3&&!/^(private|limited|ltd|pvt|india|foods?|store|zomato|personal|family)$/.test(w));
   // bank narrations truncate names ("Zomato Hyperpu"); Hyperpure was formerly Zomato Internet Pvt Ltd
@@ -203,7 +207,13 @@ let recBusy=false;
 J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let changed=0;try{
   const bills=J.all("bills");const groups={};for(const b of bills)(groups[b.vendor+"|"+(b.orderNo||b.invNo)]??=[]).push(b);
   const used=new Set(bills.map(b=>b.pay?.vid).filter(Boolean));const susId=J.sysAcc("suspense")?.id;
-  for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;const tot=r2(g.reduce((s,b)=>s+b.total,0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
+  // a membership-only bill (Hyperpure Plus ₹99) is paid together with the order placed the same day, so it is tallied with that order
+  const isSub=b=>(b.lines||[]).length>0&&(b.lines||[]).every(l=>/subscription|membership/i.test(l.desc||""));
+  for(const k of Object.keys(groups)){const g=groups[k];if(!g.every(isSub))continue;const d=g[0].date;const best=Object.entries(groups).filter(([k2,g2])=>k2!==k&&g2[0].vendor===g[0].vendor&&!g2.every(isSub)&&Math.abs((+new Date(g2[0].date)-+new Date(d))/864e5)<=1).sort((a,b)=>b[1].reduce((s,x)=>s+x.total,0)-a[1].reduce((s,x)=>s+x.total,0))[0];if(best){best[1].push(...g);delete groups[k]}}
+  for(const b of bills){if(!isSub(b)||!/hyperpure/i.test(J.accName(b.vendor)||""))continue;const v=J.get("vouchers",b.vid),hp=await hpPlus(b.vendor);if(!v||!hp||(v.lines||[]).some(l=>l.a===hp.a&&l.s===hp.s))continue;const amt=r2(b.total);await J.postVoucher({...v,id:v.id,lines:[{a:hp.a,dr:amt,cr:0,s:hp.s},{a:b.vendor,dr:0,cr:amt}]});changed++}
+  // credit notes: a bill may carry cn:[{no,date,amt,applyTo}] — the supplier took the credit off the payment of the order named in applyTo
+  const cnAll=[];for(const b of bills)for(const c of b.cn||[])cnAll.push({...c,bill:b});
+  for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
     let pay=g.find(b=>b.pay)?.pay;
     if(!pay){const W=vendWords(vend);const hit=v=>W.some(w=>(v.narr||"").toLowerCase().includes(w));
       const cands=J.all("vouchers").filter(v=>v.type!=="purchase"&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,7)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
@@ -213,6 +223,11 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
         if(c.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(c.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
           await J.postVoucher({...c.v,id:c.v.id,lines:c.v.lines.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l),party:vend,narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
         pay={vid:c.v.id,no:c.v.no,date:c.v.date,amt:c.amt};used.add(c.v.id)}}
+    // the credit is booked against purchases only when the payment sits on the supplier ledger; a payment booked straight to purchases already carries it
+    {const pv=pay&&J.get("vouchers",pay.vid);const onLedger=!!pv&&(pv.lines||[]).some(l=>l.a===vend&&l.dr>0);
+      for(const c of cns){const cid="v-cn-"+String(c.no).replace(/[^\w-]/g,""),ov=J.get("vouchers",cid);
+        if(onLedger&&!ov){await J.postVoucher({newId:cid,type:"journal",date:c.date,lines:[{a:vend,dr:c.amt,cr:0},{a:J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch"),dr:0,cr:c.amt}],party:vend,ref:c.no,narr:`Credit note ${c.no} against ${c.bill.invNo} (${fmtDate(c.date)}) — goods not delivered; taken off the payment for ${g.map(x=>x.invNo).slice(0,2).join(" + ")}`,src:{col:"bills",id:c.bill.id,label:"Credit note"}});changed++}
+        else if(!onLedger&&ov){await J.store.del("vouchers",cid);changed++}}}
     const diff=pay?r2(pay.amt-tot):0;const jid="v-bpd-"+key.replace(/[^\w-]/g,"").slice(-40);const old=J.get("vouchers",jid);
     if(pay&&Math.abs(diff)>=0.5){const sus=susId||await J.ensureAcc("Suspense (to classify)","suspense","suspense");
       const L=diff>0?[{a:sus,dr:diff,cr:0},{a:vend,dr:0,cr:diff}]:[{a:vend,dr:-diff,cr:0},{a:sus,dr:0,cr:-diff}];
