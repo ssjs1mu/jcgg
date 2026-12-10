@@ -213,7 +213,8 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
   for(const b of bills){if(!isSub(b)||!/hyperpure/i.test(J.accName(b.vendor)||""))continue;const v=J.get("vouchers",b.vid),hp=await hpPlus(b.vendor);if(!v||!hp||(v.lines||[]).some(l=>l.a===hp.a&&l.s===hp.s))continue;const amt=r2(b.total);await J.postVoucher({...v,id:v.id,lines:[{a:hp.a,dr:amt,cr:0,s:hp.s},{a:b.vendor,dr:0,cr:amt}]});changed++}
   // credit notes: a bill may carry cn:[{no,date,amt,applyTo}] — the supplier took the credit off the payment of the order named in applyTo
   const cnAll=[];for(const b of bills)for(const c of b.cn||[])cnAll.push({...c,bill:b});
-  for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
+  for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;if(g.every(b=>b.prior)){for(const b of g)if(b.status!=="matched"||b.pay){await J.store.patch("bills",b.id,{status:"matched",pay:null,diff:0,diffVid:"",groupTotal:r2(g.reduce((s,x)=>s+x.total,0))});changed++}continue}/* prior-year bill, settled on its own day before this book began: stock kept, no entry in this year's books */
+    const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
     let pay=g.find(b=>b.pay)?.pay;
     if(!pay){const W=vendWords(vend);const hit=v=>W.some(w=>(v.narr||"").toLowerCase().includes(w));
       const cands=J.all("vouchers").filter(v=>v.type!=="purchase"&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,7)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
