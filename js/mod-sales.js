@@ -216,7 +216,7 @@ function aggData(k,re){const a=accBy(re,"aggregator");if(!a)return null;const do
       const c=cs[0];const e0=c.gross*rt/100;if(!c.recs.length&&Math.abs(e0-s.amt)>Math.max(150,e0*.6)){noBill.push(s);continue}if(c.recs.length&&Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0))<Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0)-s.amt)){noBill.push(s);continue}c.recs.push(s)}
     const rows=[...Object.values(cm).map(c=>({...c,exp:r2(c.gross*rt/100),got:r2(c.recs.reduce((x,y)=>x+y.amt,0))})).map(c=>({...c,diff:r2(c.got-c.exp)})),...noBill.map(s=>({from:s.date,to:s.date,pay:s.date,n:0,gross:0,exp:0,got:s.amt,diff:s.amt,recs:[s],nb:true}))].sort((x,y)=>y.pay.localeCompare(x.pay));
     return {a,ords,rt,rows};}
-J.aggData=aggData;
+J.aggData=aggData;J.aggTol=aggTol;
 function vAgg(){const out=[];
   for(const [k,re,lab] of [["swiggy",/swiggy/i,"Swiggy"],["zomato",/zomato/i,"Zomato"],["eazydiner",/eazydiner/i,"EazyDiner"]]){const D=aggData(k,re);if(!D)continue;const {a,ords,rt,rows}=D;
     const t=today(),tol=aggTol;
