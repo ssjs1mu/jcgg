@@ -20,13 +20,15 @@ function items(){const L=[],t=today(),fy=J.fyOf(t).start;
     for(const v of pays){if(adv<=0.5)break;const amt=r2(v.lines.filter(l=>l.a===a.id).reduce((s,l)=>s+l.dr,0));adv=r2(adv-amt);
       L.push({date:v.date,area:"Bill awaited",pri:2,amt,what:`Paid ${inr(amt)} to <b>${esc(a.name)}</b> (${esc(v.no||"")}) — no bill booked yet. Upload the invoice so the stock and expense go to the right heads.`,act:btn("billUpload","Upload bill","","primary w")+J.docsBtn("vouchers",v,a.name)})}}
   // purchases with no bill file
-  if(J.baData)for(const d of J.baData(fy))for(const m of d.miss)L.push({date:m.v.date,area:"Bill missing",pri:daysBetween(m.v.date,t)>30?1:2,amt:m.amt,what:`Purchase ${esc(m.v.no||"")} from <b>${esc(d.a.name)}</b> has no bill file. Attach the bill / order page.`,act:btn("billUpload","Upload bill","","primary w")+J.docsBtn("vouchers",m.v,d.a.name)});
+  // online-store / supplier purchases with no bill file — one row per vendor per day (cash market buys need no bill)
+  if(J.baData)for(const d of J.baData(fy)){if(/cash|local market/i.test(d.a.name))continue;const by={};for(const m of d.miss)(by[m.v.date]=by[m.v.date]||[]).push(m);
+    for(const [dt,ms] of Object.entries(by)){const tot=r2(ms.reduce((q,m)=>q+m.amt,0));L.push({date:dt,area:"Bill missing",pri:2,amt:tot,what:`${ms.length>1?ms.length+" purchases":"Purchase "+esc(ms[0].v.no||"")} from <b>${esc(d.a.name)}</b> ha${ms.length>1?"ve":"s"} no bill file. Attach the bill / order page.`,act:btn("billUpload","Upload bill","","primary w")+ms.map(m=>J.docsBtn("vouchers",m.v,d.a.name)).join("")})}}
   // 3 Petpooja days missing
   const miss=[];for(let d=J.settings().startMonth+"-01";d<t;d=J.addDays(d,1))if(!J.get("ppday",d)&&d>=fy)miss.push(d);
   for(const d of miss)L.push({date:d,area:"Petpooja",pri:2,amt:null,what:`No Petpooja sales uploaded for ${fmtDate(d)}. If the restaurant was open, upload the order listing covering this date.`,act:btn("ppUpload","Upload Petpooja listing")});
   // 4 Google Pay file
   if(J.gpay){const x=J.gpay.txns();const last=x.reduce((m,y)=>y.d>m?y.d:m,"");if(!last||daysBetween(last,t)>1)L.push({date:last||t,area:"Google Pay",pri:2,amt:null,what:`Google Pay file ends ${last?fmtDate(last):"— none"}. Export the transactions CSV from the GPay Business app (Android), save it, then upload it here.`,act:btn("gpUpload","Upload GPay CSV","","primary w")})}
-  return L.sort((x,y)=>x.pri-y.pri||x.date.localeCompare(y.date))}
+  const rk=x=>x.area==='Bill missing'?1:0;return L.sort((x,y)=>x.pri-y.pri||rk(x)-rk(y)||x.date.localeCompare(y.date))}
 function vTodo(){const L=items();const act=L.filter(x=>x.pri<3),by={};for(const x of act)by[x.area]=(by[x.area]||0)+1;
   const pc=p=>p===1?'<span class="chip bad">Urgent</span>':p===2?'<span class="chip warn">To do</span>':'<span class="chip plain">Waiting</span>';
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;justify-content:space-between"><div class="row" style="gap:6px;flex-wrap:wrap"><b>${act.length} to do</b>${Object.entries(by).map(([k,n])=>`<span class="chip plain">${esc(k)} ${n}</span>`).join("")}</div>
