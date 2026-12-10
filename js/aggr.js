@@ -50,8 +50,10 @@ function parseSwiggy(X,wb){const sh=wb.SheetNames.find(n=>/^order level/i.test(n
   for(const o of recs){o.utr=meta.utr||"";o.pfrom=meta.from;o.pto=meta.to;if(!o.sdate||o.sdate<(meta.to||""))o.sdate=meta.sdate||o.sdate;o.settled=true}
   return {meta,recs}}
 function parseZomato(X,wb){const sh=wb.SheetNames.find(n=>/^order level/i.test(n));if(!sh)throw new Error("Order Level sheet not found.");const rows=sheetRows(X,wb.Sheets[sh]);
-  const hi=rows.findIndex(r=>r.some(c=>hn1(c)==="order id")&&r.some(c=>hn1(c)==="order date"));if(hi<0)throw new Error("Could not find the Order Level header row.");
-  const ix=mapCols(rows[hi],ZO,hn1);const g=(r,k)=>ix[k]!=null?r[ix[k]]:"";
+  let hi=rows.findIndex(r=>r.some(c=>hn1(c)==="order id")&&r.some(c=>hn1(c)==="order date"));let ix;
+  // statement-of-account files from the billing mailbox arrive without a header row (54 columns, data only): read them by position
+  if(hi<0){if(!rows.some(r=>r.length>=50&&/^\d{6,}$/.test(String(r[1]??"").trim())))throw new Error("Could not find the Order Level header row.");hi=-1;ix={id:1,date:2,pay:7,status:8,constr:6,otype:12,item:14,pack:15,dself:16,promo:17,bogo:18,brand:19,ddisc:20,gst:21,net:22,commBase:23,pct:24,comm:25,payf:26,gstf:28,tcsA:29,tcsI:31,tds:32,gst95:34,payout:48,sst:49,sdate:50,utr:51,unset:52,cust:53}}
+  else ix=mapCols(rows[hi],ZO,hn1);const g=(r,k)=>ix[k]!=null?r[ix[k]]:"";
   const meta={agg:"zomato"};const hs=wb.SheetNames.find(n=>/^hsummary/i.test(n));if(hs){const r=(sheetRows(X,wb.Sheets[hs])[1]||sheetRows(X,wb.Sheets[hs])[0]||[]);const f=r.filter(c=>c!=="");meta.period=String(f[0]||"");meta.rid=String(f[1]||"");meta.cycle=String(f.find(c=>/weekly|daily|fortnight/i.test(String(c)))||"");meta.utr=String(f.find(c=>/^[A-Z]{4,}\d{6,}/.test(String(c)))||"").split(",")[0]}
   const recs=[];for(const r of rows.slice(hi+1)){const id=String(g(r,"id")??"").replace(/\.0$/,"").trim();if(!/^\d{6,}$/.test(id))continue;const st=String(g(r,"status")||"").toLowerCase();
     const o={agg:"zomato",id,date:pd(g(r,"date")),time:ptime(g(r,"date")),st,can:cancelled(st),item:nm(g(r,"item")),pack:nm(g(r,"pack")),disc:nm(g(r,"promo"))+nm(g(r,"bogo")),gst:nm(g(r,"gst")),paid:nm(g(r,"net")),commBase:nm(g(r,"commBase")),pct:nm(g(r,"pct")),
