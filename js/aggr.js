@@ -52,7 +52,7 @@ function parseSwiggy(X,wb){const sh=wb.SheetNames.find(n=>/^order level/i.test(n
 function parseZomato(X,wb){const sh=wb.SheetNames.find(n=>/^order level/i.test(n));if(!sh)throw new Error("Order Level sheet not found.");const rows=sheetRows(X,wb.Sheets[sh]);
   let hi=rows.findIndex(r=>r.some(c=>hn1(c)==="order id")&&r.some(c=>hn1(c)==="order date"));let ix;
   // statement-of-account files from the billing mailbox arrive without a header row (54 columns, data only): read them by position
-  if(hi<0){if(!rows.some(r=>r.length>=50&&/^\d{6,}$/.test(String(r[1]??"").trim())))throw new Error("Could not find the Order Level header row.");hi=-1;ix={id:1,date:2,pay:7,status:8,constr:6,otype:12,item:14,pack:15,dself:16,promo:17,bogo:18,brand:19,ddisc:20,gst:21,net:22,commBase:23,pct:24,comm:25,payf:26,gstf:28,tcsA:29,tcsI:31,tds:32,gst95:34,payout:48,sst:49,sdate:50,utr:51,unset:52,cust:53}}
+  if(hi<0){if(!rows.some(r=>r.length>=50&&/^\d{6,}$/.test(String(r[1]??"").trim())))throw new Error("Could not find the Order Level header row.");hi=-1;ix={id:1,date:2,pay:7,status:8,constr:6,otype:12,item:14,pack:15,dself:16,promo:17,bogo:18,brand:19,ddisc:20,gst:21,net:22,commBase:23,pct:24,comm:25,payf:26,gstf:28,tcsA:31,tcsI:32,tds:33,gst95:34,gstR:35,ccmp:37,drec:38,cash:39,cn:40,prec:41,ads:42,loy:43,exp:44,oded:45,nded:46,nadd:47,payout:48,sst:49,sdate:50,utr:51,unset:52,cust:53}}
   else ix=mapCols(rows[hi],ZO,hn1);const g=(r,k)=>ix[k]!=null?r[ix[k]]:"";
   const meta={agg:"zomato"};const hs=wb.SheetNames.find(n=>/^hsummary/i.test(n));if(hs){const r=(sheetRows(X,wb.Sheets[hs])[1]||sheetRows(X,wb.Sheets[hs])[0]||[]);const f=r.filter(c=>c!=="");meta.period=String(f[0]||"");meta.rid=String(f[1]||"");meta.cycle=String(f.find(c=>/weekly|daily|fortnight/i.test(String(c)))||"");meta.utr=String(f.find(c=>/^[A-Z]{4,}\d{6,}/.test(String(c)))||"").split(",")[0]}
   const recs=[];for(const r of rows.slice(hi+1)){const id=String(g(r,"id")??"").replace(/\.0$/,"").trim();if(!/^\d{6,}$/.test(id))continue;const st=String(g(r,"status")||"").toLowerCase();
@@ -236,6 +236,12 @@ J.aggAdjBook=async()=>{let n=0;const seen=new Map();for(const o of allRecs()){if
     const fee=J.all("accounts").find(a=>a.kind==="expense"&&/aggregator commission/i.test(a.name))?.id||await J.ensureAcc("Aggregator commission & fees","expense");
     const dis=J.all("accounts").find(a=>a.kind==="expense"&&/^discounts?( allowed)?$/i.test(a.name))?.id||fee;const g=o.adj;const ex=g>0?dis:fee;
     await J.postVoucher({newId:"aggadj-"+b.vid,type:"journal",date:b.date,lines:g>0?[{a:ex,dr:0,cr:g},{a:acc.id,dr:g,cr:0}]:[{a:ex,dr:-g,cr:0},{a:acc.id,dr:0,cr:-g}],narr:AGG[fam]+" payout "+o.utr+": "+(g>0?"refund":"recovery")+" "+o.adjN+(g<0&&/previous week/i.test(o.adjN)?" (relates to last year — booked in this year)":""),src:{col:"ppday",id:b.date,label:"Aggregator adjustment"}});n++}
+  return n};
+J.aggCompBook=async()=>{let n=0;for(const o of allRecs()){if(FAM(o.agg)!=="zomato"||!(o.comp>0)||o.payout!==0||!o.settled||o.can)continue;const id="aggcomp-"+o.id;if(J.get("vouchers",id))continue;
+    const d=J.get("ppday",o.date);const po=(d?.orders||[]).find(x=>String(x.ext||"").trim()===o.id);if(!po)continue;const onl=r2((po.pays||[]).filter(p=>p.m==="online").reduce((s,p)=>s+p.amt,0));const rt=J.aggRateOf?.(o.agg)||0;if(!(onl>0&&rt))continue;const amt=r2(onl*rt/100);
+    const acc=J.all("accounts").find(a=>a.kind==="aggregator"&&new RegExp(FAM(o.agg),"i").test(a.name));if(!acc)continue;
+    const ex=J.all("accounts").find(a=>a.kind==="expense"&&/aggregator customer compensation/i.test(a.name))?.id||await J.ensureAcc("Aggregator Customer Compensation","expense");
+    await J.postVoucher({newId:id,type:"journal",date:o.pto||o.date,lines:[{a:ex,dr:amt,cr:0},{a:acc.id,dr:0,cr:amt}],narr:AGG[FAM(o.agg)]+" order "+o.id+" ("+fmtDate(o.date)+"): customer compensated "+inr.format(o.comp)+" by the aggregator, payout nil — receivable written off",src:{col:"ppday",id:o.date,label:"Aggregator compensation"}});n++}
   return n};
 J.aggrView=view;J._agg={AGG,CK,FAMS,FAM,unify,deductions,filtered,ui,barChart,legend,pct,pf,sum,r2,inr,inr0,money0,fmtDate,esc,allRecs};J._aggParse={parseSwiggy,parseZomato,finish};J.aggSave=saveRecs;
 // compact strip for the daily sales tab: what is expected from each aggregator

@@ -239,7 +239,7 @@ async function aggTrueUp(a,vid,gap,date){const ex=accBy(/aggregator commission/i
 J.aggTrueUp=aggTrueUp;
 J.act("aggBook",async el=>{const [a,vid,gap,date]=el.dataset.x.split("|");await J.safe(()=>aggTrueUp(a,vid,gap,date),"Commission booked")});
 /* Books the commission true-up for every week whose settlement report matches the bank receipt (idempotent, one journal per receipt). */
-J.aggBookVerified=async()=>{let n=0;try{n+=await J.aggAdjBook?.()||0}catch(e){console.warn("aggAdjBook",e)}for(const [k,re] of [["swiggy",/swiggy/i],["zomato",/zomato/i]]){const D=aggData(k,re);if(!D)continue;for(const c of D.rows){const g2=r2(c.gap-(c.ab||0));if(c.nb||!c.repOk||c.adj!=null||Math.abs(g2)<=.5)continue;const s=c.recs[0];await aggTrueUp(D.a.id,s.vid,g2,s.date);n++}}return n};
+J.aggRateOf=aggRate;J.aggBookVerified=async()=>{let n=0;try{n+=await J.aggCompBook?.()||0}catch(e){console.warn("aggCompBook",e)}try{n+=await J.aggAdjBook?.()||0}catch(e){console.warn("aggAdjBook",e)}for(const [k,re] of [["swiggy",/swiggy/i],["zomato",/zomato/i]]){const D=aggData(k,re);if(!D)continue;for(const c of D.rows){const g2=r2(c.gap-(c.ab||0));if(c.nb||!c.repOk||c.adj!=null||Math.abs(g2)<=.5)continue;const s=c.recs[0];await aggTrueUp(D.a.id,s.vid,g2,s.date);n++}}return n};
 // ---------- Cash counter ----------
 const DEN=[[500,"note"],[200,"note"],[100,"note"],[50,"note"],[20,"note"],[10,"note"],[20,"coin"],[10,"coin"],[5,"coin"],[2,"coin"],[1,"coin"]];
 const dk=([v,t])=>t[0]+v;
