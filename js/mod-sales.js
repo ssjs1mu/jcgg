@@ -214,13 +214,16 @@ function aggData(k,re){const a=accBy(re,"aggregator");if(!a)return null;const do
       if(!cs.length){noBill.push(s);continue}
       cs.sort((x,y)=>(x.recs.length?1:0)-(y.recs.length?1:0)||Math.abs(x.gross*rt/100-s.amt)-Math.abs(y.gross*rt/100-s.amt));
       const c=cs[0];const e0=c.gross*rt/100;if(!c.recs.length&&Math.abs(e0-s.amt)>Math.max(150,e0*.6)){noBill.push(s);continue}if(c.recs.length&&Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0))<Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0)-s.amt)){noBill.push(s);continue}c.recs.push(s)}
-    const rows=[...Object.values(cm).map(c=>({...c,exp:r2(c.gross*rt/100),got:r2(c.recs.reduce((x,y)=>x+y.amt,0))})).map(c=>({...c,diff:r2(c.got-c.exp)})),...noBill.map(s=>({from:s.date,to:s.date,pay:s.date,n:0,gross:0,exp:0,got:s.amt,diff:s.amt,recs:[s],nb:true}))].sort((x,y)=>y.pay.localeCompare(x.pay));
+    const A=J._agg,fam=o=>A.FAM?A.FAM(o.agg):o.agg;const repAll=A&&A.allRecs?A.allRecs().filter(o=>fam(o)===k&&!o.can):[];
+    const repOf=c=>{const rs=repAll.filter(o=>o.date>=c.from&&o.date<=c.to);return rs.length?{n:rs.length,pay:r2(rs.reduce((x,o)=>x+(+o.payout||0),0))}:null};
+    const adjOf=c=>{const v=c.recs[0]&&J.get("vouchers","aggc-"+c.recs[0].vid);return v?r2(v.lines.filter(l=>l.a===a.id).reduce((x,l)=>x+(+l.dr||0)-(+l.cr||0),0)):null};
+    const rows=[...Object.values(cm).map(c=>({...c,exp:r2(c.gross*rt/100),got:r2(c.recs.reduce((x,y)=>x+y.amt,0))})).map(c=>{const rep=repOf(c),adj=adjOf(c),gap=r2(c.got-c.exp);return {...c,rep,adj,gap,repOk:!!(rep&&c.recs.length&&Math.abs(rep.pay-c.got)<=Math.max(2,rep.pay*.01)),diff:r2(gap-(adj||0))}}),...noBill.map(s=>({from:s.date,to:s.date,pay:s.date,n:0,gross:0,exp:0,got:s.amt,diff:s.amt,recs:[s],nb:true}))].sort((x,y)=>y.pay.localeCompare(x.pay));
     return {a,ords,rt,rows};}
 J.aggData=aggData;J.aggTol=aggTol;
 function vAgg(){const out=[];
   for(const [k,re,lab] of [["swiggy",/swiggy/i,"Swiggy"],["zomato",/zomato/i,"Zomato"],["eazydiner",/eazydiner/i,"EazyDiner"]]){const D=aggData(k,re);if(!D)continue;const {a,ords,rt,rows}=D;
     const t=today(),tol=aggTol;
-    const st=c=>c.nb?'<span class="chip warn">Receipt, no bill — upload bill to check</span>':!c.recs.length?(J.daysBetween(c.pay,t)>8?'<span class="chip warn">Payout not received</span>':'<span class="chip plain">Expected '+fmtDate(c.pay)+'</span>'):Math.abs(c.diff)<=tol(c)?'<span class="chip ok">Matched</span>':'<span class="chip warn">Check</span>';
+    const st=c=>c.nb?'<span class="chip warn">Receipt, no bill — upload bill to check</span>':!c.recs.length?(J.daysBetween(c.pay,t)>8?'<span class="chip warn">Payout not received</span>':'<span class="chip plain">Expected '+fmtDate(c.pay)+'</span>'):c.adj!=null?'<span class="chip ok" title="Settlement report matches the bank; difference booked to commission">Matched · true-up '+inr.format(c.adj)+'</span>':Math.abs(c.diff)<=tol(c)?'<span class="chip ok">Matched</span>':c.repOk?'<span class="chip warn" title="Report matches the bank — true-up is booked on Refresh &amp; match">Report ✓ — to book</span>':'<span class="chip warn">Check</span>';
     const tot=r2(rows.filter(c=>c.recs.length||c.nb).reduce((x,c)=>x+c.diff,0));
     out.push(`<section class="panel"><div class="row" style="justify-content:space-between;padding:10px 12px;flex-wrap:wrap"><h2 style="padding:0">${lab}</h2><span class="hint">Ledger ${J.bal(J.balanceOf(a.id),a.kind)} · ${ords.length} orders · ${money0(ords.reduce((s,x)=>s+x.amt,0))} · pays out ${rt}% <button class="btn small" data-a="aggRates">Change %</button></span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Week</th><th class="num">Orders</th><th class="num">Billed</th><th class="num">Expected</th><th>Bank receipt</th><th class="num">Received</th><th class="num">Difference</th><th></th></tr></thead><tbody>
@@ -230,8 +233,12 @@ function vAgg(){const out=[];
 J.act("aggRates",async()=>{const cur=J.settings().aggRates||{};const o={};
   for(const [k,l] of [["swiggy","Swiggy"],["zomato","Zomato"]]){const v=prompt(l+" pays out what % of the bill? (rest = commission, fees and GST)",aggRate(k));if(v===null)return;const n=+v;if(!(n>0&&n<=100)){alert("Enter a number between 1 and 100");return}o[k]=n}
   await J.safe(async()=>{await J.store.patch("meta","settings",{aggRates:{...cur,...o}});const ds=J.all("ppday").filter(x=>x.orders.some(q=>q.agg&&q.pays.some(p=>p.m==="online"))).map(x=>x.id);for(const d of ds)await J.ppRepost(d)},"Payout % saved and online days re-posted")});
-J.act("aggBook",async el=>{const [a,vid,gap,date]=el.dataset.x.split("|");await J.safe(async()=>{const ex=accBy(/aggregator commission/i,"expense")?.id||await J.ensureAcc("Aggregator commission & fees","expense");if(!J.get("accounts",ex).cat)await J.store.patch("accounts",ex,{cat:"Marketing"});
-  const g=+gap;await J.postVoucher({newId:"aggc-"+vid,type:"journal",date,lines:g>0?[{a:ex,dr:0,cr:g},{a,dr:g,cr:0}]:[{a:ex,dr:-g,cr:0},{a,dr:0,cr:-g}],narr:"Commission true-up on "+J.accName(a)+" payout "+(J.get("vouchers",vid)?.no||"")+(g>0?" (received less than expected)":" (received more than expected)"),src:{col:"ppday",id:date,label:"Aggregator payout"}})},"Commission booked")});
+async function aggTrueUp(a,vid,gap,date){const ex=accBy(/aggregator commission/i,"expense")?.id||await J.ensureAcc("Aggregator commission & fees","expense");if(!J.get("accounts",ex).cat)await J.store.patch("accounts",ex,{cat:"Marketing"});
+  const g=+gap;await J.postVoucher({newId:"aggc-"+vid,type:"journal",date,lines:g>0?[{a:ex,dr:0,cr:g},{a,dr:g,cr:0}]:[{a:ex,dr:-g,cr:0},{a,dr:0,cr:-g}],narr:"Commission true-up on "+J.accName(a)+" payout "+(J.get("vouchers",vid)?.no||"")+(g>0?" (received more than accrued)":" (received less than accrued)"),src:{col:"ppday",id:date,label:"Aggregator payout"}})}
+J.aggTrueUp=aggTrueUp;
+J.act("aggBook",async el=>{const [a,vid,gap,date]=el.dataset.x.split("|");await J.safe(()=>aggTrueUp(a,vid,gap,date),"Commission booked")});
+/* Books the commission true-up for every week whose settlement report matches the bank receipt (idempotent, one journal per receipt). */
+J.aggBookVerified=async()=>{let n=0;for(const [k,re] of [["swiggy",/swiggy/i],["zomato",/zomato/i]]){const D=aggData(k,re);if(!D)continue;for(const c of D.rows){if(c.nb||!c.repOk||c.adj!=null||Math.abs(c.gap)<=.5)continue;const s=c.recs[0];await aggTrueUp(D.a.id,s.vid,c.gap,s.date);n++}}return n};
 // ---------- Cash counter ----------
 const DEN=[[500,"note"],[200,"note"],[100,"note"],[50,"note"],[20,"note"],[10,"note"],[20,"coin"],[10,"coin"],[5,"coin"],[2,"coin"],[1,"coin"]];
 const dk=([v,t])=>t[0]+v;

@@ -265,7 +265,7 @@ function booksMap(){const V=J.all("vouchers");const by={};for(const v of V){cons
   <h3>Figures that must agree</h3><ul>
    <li>Petpooja day total = Sales + GST payable = cash + UPI + card + aggregator + due ledgers.</li>
    <li>UPI, card and aggregator ledgers clear when the bank credit arrives (Reconcile on that ledger).</li>
-   <li>Aggregator ledger = orders × payout % less bank credits; only a real difference needs a true-up journal.</li>
+   <li>Aggregator ledger = orders × payout % less bank credits. When the uploaded Swiggy / Zomato settlement report for a week matches the bank receipt, Refresh &amp; match books the commission true-up for you (one journal per receipt); a week where the report and bank disagree stays on the To do list.</li>
    <li>Purchase or bill = vendor ledger credit, cleared by the bank payment.</li>
    <li>Payroll amount = salary ledger, cleared by salary paid. Staff food + advances − recoveries = staff ledger.</li>
    <li>Ledger balance − uncleared debits + uncleared credits = statement closing balance.</li></ul>
