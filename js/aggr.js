@@ -68,7 +68,7 @@ async function saveRecs(recs){const by={};for(const o of recs){const m=(o.date||
 const fileLog=()=>arr(J.get("meta","aggfiles")?.list);
 // ---------- upload ----------
 async function readFile(f){const X=await J.loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array",cellDates:false});
-  const names=wb.SheetNames.map(n=>n.toLowerCase());const swiggy=names.some(n=>/payout breakup/.test(n))&&names.some(n=>/growth investment/.test(n));const zomato=names.some(n=>/addition|hsummary/.test(n))&&names.some(n=>/^order level/.test(n));
+  const names=wb.SheetNames.map(n=>n.toLowerCase());const swiggy=names.some(n=>/payout breakup/.test(n))&&names.some(n=>/growth investment|^order level|^summary/.test(n));const zomato=names.some(n=>/addition|hsummary/.test(n))&&names.some(n=>/^order level/.test(n));
   if(!swiggy&&!zomato)throw new Error("This does not look like a Swiggy or Zomato settlement report.");
   const res=swiggy?parseSwiggy(X,wb):parseZomato(X,wb);if(swiggy&&!names.some(n=>/^summary/.test(n))){res.meta.monthly=true;const m=(res.recs[0]?.date||"").slice(0,7);if(m){res.meta.from=m+"-01";res.meta.to=addD(m+"-01",new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()-1)}
     for(const o of res.recs){o.monthly=true;o.utr="";o.pfrom=res.meta.from;o.pto=res.meta.to;o.sdate=cycle("swiggy",o.date).pay;o.settled=!o.can}}res.recs.forEach(finish);res.meta.name=f.name;return res}
