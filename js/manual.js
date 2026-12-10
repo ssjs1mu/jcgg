@@ -194,7 +194,7 @@ const LINKS={
  promo:["Does not post. Posters, banners and campaigns only","—","—"]};
 const SRC={ppday:"Sales & Cash · Petpooja day",bills:"Inventory · Supplier bills",moves:"Inventory · stock movements",payroll:"Staff & Payroll",kots:"Staff KOT",kotday:"Staff KOT",duesadj:"Sales & Cash · Dues adjusted against salary",assets:"Fixed Assets",dues:"Dues & commitments",loans:"Loans & interest",escrow:"Salary held",trades:"Investments",mkjset:"MKJ settlement",policies:"Insurance",cashday:"Cash counter",cashbook:"Sales & Cash · Cash book (counter till)"};
 const GN=[ // id, column, label, sub, detail
-["sales",0,"Sales & Cash","Petpooja, UPI, Swiggy / Zomato, cash counter","Posts one sale voucher per Petpooja day, settlement receipts, and a journal for commission, fees and GST deducted by Swiggy / Zomato."],
+["sales",0,"Sales & Cash","Petpooja, UPI, Swiggy / Zomato, cash counter","Posts one sale voucher per Petpooja day (Swiggy / Zomato orders at the net payout share, with the commission accrued to Aggregator commission & fees at once), settlement receipts, and a small true-up journal only when a payout differs from the expected amount."],
 ["inv",0,"Inventory","Purchases, returns, consumption, Recipe → stock, Bills","Item trail and Usage audit read stock movements and post nothing; every issue, return and adjustment also needs the person who handled the goods and a photo of them (saved with the entry and in Google Drive; or tick “No photo possible”), the audit names that handler, and every hand-entered purchase, issue, return and adjustment now records who entered it and when. Posts purchase vouchers (debited to each item's sub-category expense ledger, tagged with its micro-category), debit notes for returns, bill-vs-payment difference journals and stock journals split by sub-category. Master lists (vendors, categories, items by brand) feed its pickers and post nothing."],
 ["staff",0,"Staff & Payroll","Attendance, payroll, advances, loans","Posts salary earned and paid, advances, loans and salary held (escrow). Attendance sets the payroll amount. Finalised people can be locked month by month — a month whose salary is processed and cleared locks by itself, and only the Super Admin password opens it for 30 minutes; every processed month is also locked in the database itself (firestore.rules), so no app, script or login can change it without that password (nothing changes until unlocked) and balances carry forward."],
 ["kot",0,"Staff KOT","Staff food tickets","Posts staff food charges to the person's ledger, and receipts when staff pay by cash or Google Pay."],
@@ -265,7 +265,7 @@ function booksMap(){const V=J.all("vouchers");const by={};for(const v of V){cons
   <h3>Figures that must agree</h3><ul>
    <li>Petpooja day total = Sales + GST payable = cash + UPI + card + aggregator + due ledgers.</li>
    <li>UPI, card and aggregator ledgers clear when the bank credit arrives (Reconcile on that ledger).</li>
-   <li>Aggregator net payout = bank credit + commission, fees and GST journal.</li>
+   <li>Aggregator ledger = orders × payout % less bank credits; only a real difference needs a true-up journal.</li>
    <li>Purchase or bill = vendor ledger credit, cleared by the bank payment.</li>
    <li>Payroll amount = salary ledger, cleared by salary paid. Staff food + advances − recoveries = staff ledger.</li>
    <li>Ledger balance − uncleared debits + uncleared credits = statement closing balance.</li></ul>
