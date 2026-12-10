@@ -210,8 +210,11 @@ function vAgg(){const out=[];const dowOf=d=>new Date(d+"T00:00:00Z").getUTCDay()
     if(!ords.length&&!J.balanceOf(a.id))continue;const rt=aggRate(k)||100;
     const cm={};for(const o of ords){const c=cyc(k,o.date);(cm[c.from]=cm[c.from]||{...c,n:0,gross:0,recs:[]});cm[c.from].n++;cm[c.from].gross=r2(cm[c.from].gross+o.amt)}
     const from=ords[0]?.date||"9999";const noBill=[];
-    for(const s of settlements(a.id).filter(x=>x.date>from)){// receipt belongs to the latest cycle whose pay date is on or before it (within 8 days)
-      const cs=Object.values(cm).filter(c=>c.pay<=s.date&&J.daysBetween(c.pay,s.date)<=8).sort((x,y)=>y.pay.localeCompare(x.pay));if(cs.length)cs[0].recs.push(s);else noBill.push(s)}
+    for(const s of settlements(a.id).filter(x=>x.date>from)){// receipt goes to the week whose payout date it is nearest (-5 to +14 days), preferring a week still unpaid and the closest amount
+      const cs=Object.values(cm).filter(c=>{const d=J.daysBetween(c.pay,s.date);return d>=-5&&d<=14});
+      if(!cs.length){noBill.push(s);continue}
+      cs.sort((x,y)=>(x.recs.length?1:0)-(y.recs.length?1:0)||Math.abs(x.gross*rt/100-s.amt)-Math.abs(y.gross*rt/100-s.amt));
+      const c=cs[0];const e0=c.gross*rt/100;if(!c.recs.length&&Math.abs(e0-s.amt)>Math.max(150,e0*.6)){noBill.push(s);continue}if(c.recs.length&&Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0))<Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0)-s.amt)){noBill.push(s);continue}c.recs.push(s)}
     const rows=[...Object.values(cm).map(c=>({...c,exp:r2(c.gross*rt/100),got:r2(c.recs.reduce((x,y)=>x+y.amt,0))})).map(c=>({...c,diff:r2(c.got-c.exp)})),...noBill.map(s=>({from:s.date,to:s.date,pay:s.date,n:0,gross:0,exp:0,got:s.amt,diff:s.amt,recs:[s],nb:true}))].sort((x,y)=>y.pay.localeCompare(x.pay));
     const t=today(),tol=c=>Math.max(25,c.exp*.04);
     const st=c=>c.nb?'<span class="chip warn">Receipt, no bill — upload bill to check</span>':!c.recs.length?(J.daysBetween(c.pay,t)>8?'<span class="chip warn">Payout not received</span>':'<span class="chip plain">Expected '+fmtDate(c.pay)+'</span>'):Math.abs(c.diff)<=tol(c)?'<span class="chip ok">Matched</span>':'<span class="chip warn">Check</span>';
