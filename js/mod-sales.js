@@ -202,12 +202,11 @@ function vUpi(){const U=ui();const upi=accBy(/google pay|gpay|upi settlement/i,"
   ${rows.slice().reverse().map(r=>`<tr><td>${fmtDate(r.s.date)}</td><td><button class="linkbtn vno" data-a="editv" data-x="${r.s.vid}">${esc(r.s.no)}</button></td><td class="num">${inr.format(r.s.amt)}</td><td>${r.cover.map(c=>`<button class="linkbtn" data-a="ppDay" data-x="${c.date}">${fmtDate(c.date)}</button> ${inr0.format(c.amt)}`).join("<br>")||'<span class="muted">—</span>'}</td><td class="num">${inr.format(r.sum)}</td><td class="num ${Math.abs(r.diff)<=1?"":"bad"}">${Math.abs(r.diff)<=1?"":inr.format(r.diff)}</td><td>${Math.abs(r.diff)<=1?'<span class="chip ok">Matched</span>':r.diff>0?'<span class="chip warn">More received</span>':'<span class="chip warn">Short</span>'}</td></tr>`).join("")||`<tr><td colspan="7" class="muted">No Google Pay credits after ${fmtDate(from)} yet — import the bank statement.</td></tr>`}</tbody></table></div></section>
   ${open.length?`<section class="panel"><h2>UPI sales not yet received (${open.length} days · ${money0(open.reduce((s,x)=>s+x.left,0))})</h2><div class="tbl-wrap"><table><tbody>${open.map(x=>`<tr><td>${fmtDate(x.date)}</td><td class="num">${inr.format(x.left)}</td><td>${J.daysBetween(x.date,today())>3?'<span class="chip warn">over 3 days — check</span>':'<span class="chip plain">expected soon</span>'}</td></tr>`).join("")}</tbody></table></div></section>`:""}`}
 // ---------- Swiggy / Zomato ----------
-function vAgg(){const out=[];const dowOf=d=>new Date(d+"T00:00:00Z").getUTCDay();
-  // Swiggy: Sunday–Saturday week, Zomato: Monday–Sunday week; both pay about 9 days after the week starts
+const aggTol=c=>Math.max(25,c.exp*.04);
+function aggData(k,re){const a=accBy(re,"aggregator");if(!a)return null;const dowOf=d=>new Date(d+"T00:00:00Z").getUTCDay();
   const cyc=(k,d)=>{const w=dowOf(d);const st=J.addDays(d,-(k==="zomato"?(w+6)%7:w));return {from:st,to:J.addDays(st,6),pay:J.addDays(st,9)}};
-  for(const [k,re,lab] of [["swiggy",/swiggy/i,"Swiggy"],["zomato",/zomato/i,"Zomato"],["eazydiner",/eazydiner/i,"EazyDiner"]]){const a=accBy(re,"aggregator");if(!a)continue;
-    const ords=days().flatMap(d=>d.orders.filter(o=>counted(o)&&o.agg===k).map(o=>({date:d.id,amt:r2(o.pays.filter(p=>p.m==="online").reduce((s,p)=>s+p.amt,0))}))).filter(x=>x.amt>0);
-    if(!ords.length&&!J.balanceOf(a.id))continue;const rt=aggRate(k)||100;
+  const ords=days().flatMap(d=>d.orders.filter(o=>counted(o)&&o.agg===k).map(o=>({date:d.id,amt:r2(o.pays.filter(p=>p.m==="online").reduce((s,p)=>s+p.amt,0))}))).filter(x=>x.amt>0);
+  if(!ords.length&&!J.balanceOf(a.id))return null;const rt=aggRate(k)||100;
     const cm={};for(const o of ords){const c=cyc(k,o.date);(cm[c.from]=cm[c.from]||{...c,n:0,gross:0,recs:[]});cm[c.from].n++;cm[c.from].gross=r2(cm[c.from].gross+o.amt)}
     const from=ords[0]?.date||"9999";const noBill=[];
     for(const s of settlements(a.id).filter(x=>x.date>from)){// receipt goes to the week whose payout date it is nearest (-5 to +14 days), preferring a week still unpaid and the closest amount
@@ -216,7 +215,11 @@ function vAgg(){const out=[];const dowOf=d=>new Date(d+"T00:00:00Z").getUTCDay()
       cs.sort((x,y)=>(x.recs.length?1:0)-(y.recs.length?1:0)||Math.abs(x.gross*rt/100-s.amt)-Math.abs(y.gross*rt/100-s.amt));
       const c=cs[0];const e0=c.gross*rt/100;if(!c.recs.length&&Math.abs(e0-s.amt)>Math.max(150,e0*.6)){noBill.push(s);continue}if(c.recs.length&&Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0))<Math.abs(c.gross*rt/100-c.recs.reduce((q,r)=>q+r.amt,0)-s.amt)){noBill.push(s);continue}c.recs.push(s)}
     const rows=[...Object.values(cm).map(c=>({...c,exp:r2(c.gross*rt/100),got:r2(c.recs.reduce((x,y)=>x+y.amt,0))})).map(c=>({...c,diff:r2(c.got-c.exp)})),...noBill.map(s=>({from:s.date,to:s.date,pay:s.date,n:0,gross:0,exp:0,got:s.amt,diff:s.amt,recs:[s],nb:true}))].sort((x,y)=>y.pay.localeCompare(x.pay));
-    const t=today(),tol=c=>Math.max(25,c.exp*.04);
+    return {a,ords,rt,rows};}
+J.aggData=aggData;
+function vAgg(){const out=[];
+  for(const [k,re,lab] of [["swiggy",/swiggy/i,"Swiggy"],["zomato",/zomato/i,"Zomato"],["eazydiner",/eazydiner/i,"EazyDiner"]]){const D=aggData(k,re);if(!D)continue;const {a,ords,rt,rows}=D;
+    const t=today(),tol=aggTol;
     const st=c=>c.nb?'<span class="chip warn">Receipt, no bill — upload bill to check</span>':!c.recs.length?(J.daysBetween(c.pay,t)>8?'<span class="chip warn">Payout not received</span>':'<span class="chip plain">Expected '+fmtDate(c.pay)+'</span>'):Math.abs(c.diff)<=tol(c)?'<span class="chip ok">Matched</span>':'<span class="chip warn">Check</span>';
     const tot=r2(rows.filter(c=>c.recs.length||c.nb).reduce((x,c)=>x+c.diff,0));
     out.push(`<section class="panel"><div class="row" style="justify-content:space-between;padding:10px 12px;flex-wrap:wrap"><h2 style="padding:0">${lab}</h2><span class="hint">Ledger ${J.bal(J.balanceOf(a.id),a.kind)} · ${ords.length} orders · ${money0(ords.reduce((s,x)=>s+x.amt,0))} · pays out ${rt}% <button class="btn small" data-a="aggRates">Change %</button></span></div>
