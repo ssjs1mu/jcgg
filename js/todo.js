@@ -5,6 +5,8 @@
 const J=window.J,{esc,fmtDate,today,daysBetween,r2}=J;
 const inr=x=>"₹"+Number(x).toLocaleString("en-IN",{maximumFractionDigits:2});
 const btn=(a,t,x,cls)=>`<button type="button" class="btn small ${cls||"w"}" data-a="${a}"${x?` data-x="${esc(x)}"`:""}>${t}</button>`;
+const closed=()=>J.get("meta","todoClosed")?.m||{};
+const keyOf=x=>x.area+"|"+x.date+"|"+(x.amt==null?"":Math.round(x.amt*100));
 function items(){const L=[],t=today(),fy=J.fyOf(t).start;
   // 1 Swiggy / Zomato weeks
   for(const [k,re,lab] of [["swiggy",/swiggy/i,"Swiggy"],["zomato",/zomato/i,"Zomato"]]){const D=J.aggData&&J.aggData(k,re);if(!D)continue;
@@ -28,14 +30,18 @@ function items(){const L=[],t=today(),fy=J.fyOf(t).start;
   for(const d of miss)L.push({date:d,area:"Petpooja",pri:2,amt:null,what:`No Petpooja sales uploaded for ${fmtDate(d)}. If the restaurant was open, upload the order listing covering this date.`,act:btn("ppUpload","Upload Petpooja listing")});
   // 4 Google Pay file
   if(J.gpay){const x=J.gpay.txns();const last=x.reduce((m,y)=>y.d>m?y.d:m,"");if(!last||daysBetween(last,t)>1)L.push({date:last||t,area:"Google Pay",pri:2,amt:null,what:`Google Pay file ends ${last?fmtDate(last):"— none"}. Export the transactions CSV from the GPay Business app (Android), save it, then upload it here.`,act:btn("gpUpload","Upload GPay CSV","","primary w")})}
-  const rk=x=>x.area==='Bill missing'?1:0;return L.sort((x,y)=>x.pri-y.pri||rk(x)-rk(y)||x.date.localeCompare(y.date))}
-function vTodo(){const L=items();const act=L.filter(x=>x.pri<3),by={};for(const x of act)by[x.area]=(by[x.area]||0)+1;
+  L.forEach(x=>x.key=keyOf(x));const rk=x=>x.area==='Bill missing'?1:0;return L.sort((x,y)=>x.pri-y.pri||rk(x)-rk(y)||x.date.localeCompare(y.date))}
+function vTodo(){const C=closed();const all=items(),L=all.filter(x=>!C[x.key]),CL=all.filter(x=>C[x.key]);const act=L.filter(x=>x.pri<3),by={};for(const x of act)by[x.area]=(by[x.area]||0)+1;
   const pc=p=>p===1?'<span class="chip bad">Urgent</span>':p===2?'<span class="chip warn">To do</span>':'<span class="chip plain">Waiting</span>';
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;justify-content:space-between"><div class="row" style="gap:6px;flex-wrap:wrap"><b>${act.length} to do</b>${Object.entries(by).map(([k,n])=>`<span class="chip plain">${esc(k)} ${n}</span>`).join("")}</div>
    <div class="row" style="gap:6px">${btn("todoRefresh","↻ Refresh & match","","primary w")}</div></div>
    <p class="hint" style="margin-top:0">Upload or attach what a row asks for, then press <b>Refresh &amp; match</b> — the app re-posts the online sales, re-matches receipts and bills, and clears the rows that are now done. Urgent first, then by date.</p>
-   <div class="tbl-wrap"><table class="fit"><thead><tr><th>#</th><th>Date</th><th>Area</th><th>What needs to be done</th><th class="r">Amount</th><th>Action</th><th></th></tr></thead><tbody>${L.map((x,i)=>`<tr><td>${i+1}</td><td>${fmtDate(x.date)}</td><td>${esc(x.area)}</td><td>${x.what}</td><td class="r">${x.amt==null?"":inr(x.amt)}</td><td><div class="row" style="gap:4px;flex-wrap:wrap">${x.act}</div></td><td>${pc(x.pri)}</td></tr>`).join("")||'<tr><td colspan="7" class="muted">Nothing pending — all matched.</td></tr>'}</tbody></table></div>`}
-J.vTodo=vTodo;J.todoCount=()=>items().filter(x=>x.pri<3).length;
+   <div class="tbl-wrap"><table class="fit"><thead><tr><th>#</th><th>Date</th><th>Area</th><th>What needs to be done</th><th class="r">Amount</th><th>Action</th><th></th></tr></thead><tbody>${L.map((x,i)=>`<tr><td>${i+1}</td><td>${fmtDate(x.date)}</td><td>${esc(x.area)}</td><td>${x.what}</td><td class="r">${x.amt==null?"":inr(x.amt)}</td><td><div class="row" style="gap:4px;flex-wrap:wrap">${x.act}${x.pri<3?btn("todoClose","Close — nothing to upload",x.key,""):""}</div></td><td>${pc(x.pri)}</td></tr>`).join("")||'<tr><td colspan="7" class="muted">Nothing pending — all matched.</td></tr>'}</tbody></table></div>${CL.length?`<details style="margin-top:12px"><summary><b>Closed (${CL.length})</b> — settled with a reason; they stay closed</summary><div class="tbl-wrap"><table class="fit"><thead><tr><th>Date</th><th>Area</th><th>Item</th><th>Reason</th><th>Closed</th><th></th></tr></thead><tbody>${CL.map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${esc(x.area)}</td><td>${x.what}</td><td>${esc(C[x.key].why)}</td><td>${fmtDate(C[x.key].on)}</td><td>${btn("todoReopen","Reopen",x.key)}</td></tr>`).join("")}</tbody></table></div></details>`:""}`}
+J.vTodo=vTodo;J.todoCount=()=>items().filter(x=>x.pri<3&&!closed()[x.key]).length;
+const REASON={Petpooja:"No sales that day (closed)",Swiggy:"Small difference accepted / no report available",Zomato:"Small difference accepted / no report available","Bill awaited":"No bill available — payment accepted as is","Bill missing":"No bill available","Google Pay":"No UPI sales since last file"};
+J.act("todoClose",async el=>{const key=el.dataset.x;const it=items().find(x=>x.key===key);if(!it)return;const why=prompt("Why is nothing needed? (saved with the row)",REASON[it.area]||"Not required");if(why===null)return;
+  await J.safe(async()=>{const cur=J.get("meta","todoClosed")||{id:"todoClosed",m:{}};const m={...(cur.m||{}),[key]:{why:why||"Not required",on:today(),by:J.user?.()?.email||""}};await J.store.put("meta",{...cur,id:"todoClosed",m});J.render()},"Closed")});
+J.act("todoReopen",async el=>{const cur=J.get("meta","todoClosed");if(!cur)return;const m={...(cur.m||{})};delete m[el.dataset.x];await J.safe(async()=>{await J.store.put("meta",{...cur,m});J.render()},"Reopened")});
 J.act("todoRefresh",async()=>{await J.safe(async()=>{const ds=J.all("ppday").filter(x=>x.orders.some(q=>q.agg&&q.pays.some(p=>p.m==="online"))).map(x=>x.id);for(const d of ds)await J.ppRepost(d);
   try{await J.billsReconcile?.()}catch(e){console.warn(e)}try{await J.run("gpRerun")}catch(e){}J.render()},"Re-matched — list refreshed")});
 const reg=(mod,tab,at)=>{let k=0;const add=()=>{const m=J.MODS.find(x=>x.id===mod);if(m){if(!m.tabs.some(t=>t[0]==="todo")){const i=m.tabs.findIndex(t=>t[0]===at);m.tabs.splice(i<0?0:i,0,["todo","To do",vTodo])}return}if(++k<40)setTimeout(add,250)};add()};
