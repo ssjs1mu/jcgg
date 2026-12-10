@@ -223,6 +223,10 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
         if(c.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(c.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
           await J.postVoucher({...c.v,id:c.v.id,lines:c.v.lines.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l),party:vend,narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
         pay={vid:c.v.id,no:c.v.no,date:c.v.date,amt:c.amt};used.add(c.v.id)}}
+    // a card or bank statement refresh re-creates its payment lines on the old head: put a payment for supplier-ledger bills back on the supplier
+    if(pay){const pv0=J.get("vouchers",pay.vid);const onSup=g.some(b=>(J.get("vouchers",b.vid)?.lines||[]).some(l=>l.a===vend&&l.cr>0));
+      if(pv0&&onSup&&pv0.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(pv0.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
+        await J.postVoucher({...pv0,id:pv0.id,lines:pv0.lines.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l),party:vend,narr:pv0.narr+(/\[moved from/.test(pv0.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
     // the credit is booked against purchases only when the payment sits on the supplier ledger; a payment booked straight to purchases already carries it
     {const pv=pay&&J.get("vouchers",pay.vid);const onLedger=!!pv&&(pv.lines||[]).some(l=>l.a===vend&&l.dr>0);
       for(const c of cns){const cid="v-cn-"+String(c.no).replace(/[^\w-]/g,""),ov=J.get("vouchers",cid);
