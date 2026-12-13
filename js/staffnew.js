@@ -11,8 +11,8 @@ R.govHol=date=>{const L=J.homeHolidays?J.homeHolidays():[];const h=L.find(x=>x[0
 R.restricted=date=>{const g=R.govHol(date);if(g)return "Govt holiday ("+g+")";const d=J.parseISO(date).getDay();return d===5||d===6||d===0?DOWS[d]:""};
 R.REST_DOW=[5,6,0];
 // govt holidays that fell on the person's weekly off (from NEW_FROM) and still need an alternate day
-R.compOwed=(s,upto=today())=>{if(!R.hasWO(s))return [];const L=(J.homeHolidays?J.homeHolidays():[]).filter(x=>/[NS]/.test(x[2])&&x[0]>=R.NEW_FROM&&x[0]<=addDays(upto,7)).map(x=>x[0]);
-  return [...new Set(L)].filter(h=>!R.inWait(s,h)&&R.scheduledOffIn(s,h)===h&&!(s.woPerm||{})[h]&&!(s.compOff||{})[h])};
+R.compOwed=(s,upto=today())=>{if(!R.hasWO(s))return [];const L=(J.homeHolidays?J.homeHolidays():[]).filter(x=>/[NS]/.test(x[2])&&x[0]>=R.NEW_FROM&&x[0]<=addDays(upto,7)).map(x=>x[0]);if(R.REST_DOW.includes(+s.sal.weekOff))for(let d=R.NEW_FROM;d<=addDays(upto,7);d=addDays(d,1))if(J.parseISO(d).getDay()===+s.sal.weekOff)L.push(d);
+  return [...new Set(L)].sort().filter(h=>!R.inWait(s,h)&&R.scheduledOffIn(s,h)===h&&!(s.woPerm||{})[h]&&!(s.compOff||{})[h])};
 // salary day for staff on "No 1-Month Deposit": the 15th of the next month, moved to Monday if it is a Saturday or Sunday
 R.payDay=(s,m)=>{if(s?.deposit!=="no")return "";const d=J.parseISO(m+"-01");d.setMonth(d.getMonth()+1);d.setDate(15);const w=d.getDay();if(w===6)d.setDate(17);if(w===0)d.setDate(16);return J.iso(d)};
 J.depositText=s=>s?.deposit==="yes"?"1-month salary deposit · advance up to salary earned this month · perks":s?.deposit==="no"?"No 1-month deposit · salary on the 15th (Monday if weekend) · no advance, no perks":"Old terms (deposit not set)";
@@ -59,7 +59,7 @@ const pop=(html)=>{let b=document.getElementById("sdPop");if(b)b.remove();b=docu
 J.closeSdPop=()=>document.getElementById("sdPop")?.remove();
 J.act("sdPopClose",()=>J.closeSdPop());
 J.sdWOHtml=(s,isNew)=>{const cur=s.sal?.weekOff??"";const id=s.id;const rej=!isNew&&J.H.stints(s).length>1;const wait=isNew?(R.rules().woFirstDays||30):null;
-  return J.fld("Weekly off",`<select name="weekOff" id="f-weekOff" data-sdwo="1">${[["","None (no weekly off)"],...DOWS.map((d,i)=>[String(i),d])].map(([v,l])=>{const bad=R.REST_DOW.includes(+v)&&v!=="";return `<option value="${v}" ${String(cur)===v?"selected":""} ${bad&&String(cur)!==v?"disabled":""}>${l}${bad?" — restricted day":""}</option>`}).join("")}</select>
+  return J.fld("Weekly off",`<select name="weekOff" id="f-weekOff" data-sdwo="1">${[["","None (no weekly off)"],...DOWS.map((d,i)=>[String(i),d])].map(([v,l])=>{const bad=R.REST_DOW.includes(+v)&&v!=="";return `<option value="${v}" ${String(cur)===v&&!bad?"selected":""} ${bad?"disabled":""}>${l}${bad?" — restricted day":""}</option>`}).join("")}</select>
    <p class="hint" style="margin:2px 0 0"><button type="button" class="linkbtn" data-a="sdWOPop">See everyone's weekly off</button> · ${isNew?`New joinee: no weekly off for the first ${wait} days (re-joinee: ${R.rules().woRejoinDays} days).`:id&&R.inWait(s,today())?"No weekly off until "+fmtDate(R.woFrom(s,today()))+".":"Fri, Sat, Sun and govt holidays cannot be a weekly off."}</p>`)};
 const woPop=()=>{const sel=document.getElementById("f-weekOff");const me=document.querySelector("#drawerForm [name=name]")?.value||"";const t=today();
   const act=J.staffList().filter(s=>s.active!==false&&(!J.H.stints(s).length||J.H.inService(s,t)));const by={};for(let i=0;i<7;i++)by[i]=[];const none=[],wait=[];
@@ -84,7 +84,7 @@ J.rzChip=(s,date,rec)=>{if(!rec||date<R.NEW_FROM||!["A","L","H"].includes(rec.s)
 J.restrictProof=(sid,date)=>{const s=J.get("accounts",sid);const m=date.slice(0,7),day=String(+date.slice(8));const rec=J.get("attendance",m)?.days?.[day]?.[sid]||{};const k=rec.px?.k||"none";const adm=R.isAdmin();
   pop(`<form id="rzForm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Leave on a restricted day</h2><button type="button" class="btn small" data-a="sdPopClose">Close</button></div>
    <p style="margin:6px 0"><b>${esc(s?.name||"")}</b> · ${fmtDate(date)} · ${esc(R.restricted(date))}</p>
-   <p class="hint" style="margin:0 0 8px">No holiday or leave is allowed on Friday, Saturday, Sunday or a State/Central Govt holiday. Without valid proof or permission the absence costs <b>2 days' salary</b> (the day + 1 extra day).</p>
+   <p class="hint" style="margin:0 0 8px">No holiday or leave is allowed on Friday, Saturday, Sunday or a State/Central Govt holiday. Without valid proof or permission it costs <b>2 days' salary</b> (the day + 1 extra day) — a half-day counts as a full day.</p>
    ${[["med","Medical emergency — doctor's prescription"],["death","Death case — cremation photo with visible date &amp; time stamp"],...(adm?[["perm","Permission given by management"]]:[]),["none","No proof — deduct 2 days' salary"]].map(([v,l])=>`<label class="row" style="gap:6px;margin:4px 0"><input type="radio" name="rzk" value="${v}" ${k===v?"checked":""}> ${l}</label>`).join("")}
    <label class="f" style="margin-top:6px">Proof (photo or PDF)<input type="file" id="rzFile" accept="image/*,application/pdf"></label>${rec.px?.f?`<p class="hint">On file: ${esc(rec.px.f.name||"proof")} ${rec.px.f.url?`<a href="${esc(rec.px.f.url)}" target="_blank" rel="noopener">open</a>`:""}</p>`:""}
    <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-a="rzSave" data-x="${sid}|${date}">Save</button><span id="rzMsg" class="hint"></span></div></form>`)};

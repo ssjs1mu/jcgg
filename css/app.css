@@ -516,7 +516,7 @@ html[data-mod="home"] .kpis{background:linear-gradient(135deg,#FFFFFF,#FAF5FF)}
 .doclinks{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:8px}.doclinks li{background:#fff;border:1px solid var(--rule);border-radius:999px;padding:4px 10px}
 .doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 table.hol{width:100%}table.hol td{padding:6px 8px;border-bottom:1px solid var(--rule)}table.hol tr.today td{background:#FEF3C7}
-.chip.hol-n{background:#DBEAFE;color:#1E40AF}.chip.hol-s{background:#DCFCE7;color:#166534}.chip.hol-m{background:#FCE7F3;color:#9D174D}
+.chip.hol-n{background:#1D4ED8;color:#fff}.chip.hol-s{background:#15803D;color:#fff}.chip.hol-m{background:#C2410C;color:#fff}
 .perf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;padding:0 16px 12px}
 .perf-card{background:#fff;border:1px solid var(--rule);border-radius:12px;padding:10px 12px}.perf-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0;font-size:13.5px}.perf-card dt{color:var(--ink-3)}.perf-card dd{margin:0}
 .chg{font-size:12px;font-weight:600;white-space:nowrap}.chg.ok{color:#15803D}.chg.bad{color:#B91C1C}
