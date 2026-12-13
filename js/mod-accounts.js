@@ -151,7 +151,7 @@ function build(type,f,editId){const A=+f.amount||0,G=+f.gst||0,L=[];const add=(a
     case "contra":need(f.from!==f.to,"From and To must be different.");need(A>0,"Enter the amount.");add(f.to,A,0);add(f.from,0,A);break;
     case "salary":{need(f.staff,"Choose the staff member.");need(A>0,"Enter the salary earned.");need(f.head,"Choose the salary head.");add(f.head,A,0);add(f.staff,0,A);party=f.staff;
       if(f.paid){let before=f.staff?balanceOf(f.staff):0;if(editId)for(const l of J.get("vouchers",editId)?.lines||[])if(l.a===f.staff)before-=l.dr-l.cr;const net=r2(A-Math.max(0,before));const pay=+f.paidAmt||net;need(pay>0,"Nothing left to pay after advances.");add(f.staff,pay,0);add(f.paid,0,pay)}break}
-    case "advance":case "staffloan":need(f.staff,"Choose the staff member.");need(A>0,"Enter the amount.");add((type==="advance"?"adv-":"loan-")+f.staff,A,0);add(f.from,0,A);party=f.staff;break;
+    case "advance":case "staffloan":need(f.staff,"Choose the staff member.");need(A>0,"Enter the amount.");if(type==="advance"&&f.staff&&A>0&&J.advCheck){const ae=J.advCheck(f.staff,f.date,A,editId);need(!ae,ae)}add((type==="advance"?"adv-":"loan-")+f.staff,A,0);add(f.from,0,A);party=f.staff;break;
     case "journal":{for(const r of f.rows||[])add(r.a,+r.dr||0,+r.cr||0);const dr=L.reduce((s,l)=>s+l.dr,0),cr=L.reduce((s,l)=>s+l.cr,0);need(L.length>=2,"A journal needs at least two lines.");need(Math.abs(dr-cr)<0.005,"Debits ("+money(dr)+") and credits ("+money(cr)+") must match.");break}}
   return {lines:L,party,err:e,gst}}
 function readForm(){const U=ui().entry,fm=document.getElementById("entryForm");if(!fm)return U.f;const f={...U.f};for(const el of fm.elements){if(!el.name||el.name.startsWith("jr-"))continue;f[el.name]=el.value}

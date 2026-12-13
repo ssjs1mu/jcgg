@@ -12,7 +12,7 @@ FILES = {
   "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/master.js", "data/master.json"],
   "kitchen": ["js/mod-kitchen.js", "js/kitchen-plus.js", "js/masala.js", "js/recipe-lib.js", "js/picpick.js"],
   "kot": ["js/mod-staffkot.js", "js/mod-kot.js", "js/skpay.js"],
-  "staff": ["js/mod-staff.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/access.js"],
+  "staff": ["js/mod-staff.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/access.js"],
   "care": ["js/care.js", "docs/customer-care.md", "care/index.html", "care/sw.js", "care/manifest.webmanifest"],
   "agreements": ["js/agreements.js"],
   "directory": ["js/mod-directory.js", "js/mod-clients.js", "js/dir-snapshot.js"],
