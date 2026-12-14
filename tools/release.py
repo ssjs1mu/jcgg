@@ -63,3 +63,12 @@ try:
     if r.returncode: print("TAB TEST FAILED — a screen does not open; fix before pushing")
     if srv: srv.terminate()
 except Exception as e: print("tab test skipped:",e)
+
+# task book: every module whose code changed in this release must have its docs/tasks file updated too
+TASKFILE={"platform":"platform","home":"home","jdash":"jdash","promo":"promo","inventory":"inventory","kitchen":"kitchen","kot":"kot","staff":"staff-payroll","care":"care","agreements":"agreements","directory":"directory","accounts":"accounts","invest":"invest","dues":"dues","assets":"assets-insurance","insurance":"assets-insurance","settings":"settings","import":"import","manual":"manual","mkjacc":"mkj","mkjinv":"mkj","mkjassets":"mkj","sales":"sales"}
+changed=set(f for f in staged if f!="index.html")
+need=sorted({"docs/tasks/"+TASKFILE[m]+".md" for m,fl in FILES.items() if m in TASKFILE and changed & set(fl)})
+miss=[f for f in need if f not in staged]
+if need and "docs/tasks/README.md" not in staged: miss.append("docs/tasks/README.md")
+if miss: print("TASK BOOK NOT UPDATED — update and stage:", ", ".join(miss))
+else: print("Task book: up to date")
