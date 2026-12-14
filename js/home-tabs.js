@@ -18,7 +18,7 @@ const HOL=[
  // 2027 — N: DoPT gazetted (O.M. 12/2/2023-JCA, 16-07-2026) · S: West Bengal (Notification 4418-F(P2), 03-12-2026, Lists I & II) · M: NSE/BSE (tentative until the exchange circular)
  ["2027-01-01","New Year's Day","S"],["2027-01-12","Swami Vivekananda Jayanti","S"],["2027-01-23","Netaji Jayanti","S"],["2027-01-24","Shab-e-Barat","S"],["2027-01-26","Republic Day","NSM"],
  ["2027-02-11","Saraswati Puja (Sree Panchami)","S"],["2027-02-14","Thakur Panchanan Barma Jayanti","S"],
- ["2027-03-06","Maha Shivratri","SM"],["2027-03-10","Id-ul-Fitr","NSM"],["2027-03-22","Doljatra / Holi (market)","SM"],["2027-03-23","Holi","NS"],["2027-03-26","Good Friday","NSM"],
+ ["2027-03-06","Maha Shivratri","SM"],["2027-03-10","Id-ul-Fitr","NSM"],["2027-03-22","Doljatra","SM"],["2027-03-23","Holi","NS"],["2027-03-26","Good Friday","NSM"],
  ["2027-04-04","Harichand Thakur Jayanti","S"],["2027-04-14","Dr. Ambedkar Jayanti","SM"],["2027-04-15","Bengali New Year (Nababarsha) / Ram Navami","NSM"],["2027-04-19","Mahavir Jayanti","NSM"],
  ["2027-05-01","May Day / Maharashtra Day","SM"],["2027-05-09","Rabindranath Tagore Jayanti","S"],["2027-05-17","Id-ul-Zuha (Bakrid)","NSM"],["2027-05-20","Buddha Purnima / Pandit Raghunath Murmu Jayanti","NS"],
  ["2027-06-16","Muharram","NSM"],["2027-07-05","Ratha Yatra","S"],["2027-07-06","Dr. Syama Prasad Mookerjee Jayanti","S"],

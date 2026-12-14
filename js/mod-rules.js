@@ -64,9 +64,9 @@ R.isWeekOff=(s,date)=>{if(!R.hasWO(s))return false;if(R.inWait(s,date))return fa
 const isAdmin=()=>["Super Admin","Admin"].includes(J.myRole());R.isAdmin=isAdmin;
 
 // ---------- Staff Policies & Rules document ----------
-const pol=()=>J.get("meta","staffPolicy")||{id:"staffPolicy",ver:1,effective:"2026-10-17",log:[],history:[]};
+const pol=()=>J.get("meta","staffPolicy")||{id:"staffPolicy",ver:1,effective:"2026-10-17",log:[],history:[]};R.pol=pol;
 R.policy=pol;
-function slabRows(){return R.rules().slabs.map(([a,b,f])=>`<tr><td>${b>=9999?"More than "+(a-1)+" minutes":a===0?"Up to "+b+" minutes":a+" – "+b+" minutes"}</td><td>${f?Math.round(f*100)+"% of the daily rate":"Grace period — no deduction"}</td></tr>`).join("")}
+R.slabRows=()=>slabRows();function slabRows(){return R.rules().slabs.map(([a,b,f])=>`<tr><td>${b>=9999?"More than "+(a-1)+" minutes":a===0?"Up to "+b+" minutes":a+" – "+b+" minutes"}</td><td>${f?Math.round(f*100)+"% of the daily rate":"Grace period — no deduction"}</td></tr>`).join("")}
 R.policyHtml=()=>{const r=R.rules(),p=pol(),st=J.settings();const biz=esc(st.business||"JCGG");const sh=Object.entries(r.shifts);const ord=["","first","second","third"];
   const segText=segs=>segs.map((x,i)=>`${i?"returns from rest at":"reports at"} <b>${x[0]}</b> and works till <b>${x[1]}</b>`).join("; ")+(segs.length>1?` (rest ${segs[0][1]}–${segs[1][0]})`:"");
   const hrs=segs=>{let m=0;for(const [a,b] of segs)m+=(toMin(b)-toMin(a));return (m/60).toFixed(m%60?1:0)};
