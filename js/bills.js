@@ -203,6 +203,12 @@ const vendWords=vid=>{const n=(J.get("accounts",vid)?.name||"").toLowerCase();co
   // bank narrations truncate names ("Zomato Hyperpu"); Hyperpure was formerly Zomato Internet Pvt Ltd
   if(/hyperpure/.test(n))w.push("hyperpu","zomato internet","zomato interne");return w};
 const MONEY_K=["bank","cash","card","wallet"];const isMoney=a=>MONEY_K.includes(J.get("accounts",a)?.kind);
+// what left the bank / card / wallet in a voucher (a card-statement purchase carries a net-zero purchase pair, so the amount is read from the money side)
+const payAmt=v=>{const L=v.lines||[];const m=r2(L.filter(l=>isMoney(l.a)).reduce((s,l)=>s+(l.cr||0)-(l.dr||0),0));return m>0?m:r2(L.filter(l=>l.dr>0&&!isMoney(l.a)).reduce((s,l)=>s+l.dr,0))};
+// move a payment onto the supplier: the money side stays, the other side becomes one clean Dr supplier (a statement purchase is turned into a plain payment, its bill carries the expense and stock)
+const toSupplier=(v,vend,bid)=>{const L=v.lines||[];const money=L.filter(l=>isMoney(l.a));const clean=L.some(l=>l.cr>0&&!isMoney(l.a));
+  const lines=clean?[{a:vend,dr:payAmt(v),cr:0},...money.filter(l=>l.cr>0)]:L.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l);
+  return {...v,id:v.id,type:v.type==="purchase"?"journal":v.type,lines,party:vend,billLink:bid||v.billLink}};
 let recBusy=false;
 J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let changed=0;try{
   const bills=J.all("bills");const groups={};for(const b of bills)(groups[b.vendor+"|"+(b.orderNo||b.invNo)]??=[]).push(b);
@@ -213,21 +219,27 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
   for(const b of bills){if(!isSub(b)||!/hyperpure/i.test(J.accName(b.vendor)||""))continue;const v=J.get("vouchers",b.vid),hp=await hpPlus(b.vendor);if(!v||!hp||(v.lines||[]).some(l=>l.a===hp.a&&l.s===hp.s))continue;const amt=r2(b.total);await J.postVoucher({...v,id:v.id,lines:[{a:hp.a,dr:amt,cr:0,s:hp.s},{a:b.vendor,dr:0,cr:amt}]});changed++}
   // credit notes: a bill may carry cn:[{no,date,amt,applyTo}] — the supplier took the credit off the payment of the order named in applyTo
   const cnAll=[];for(const b of bills)for(const c of b.cn||[])cnAll.push({...c,bill:b});
+  // exact matches first, best gap first across all suppliers, so a payment is never taken by a worse-fitting bill
+  const pre=new Map();{const pairs=[];const allV=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)));
+    for(const [key,g] of Object.entries(groups)){if(g.some(b=>b.pay)||g.every(b=>b.prior))continue;const vend=g[0].vendor,W=vendWords(vend);const tot=r2(g.reduce((s,b)=>s+b.total,0)-cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo)).reduce((s,c)=>s+c.amt,0));const ds=g.map(b=>b.date).sort(),d0=ds[0],d1=ds.at(-1);
+      for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
+    pairs.sort((a,b)=>a.gap-b.gap||a.dd-b.dd);for(const p of pairs){if(pre.has(p.key)||used.has(p.v.id))continue;pre.set(p.key,{vid:p.v.id,no:p.v.no,date:p.v.date,amt:p.amt});used.add(p.v.id)}}
   for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;if(g.every(b=>b.prior)){for(const b of g)if(b.status!=="matched"||b.pay){await J.store.patch("bills",b.id,{status:"matched",pay:null,diff:0,diffVid:"",groupTotal:r2(g.reduce((s,x)=>s+x.total,0))});changed++}continue}/* prior-year bill, settled on its own day before this book began: stock kept, no entry in this year's books */
     const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
-    let pay=g.find(b=>b.pay)?.pay;
+    let pay=g.find(b=>b.pay)?.pay||pre.get(key);
+    if(pay&&pre.get(key)===pay){const pv=J.get("vouchers",pay.vid);if(pv&&pv.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)||pv?.type==="purchase"){const from=[...new Set(pv.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");await J.postVoucher({...toSupplier(pv,vend,g[0].id),narr:pv.narr+(/\[moved from/.test(pv.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
     if(!pay){const W=vendWords(vend);const hit=v=>W.some(w=>(v.narr||"").toLowerCase().includes(w));
-      const cands=J.all("vouchers").filter(v=>v.type!=="purchase"&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,7)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
-        .map(v=>{const amt=r2((v.lines||[]).filter(l=>l.dr>0&&!isMoney(l.a)).reduce((s,l)=>s+l.dr,0));return {v,amt,gap:Math.abs(amt-tot)}}).sort((a,b)=>a.gap-b.gap||Math.abs(+new Date(a.v.date)-+new Date(d0))-Math.abs(+new Date(b.v.date)-+new Date(d0)));
+      const cands=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,10)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
+        .map(v=>{const amt=payAmt(v);return {v,amt,gap:Math.abs(amt-tot)}}).sort((a,b)=>a.gap-b.gap||Math.abs(+new Date(a.v.date)-+new Date(d0))-Math.abs(+new Date(b.v.date)-+new Date(d0)));
       const c=cands[0];if(c&&(c.gap<=Math.max(1,tot*0.02)||(cands.length===1&&c.gap<=tot*0.25))){
         // a supplier payment that the bank import booked to Suspense or another ledger is moved to the supplier
         if(c.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(c.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
-          await J.postVoucher({...c.v,id:c.v.id,lines:c.v.lines.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l),party:vend,narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
+          await J.postVoucher({...toSupplier(c.v,vend,g[0].id),narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
         pay={vid:c.v.id,no:c.v.no,date:c.v.date,amt:c.amt};used.add(c.v.id)}}
     // a card or bank statement refresh re-creates its payment lines on the old head: put a payment for supplier-ledger bills back on the supplier
     if(pay){const pv0=J.get("vouchers",pay.vid);const onSup=g.some(b=>(J.get("vouchers",b.vid)?.lines||[]).some(l=>l.a===vend&&l.cr>0));
       if(pv0&&onSup&&pv0.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(pv0.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
-        await J.postVoucher({...pv0,id:pv0.id,lines:pv0.lines.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l),party:vend,narr:pv0.narr+(/\[moved from/.test(pv0.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
+        await J.postVoucher({...toSupplier(pv0,vend,g[0].id),narr:pv0.narr+(/\[moved from/.test(pv0.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
     // the credit is booked against purchases only when the payment sits on the supplier ledger; a payment booked straight to purchases already carries it
     {const pv=pay&&J.get("vouchers",pay.vid);const onLedger=!!pv&&(pv.lines||[]).some(l=>l.a===vend&&l.dr>0);
       for(const c of cns){const cid="v-cn-"+String(c.no).replace(/[^\w-]/g,""),ov=J.get("vouchers",cid);
@@ -252,12 +264,13 @@ J.act("billDel",async el=>{if(!el.dataset.armed){el.dataset.armed="1";el.textCon
   await J.safe(async()=>{if(b.vid)await J.store.del("vouchers",b.vid);if(b.moveId)await J.store.del("moves",b.moveId);if(b.diffVid&&J.all("bills").filter(x=>x.diffVid===b.diffVid).length<=1)await J.store.del("vouchers",b.diffVid);await J.store.del("bills",b.id)},"Bill removed");setTimeout(()=>J.billsReconcile(),800)});
 // ---------------- Bills tab ----------------
 const ST={matched:["ok","Paid · matched"],mismatch:["warn","Paid · difference in Suspense"],unpaid:["plain","Payment not found yet"]};
-J.vBills=()=>{const U=J.ui("bills",{q:"",st:""});const q=(U.q||"").toLowerCase();const all=J.all("bills").filter(b=>J.divsSeen().has(b.div||"jcgg")).sort((a,b)=>b.date.localeCompare(a.date)||(b.invNo||"").localeCompare(a.invNo||""));
-  const list=all.filter(b=>(!U.st||b.status===U.st||(U.st==="unverified"&&!b.verified))&&(!q||[b.invNo,b.orderNo,b.vendorName,J.accName(b.vendor),...(b.lines||[]).map(l=>l.desc)].join(" ").toLowerCase().includes(q)));
+J.vBills=()=>{const U=J.ui("bills",{q:"",st:"recon",vn:""});const q=(U.q||"").toLowerCase();const all=J.all("bills").filter(b=>J.divsSeen().has(b.div||"jcgg")).sort((a,b)=>b.date.localeCompare(a.date)||(b.invNo||"").localeCompare(a.invNo||""));
+  const vnames=[...new Set(all.map(b=>J.accName(b.vendor)))].sort();const open=b=>b.status==="unpaid"||b.status==="mismatch";
+  const list=all.filter(b=>(!U.vn||J.accName(b.vendor)===U.vn)&&(!U.st||b.status===U.st||(U.st==="recon"&&open(b))||(U.st==="paid"&&b.status!=="unpaid")||(U.st==="unverified"&&!b.verified))&&(!q||[b.invNo,b.orderNo,b.vendorName,J.accName(b.vendor),...(b.lines||[]).map(l=>l.desc)].join(" ").toLowerCase().includes(q)));
   const sum=k=>all.filter(b=>b.status===k).length;const susp=all.filter(b=>b.status==="mismatch").reduce((s,b,i,arr)=>arr.findIndex(x=>x.diffVid===b.diffVid)===i?s+Math.abs(b.diff||0):s,0);
   setTimeout(()=>{if(!J._billRecAt||Date.now()-J._billRecAt>60000){J._billRecAt=Date.now();J.billsReconcile()}},500);
   return `<div class="kpis">${J.kpi("Bills",String(all.length),money(all.reduce((s,b)=>s+b.total,0)))}${J.kpi("Matched to payment",String(sum("matched")),"exact amount")}${J.kpi("Difference in Suspense",String(sum("mismatch")),money(susp))}${J.kpi("Payment not found",String(sum("unpaid")),"upload the bank statement")}</div>
-  <div class="filters">${fld("Search",`<input data-ui="bills.q" id="bl-q" value="${esc(U.q)}" placeholder="Invoice, order, item…">`)}<div class="seg">${[["","All"],["matched","Matched"],["mismatch","Difference"],["unpaid","Unpaid"],["unverified","Not verified"]].map(([k,l])=>`<button data-set="bills.st=${k}" aria-pressed="${(U.st||"")===k}">${l}</button>`).join("")}</div>
+  <div class="filters">${fld("Search",`<input data-ui="bills.q" id="bl-q" value="${esc(U.q)}" placeholder="Invoice, order, item…">`)}${fld("Vendor",`<select data-ui="bills.vn" aria-label="Vendor"><option value="">All vendors</option>${vnames.map(n=>{const c=all.filter(b=>J.accName(b.vendor)===n&&open(b)).length;return `<option value="${esc(n)}" ${U.vn===n?"selected":""}>${esc(n)}${c?` · ${c} to reconcile`:""}</option>`}).join("")}</select>`)}<div class="seg">${[["recon","To reconcile"],["","All"],["paid","Paid"],["matched","Matched"],["mismatch","Difference"],["unpaid","Unpaid"],["unverified","Not verified"]].map(([k,l])=>`<button data-set="bills.st=${k}" aria-pressed="${(U.st||"")===k}">${l}</button>`).join("")}</div>
     <div class="row" style="margin-left:auto;gap:6px"><button class="btn" data-a="billTally">Match payments</button>${J.readOnly()?"":`<button class="btn primary w" data-a="billUpload">Upload bill</button>`}</div></div>
   ${list.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Supplier · bill</th><th>Belongs to</th><th>Lines</th><th class="num">Amount</th><th>Accounts entry</th><th>Payment</th><th>Verified</th><th></th></tr></thead><tbody>
   ${list.map(b=>{const s=ST[b.status]||ST.unpaid;const v=J.get("vouchers",b.vid);return `<tr><td class="nowrap">${fmtDate(b.date)}</td><td><b>${esc(J.accName(b.vendor))}</b><div class="mono hint">${esc(b.invNo)}${b.orderNo?" · "+esc(b.orderNo):""}</div><span class="chip plain">${esc(b.docType||"")}</span></td>
