@@ -259,7 +259,10 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
   }finally{recBusy=false}if(changed)J.refresh();return changed};
 // Flipkart fee invoices (Plus benefit fee, handling fee …) travel with the order and are paid with it: re-read the saved invoice PDFs and add any fee the bill is missing, then re-post the entry and re-match
 J.billsFeeFix=async(dry)=>{const out=[];let changed=0;const FEE=/fee|shipping|delivery|handling|charge/i;
-  for(const b of J.all("bills")){if(!b.file||!/flipkart/i.test(b.vendorName||""))continue;let P;try{P=[].concat(J.parseBill(await pdfItems(await J.fileBlob(b.file)),"flipkart"))}catch(e){out.push([b.invNo,"unreadable"]);continue}
+  // the saved PDFs sit in Drive (about 10 s each): read several at a time
+  const todo=J.all("bills").filter(b=>b.file&&/flipkart/i.test(b.vendorName||""));const parsed=new Map();let qi=0;
+  await Promise.all(Array.from({length:8},async()=>{while(qi<todo.length){const b=todo[qi++];try{parsed.set(b.id,[].concat(J.parseBill(await pdfItems(await J.fileBlob(b.file)),"flipkart")))}catch(e){parsed.set(b.id,null)}if(J.busy?.tick)J.busy.tick()}}));
+  for(const b of todo){const P=parsed.get(b.id);if(!P){out.push([b.invNo,"unreadable"]);continue}
     const fees=P.flatMap(x=>x.charges||[]).filter(c=>c.fkFee);if(!fees.length)continue;const have=[...(b.lines||[])];const miss=[];
     for(const f of fees){const k=have.findIndex(l=>l.desc===f.desc&&Math.abs(l.total-f.total)<0.005);if(k>=0)have.splice(k,1);else miss.push(f)}
     if(!miss.length)continue;out.push([b.date,b.invNo,miss.map(m=>m.desc+" "+m.total).join(", ")]);if(dry)continue;
@@ -273,7 +276,7 @@ J.billsFeeFix=async(dry)=>{const out=[];let changed=0;const FEE=/fee|shipping|de
     if(v)await J.postVoucher({...v,id:v.id,lines:L,party:b.vendor,narr:v.narr});
     await J.store.patch("bills",b.id,{lines,total:tot,billTotal:r2((b.billTotal||0)+miss.reduce((s,m)=>s+m.total,0))});changed++}
   if(!dry&&changed)await J.billsReconcile();return {changed,out}};
-J.act("billFees",async()=>{J.busy.start("Reading fee invoices",1,"");try{const r=await J.billsFeeFix();toast(r.changed?r.changed+" bills got their missing fees":"No missing fees found")}finally{J.busy.end()}J.render()});
+J.act("billFees",async()=>{J.busy.start("Reading fee invoices",J.all("bills").filter(b=>b.file&&/flipkart/i.test(b.vendorName||"")).length,"bills");try{const r=await J.billsFeeFix();toast(r.changed?r.changed+" bills got their missing fees":"No missing fees found")}finally{J.busy.end()}J.render()});
 J.act("billTally",async()=>{const n=await J.billsReconcile();toast(n?"Bills re-checked against payments":"Nothing new to match");J.render()});
 J.act("billVerify",async el=>{const b=J.get("bills",el.dataset.x);await J.safe(()=>J.store.patch("bills",b.id,{verified:b.verified?null:{by:S.me.email,at:Date.now()}}),b.verified?"Verification removed":"Marked verified")});
 J.act("billFile",el=>{const b=J.get("bills",el.dataset.x);if(b?.file)J.fileView(b.file,b.invNo)});
