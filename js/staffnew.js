@@ -15,7 +15,8 @@ R.compOwed=(s,upto=today())=>{if(!R.hasWO(s))return [];const L=(J.homeHolidays?J
   return [...new Set(L)].sort().filter(h=>!R.inWait(s,h)&&R.scheduledOffIn(s,h)===h&&!(s.woPerm||{})[h]&&!(s.compOff||{})[h])};
 // salary day for staff on "No 1-Month Deposit": the 15th of the next month, moved to Monday if it is a Saturday or Sunday
 R.payDay=(s,m)=>{if(s?.deposit!=="no")return "";const d=J.parseISO(m+"-01");d.setMonth(d.getMonth()+1);d.setDate(15);const w=d.getDay();if(w===6)d.setDate(17);if(w===0)d.setDate(16);return J.iso(d)};
-J.depositText=s=>s?.deposit==="yes"?"1-month salary deposit · advance up to salary earned this month · perks":s?.deposit==="no"?"No 1-month deposit · salary on the 15th (Monday if weekend) · no advance, no perks":"Old terms (deposit not set)";
+J.DEP_OMIT=["Owner","Restaurant Management","Housekeeping & Utility"];J.depDefault=dept=>J.DEP_OMIT.includes(dept)?"omit":"yes";
+J.depositText=s=>s?.deposit==="omit"?"O · Omitted — not under the 1-month deposit scheme":s?.deposit==="yes"?"1-month salary deposit · advance up to salary earned this month · perks":s?.deposit==="no"?"No 1-month deposit · salary on the 15th (Monday if weekend) · no advance, no perks":"Old terms (deposit not set)";
 
 // ---------- Department → Designation ----------
 const DEF={"Kitchen (Main / Curry)":["Head Chef","Chef","Cook","Commis","Kitchen Helper"],"Tandoor & Grill":["Tandoor Chef","Tandoor Helper"],"Service (Captains & Stewards)":["Captain","Steward","Waiter"],"Cashier & Billing":["Cashier","Billing Executive"],"Housekeeping & Utility":["Housekeeping","Dishwasher","Utility Helper","Security Guard"],"Restaurant Management":["Manager","Supervisor","Accountant"],"Owner":["Owner","Partner"]};
@@ -29,7 +30,7 @@ const desigOpts=(d,sel)=>{const l=d?J.sdDesigs(d):[];if(sel&&!l.includes(sel))l.
 J.sdDeptDesigHtml=(s)=>{const dd=J.sdDepts();if(s.dept&&!dd.includes(s.dept))dd.unshift(s.dept);
   return J.fld("Department",`<select name="dept" id="f-dept" data-ach="sdDept" required><option value="">Choose department…</option>${dd.map(x=>`<option ${x===s.dept?"selected":""}>${esc(x)}</option>`).join("")}<option value="__new">+ Add new department…</option></select><input name="deptNew" id="f-deptNew" placeholder="New department name" hidden style="margin-top:4px">`)
    +J.fld("Designation",`<select name="desig" id="f-desig" data-ach="sdDesig" ${s.dept?"":"disabled"}>${desigOpts(s.dept,s.desig)}</select><input name="desigNew" id="f-desigNew" placeholder="New designation name" hidden style="margin-top:4px">`)};
-J.act("sdDept",el=>{const nw=document.getElementById("f-deptNew"),ds=document.getElementById("f-desig");const v=el.value;if(nw){nw.hidden=v!=="__new";if(v==="__new")nw.focus()}
+J.act("sdDept",el=>{const nw=document.getElementById("f-deptNew"),ds=document.getElementById("f-desig");const v=el.value;const dp=document.getElementById("f-deposit");if(dp&&v&&v!=="__new"&&dp.value!=="no"&&dp.value!==""){dp.value=J.depDefault(v)}if(nw){nw.hidden=v!=="__new";if(v==="__new")nw.focus()}
   if(ds){ds.disabled=!v;ds.innerHTML=v==="__new"?`<option value="">Type the designation below</option><option value="__new" selected>+ Add new designation…</option>`:desigOpts(v,"");const dn=document.getElementById("f-desigNew");if(dn)dn.hidden=v!=="__new"}});
 J.act("sdDesig",el=>{const nw=document.getElementById("f-desigNew");if(nw){nw.hidden=el.value!=="__new";if(el.value==="__new")nw.focus()}});
 const tc=x=>String(x||"").trim().replace(/\s+/g," ").replace(/\b([a-z])/g,(m,c)=>c.toUpperCase());
@@ -114,7 +115,7 @@ J.act("rzSave",async el=>{const [sid,date]=el.dataset.x.split("|");const m=date.
     J.closeSdPop();J.render()}});
 
 // ---------- salary advance: deposit terms ----------
-J.advCheck=(sid,date,amt,editId)=>{const s=J.get("accounts",sid);if(!s||!s.deposit)return "";
+J.advCheck=(sid,date,amt,editId)=>{const s=J.get("accounts",sid);if(!s||(s.deposit!=="yes"&&s.deposit!=="no"))return "";
   if(s.deposit==="no")return s.name+" is on “No 1-Month Deposit” — not eligible for salary advances.";
   const m=(date||today()).slice(0,7);if(!J.payCalc)return "";const c=J.payCalc(s,m,(J.get("payroll",m)||{}).ov?.[sid]||{});
   let drawn=J.movement?J.movement("adv-"+sid,m+"-01",J.monthEnd(m)).dr:0;const ev=editId&&J.get("vouchers",editId);if(ev)for(const l of ev.lines||[])if(l.a==="adv-"+sid)drawn-=l.dr;
