@@ -1,4 +1,5 @@
 name: Build JCGG Care APK
+# Rebuilds the Care APK and recreates the apk-latest tag/release on the current main.
 on:
   workflow_dispatch:
   push:
