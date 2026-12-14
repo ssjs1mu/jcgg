@@ -78,18 +78,31 @@ document.addEventListener("mousedown",e=>{const el=e.target;if(el?.id==="f-weekO
 
 // ---------- restricted-day leave: proof popup, chip, deduction flag ----------
 const OKP=["med","death","perm"];
-R.rzPenalised=(s,date,rec)=>{if(!rec||date<R.NEW_FROM||!["A","L","H"].includes(rec.s)||!R.restricted(date))return false;return !OKP.includes(rec.px?.k)};
-J.rzChip=(s,date,rec)=>{if(!rec||date<R.NEW_FROM||!["A","L","H"].includes(rec.s)||!R.restricted(date))return "";const k=rec.px?.k;
-  return `<div><button type="button" class="chip ${OKP.includes(k)?"ok":"bad"}" style="border:0;cursor:pointer;margin-top:2px" data-a="rzProof" data-x="${s.id}|${date}" title="${esc(R.restricted(date))}">${k==="med"?"📎 Prescription":k==="death"?"📎 Cremation photo":k==="perm"?"✓ Permission":"⚠ 2-day cut · add proof"}</button></div>`};
+const rzOn=(date,rec)=>!!rec&&date>=R.NEW_FROM&&["A","L","H"].includes(rec.s)&&!!R.restricted(date);
+const HD={0.5:"½ day cut",1:"1 day cut",1.5:"1½ day cut"};
+// leave / absence without proof or approval → full day + 1 extra day; half-day → the extra decided by management (total ½, 1 or 1½ day)
+R.rzExtra=(s,date,rec)=>{if(!rzOn(date,rec))return {};if(rec.s==="H"){const hd=+rec.px?.hd||0;return {extra:hd>0.5?hd-0.5:0,pending:!hd}}return OKP.includes(rec.px?.k)?{}:{full:true}};
+R.rzPenalised=(s,date,rec)=>{const x=R.rzExtra(s,date,rec);return !!(x.full||x.extra)};
+J.rzChip=(s,date,rec)=>{if(!rzOn(date,rec))return "";const k=rec.px?.k;let cls,txt;
+  if(rec.s==="H"){const hd=+rec.px?.hd||0;cls=hd?"ok":"warn";txt=hd?"✓ "+HD[hd]+" (management)":"⚠ Half-day · management to decide cut"}
+  else{cls=OKP.includes(k)?"ok":"bad";txt=k==="med"?"📎 Prescription":k==="death"?"📎 Cremation photo":k==="perm"?"✓ Approved":"⚠ 2-day cut · add proof"}
+  return `<div><button type="button" class="chip ${cls}" style="border:0;cursor:pointer;margin-top:2px" data-a="rzProof" data-x="${s.id}|${date}" title="${esc(R.restricted(date))}">${txt}</button></div>`};
 J.restrictProof=(sid,date)=>{const s=J.get("accounts",sid);const m=date.slice(0,7),day=String(+date.slice(8));const rec=J.get("attendance",m)?.days?.[day]?.[sid]||{};const k=rec.px?.k||"none";const adm=R.isAdmin();
+  if(rec.s==="H"){const hd=+rec.px?.hd||0;pop(`<form id="rzForm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Half-day on a restricted day</h2><button type="button" class="btn small" data-a="sdPopClose">Close</button></div>
+   <p style="margin:6px 0"><b>${esc(s?.name||"")}</b> · ${fmtDate(date)} · ${esc(R.restricted(date))}</p>
+   <p class="hint" style="margin:0 0 8px">A half-day on a Friday, Saturday, Sunday or Govt holiday is cut as management decides. Until it is ticked, only the normal ½ day is cut.</p>
+   ${adm?`<div class="tbl-wrap"><table><thead><tr><th></th><th>Management decision</th><th class="num">Total days cut</th></tr></thead><tbody>${[0.5,1,1.5].map(v=>`<tr><td><input type="radio" name="rzhd" value="${v}" ${hd===v?"checked":""}></td><td>${HD[v]}</td><td class="num">${v}</td></tr>`).join("")}</tbody></table></div>
+   <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-a="rzSave" data-x="${sid}|${date}">Save decision</button><span id="rzMsg" class="hint"></span></div>`:`<p class="note">${hd?"Decided: "+HD[hd]:"Waiting for an Administrator to decide the cut."}</p>`}</form>`);return}
   pop(`<form id="rzForm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Leave on a restricted day</h2><button type="button" class="btn small" data-a="sdPopClose">Close</button></div>
    <p style="margin:6px 0"><b>${esc(s?.name||"")}</b> · ${fmtDate(date)} · ${esc(R.restricted(date))}</p>
-   <p class="hint" style="margin:0 0 8px">No holiday or leave is allowed on Friday, Saturday, Sunday or a State/Central Govt holiday. Without valid proof or permission it costs <b>2 days' salary</b> (the day + 1 extra day) — a half-day counts as a full day.</p>
-   ${[["med","Medical emergency — doctor's prescription"],["death","Death case — cremation photo with visible date &amp; time stamp"],...(adm?[["perm","Permission given by management"]]:[]),["none","No proof — deduct 2 days' salary"]].map(([v,l])=>`<label class="row" style="gap:6px;margin:4px 0"><input type="radio" name="rzk" value="${v}" ${k===v?"checked":""}> ${l}</label>`).join("")}
+   <p class="hint" style="margin:0 0 8px">No holiday or leave is allowed on Friday, Saturday, Sunday or a State/Central Govt holiday. Leave or absence without proof or approval costs <b>2 days' salary</b> (the day + 1 extra day). A half-day is cut as management decides.</p>
+   ${[["med","Medical emergency — doctor's prescription"],["death","Death case — cremation photo with visible date &amp; time stamp"],...(adm?[["perm","Approved by management"]]:[]),["none","No proof — deduct 2 days' salary"]].map(([v,l])=>`<label class="row" style="gap:6px;margin:4px 0"><input type="radio" name="rzk" value="${v}" ${k===v?"checked":""}> ${l}</label>`).join("")}
    <label class="f" style="margin-top:6px">Proof (photo or PDF)<input type="file" id="rzFile" accept="image/*,application/pdf"></label>${rec.px?.f?`<p class="hint">On file: ${esc(rec.px.f.name||"proof")} ${rec.px.f.url?`<a href="${esc(rec.px.f.url)}" target="_blank" rel="noopener">open</a>`:""}</p>`:""}
    <div class="row" style="margin-top:10px"><button type="button" class="btn primary" data-a="rzSave" data-x="${sid}|${date}">Save</button><span id="rzMsg" class="hint"></span></div></form>`)};
 J.act("rzProof",el=>{const [sid,d]=el.dataset.x.split("|");J.restrictProof(sid,d)});
 J.act("rzSave",async el=>{const [sid,date]=el.dataset.x.split("|");const m=date.slice(0,7),day=String(+date.slice(8));const msg=document.getElementById("rzMsg");
+  const hdEl=document.querySelector("#rzForm [name=rzhd]");if(hdEl){const v=+document.querySelector("#rzForm [name=rzhd]:checked")?.value;if(!v){msg.textContent="Tick the deduction.";return}if(!R.isAdmin()){msg.textContent="Only an Administrator can decide.";return}if(J.monthLocked(m,sid)){msg.textContent="🔒 This month is locked.";return}
+    const px={k:"hd",hd:v,by:S.me?.name||S.me?.email||"",at:Date.now()};if(await J.safe(()=>J.store.patch("attendance",m,{days:{[day]:{[sid]:{px}}}}),"Saved — "+HD[v])){Promise.resolve(J.H?.logChange?.(m,{type:"attendance",sid,date,text:(J.get("accounts",sid)?.name||"")+" · "+fmtDate(date)+" restricted-day half-day: "+HD[v]})).catch(()=>{});J.closeSdPop();J.render()}return}
   const k=document.querySelector("#rzForm [name=rzk]:checked")?.value;if(!k){msg.textContent="Choose one option.";return}
   if(J.monthLocked(m,sid)){msg.textContent="🔒 This month is locked.";return}
   const old=J.get("attendance",m)?.days?.[day]?.[sid]?.px||{};const fl=document.getElementById("rzFile")?.files?.[0];let f=old.k===k?old.f:null;
