@@ -26,7 +26,7 @@ const HDR={no:/^order\s*no/i,ext:/client\s*order/i,type:/^order\s*type/i,sub:/su
   amt:/my\s*amount/i,disc:/discount/i,deliv:/delivery\s*charge/i,cont:/container/i,tax:/total\s*tax|^tax/i,round:/round/i,total:/grand\s*total/i,pay:/payment\s*type/i,pdesc:/payment\s*desc/i,status:/^status/i,created:/^created|order\s*date|^date/i};
 const DUMMY=new Set(["1098765432","9999999999","0000000000","1234567890"]);
 const isStaffItem=i=>/-e$|\bstaff\b/i.test(String(i).trim());
-const housePh=()=>{const l=arr(J.settings().ppHousePh).map(x=>String(x).replace(/\D/g,"").slice(-10)).filter(Boolean);return new Set(l.length?l:["[removed]","[removed]"])};
+const housePh=()=>{const l=arr(J.settings().ppHousePh).map(x=>String(x).replace(/\D/g,"").slice(-10)).filter(Boolean);return new Set(l)}; /* numbers live in Settings (ppHousePh), never in code */
 const house=()=>arr(J.settings().ppHouse).length?arr(J.settings().ppHouse):["Suraj Joshi"];
 // ---------- parse an Order Listing sheet ----------
 J.parseOrderListing=rows=>{const hi=rows.findIndex(r=>r.some(c=>HDR.no.test(String(c||"")))&&r.some(c=>/^items?$/i.test(String(c||"").trim())));if(hi<0)return null;

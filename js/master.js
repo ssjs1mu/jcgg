@@ -4,7 +4,7 @@
    Utilities   one row per electricity meter, mobile, broadband, LPG connection (number, provider, user, division)
    Item catalog  every item as bought: category, sub-category, item, brand, weight, unit, pack — brands kept apart so rates compare
    Stock items   the items already in stock, with the new category / sub-category / brand, and whether they are in JCGG stock
-   The supplied lists load once from data/master.json; after that everything is edited here (cells save as you leave them). */
+   The supplied lists load once from the database copy (meta/masterSeed, Super Admin data — never kept in this public repo); after that everything is edited here (cells save as you leave them). */
 (()=>{
 const J=window.J,{S,esc,toast}=J;
 const arr=x=>Array.isArray(x)?x:[];
@@ -47,7 +47,7 @@ const brandOf=n=>{const l=String(n).toLowerCase();const m=String(n).match(/\(([^
 // ---- save helpers ----
 async function saveM(m){await J.store.put("meta",{...m,id:"master"})}
 async function saveI(m){await J.store.put("meta",{...m,id:"masterItems"})}
-J.act("mlLoad",async el=>{if(loaded()&&el?.tagName==="BUTTON"&&!el.dataset.armed){el.dataset.armed="1";el.textContent="Tap again — replaces your edits";setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent="Reload supplied lists"}},4000);return}try{const r=await fetch("data/master.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("List file not found ("+r.status+")");const d=await r.json();
+J.act("mlLoad",async el=>{if(loaded()&&el?.tagName==="BUTTON"&&!el.dataset.armed){el.dataset.armed="1";el.textContent="Tap again — replaces your edits";setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent="Reload supplied lists"}},4000);return}try{const d=J.get("meta","masterSeed");if(!d?.items)throw new Error("Supplied lists not found in the database");
   await saveM({vendors:d.vendors,utils:d.utils,tree:d.tree,v:d.v,loadedAt:Date.now()});await saveI({items:d.items});toast(`Master lists loaded: ${d.vendors.length} vendors, ${d.utils.length} connections, ${d.tree.length} sub-categories, ${d.items.length} items`);J.render()}catch(e){toast(e.message)}});
 const SH={tree:["M","tree"],vendors:["M","vendors"],utils:["M","utils"],items:["I","items"]};
 J.act("mlSet",async el=>{const {s,i,f}=el.dataset;const [w,k]=SH[s]||[];if(!w)return;const m=w==="M"?M():MI();const list=arr(m[k]).map(x=>({...x}));const row=list[+i];if(!row)return;

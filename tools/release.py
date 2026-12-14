@@ -9,7 +9,7 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 FILES = {
   "platform": ["index.html", "css/app.css", "js/core.js", "js/updatebar.js", "js/flyout.js", "js/compact.js", "js/files.js", "js/splitview.js", "js/firebase-config.js", "js/visitors.js", "js/entries.js", "firestore.rules", "sw.js", "manifest.webmanifest"],
   "home": ["js/mod-home.js", "js/panchang.js", "js/home-plus.js", "js/appqr.js", "js/ledpop.js", "js/tally.js", "js/home-tabs.js", "js/pujabox.js", "js/weekly.js", "js/weekreg.js", "js/billaudit.js", "js/mismatch.js", "js/astro.js", "js/kundali.js", "js/jyotish-deep.js", "js/jyotish2.js"], "jdash": ["js/mod-jdash.js"], "promo": ["js/promo.js"],
-  "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/master.js", "data/master.json"],
+  "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/master.js"],
   "kitchen": ["js/mod-kitchen.js", "js/kitchen-plus.js", "js/masala.js", "js/recipe-lib.js", "js/picpick.js"],
   "kot": ["js/mod-staffkot.js", "js/mod-kot.js", "js/skpay.js"],
   "staff": ["js/mod-staff.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/staffterms.js", "js/access.js"],
@@ -64,11 +64,15 @@ try:
     if srv: srv.terminate()
 except Exception as e: print("tab test skipped:",e)
 
-# task book: every module whose code changed in this release must have its docs/tasks file updated too
+# task book (private repo ssjs1mu/jcgg-private, cloned next to this one): every module whose code changed must have its task file updated too
 TASKFILE={"platform":"platform","home":"home","jdash":"jdash","promo":"promo","inventory":"inventory","kitchen":"kitchen","kot":"kot","staff":"staff-payroll","care":"care","agreements":"agreements","directory":"directory","accounts":"accounts","invest":"invest","dues":"dues","assets":"assets-insurance","insurance":"assets-insurance","settings":"settings","import":"import","manual":"manual","mkjacc":"mkj","mkjinv":"mkj","mkjassets":"mkj","sales":"sales"}
+import os as _os
 changed=set(f for f in staged if f!="index.html")
-need=sorted({"docs/tasks/"+TASKFILE[m]+".md" for m,fl in FILES.items() if m in TASKFILE and changed & set(fl)})
-miss=[f for f in need if f not in staged]
-if need and "docs/tasks/README.md" not in staged: miss.append("docs/tasks/README.md")
-if miss: print("TASK BOOK NOT UPDATED — update and stage:", ", ".join(miss))
-else: print("Task book: up to date")
+need=sorted({"tasks/"+TASKFILE[m]+".md" for m,fl in FILES.items() if m in TASKFILE and changed & set(fl)})
+PRIV="../jcgg-private"
+if need:
+    if not _os.path.isdir(PRIV+"/.git"): print("TASK BOOK: clone the private repo ssjs1mu/jcgg-private next to this one and update:", ", ".join(need+["tasks/README.md"]))
+    else:
+        dirty=set(x[3:] for x in _sp.run(["git","-C",PRIV,"status","--porcelain"],capture_output=True,text=True).stdout.splitlines())
+        miss=[f for f in need+["tasks/README.md"] if f not in dirty]
+        print("TASK BOOK NOT UPDATED (jcgg-private) — update:", ", ".join(miss)) if miss else print("Task book (jcgg-private): updated")
