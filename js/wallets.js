@@ -6,7 +6,7 @@
      Refund / cancelled  Dr Wallet / Cr the head the purchase was booked to (traced automatically, else chosen)
      Spent from wallet   Dr vendor / expense (micro-category when the note names a connection) / Cr Wallet
      Added (top-up)      Dr Wallet / Cr bank / card / UPI
-   A bill paid card + wallet links both through the vendor ledger; Bills → Match payments pairs them (js/bills.js).
+   A bill paid card + wallet links both through the vendor ledger; Bills → Match payments pairs them (js/bills.js). A short payment with no wallet debit is an instant discount (Cashback & Rewards), not wallet.
    Accounts → Wallets: balances, Wallet entry (manual) and Upload wallet sheet (Date, Mode, Debit, Credit, Category,
    Sub-Category, Description — the owner's register layout), previewed row by row before anything posts. */
 (()=>{

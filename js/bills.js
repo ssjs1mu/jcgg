@@ -263,13 +263,11 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
       if(!g.some(b=>/^MKT-/i.test(b.invNo||""))&&!J.get("vouchers",mid)){const ex=r2(pay.amt-(pay.rw||0)-tot);if(ex>=4.5&&ex<=5.5){const div=g[0].div||"jcgg";const ea=div!=="jcgg"?await ledgerIn(`${DN[div]} Shopping · Delivery & Fees`,"expense",div):await J.ensureAcc("Delivery & Platform Charges","expense","delivch");
         await J.postVoucher({newId:mid,type:"journal",date:d1,lines:[{a:ea,dr:ex,cr:0},{a:vend,dr:0,cr:ex}],party:vend,narr:`Marketplace fee not shown on the invoice · ${g.map(b=>b.invNo).join(" + ")} — paid with the order`,src:{col:"bills",id:g[0].id,label:"Marketplace fee"}});tot=r2(tot+ex);changed++}}
       const short=r2(tot-pay.amt),pair="rwb-"+kk;const oldRw=J.all("vouchers").filter(v=>v.f?.pair===pair);
-      const wid="v-wal-"+kk,wOld=J.get("vouchers",wid);
-      if(short>=0.5&&short<=Math.max(5,tot*0.6)&&!oldRw.length&&!pay.rw){
-        if(!pay.w){const wv=walletVs(vend,d0,d1).find(v=>Math.abs(walletOut(v,vend)-short)<0.02);
-          if(wv){pay={...pay,w:short,wv:wv.id,wno:wv.no};used.add(wv.id);changed++}
-          else{const W=await J.walletFor?.(vend);if(W){const nv=await J.postVoucher({id:wOld?wid:undefined,newId:wid,type:"journal",date:pay.date,lines:[{a:vend,dr:short,cr:0,n:"Wallet balance used"},{a:W,dr:0,cr:short,n:"Wallet balance used"}],party:vend,narr:`${J.accName(W)} used · ${g.map(b=>b.invNo).join(" + ")}: card / bank ${money(pay.amt)} (${pay.no}) + wallet ${money(short)} = bill ${money(tot)}`,src:{col:"bills",id:g[0].id,label:"Wallet used"},f:{wallet:"use"}});pay={...pay,w:short,wv:nv?.id||wid,wno:nv?.no||""};changed++}}}}
+      /* the shortfall is wallet balance only when a wallet entry (sheet / manual) shows it; otherwise it is an instant discount → Cashback & Rewards below */
+      const wv=(!pay.w&&!pay.rw&&!oldRw.length&&short>=0.5)?walletVs(vend,d0,d1).find(v=>Math.abs(walletOut(v,vend)-short)<0.02):null;
+      if(wv){pay={...pay,w:short,wv:wv.id,wno:wv.no};used.add(wv.id);changed++}
       else if(short>=0.5&&short<=Math.max(5,tot*0.25)&&!pay.w){if((pay.rw||0)!==short){for(const v of oldRw)await J.store.del("vouchers",v.id);
-          await J.postReward({date:pay.date,by:"Amazon Pay",kind:"Reward balance",target:vend,amt:short,txn:g.map(b=>b.invNo).join("+").slice(0,60),pair});pay={...pay,rw:short};changed++}}
+          await J.postReward({date:pay.date,by:"Amazon",kind:"Instant discount",target:vend,amt:short,txn:g.map(b=>b.invNo).join("+").slice(0,60),pair});pay={...pay,rw:short};changed++}}
       else if(pay.rw){for(const v of oldRw)await J.store.del("vouchers",v.id);pay={...pay,rw:0};changed++}}
     const diff=pay?r2(pay.amt+(pay.rw||0)+(pay.w||0)-tot):0;const jid="v-bpd-"+key.replace(/[^\w-]/g,"").slice(-40);const old=J.get("vouchers",jid);
     if(pay&&Math.abs(diff)>=0.5){const sus=susId||await J.ensureAcc("Suspense (to classify)","suspense","suspense");
