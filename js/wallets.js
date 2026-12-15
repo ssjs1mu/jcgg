@@ -24,9 +24,11 @@ const DEF=[
   {k:"hyperpure",name:"Hyperpure Wallet",re:/hyperpure/i,v:/hyperpure/i,div:"jcgg"},
   {k:"cred",name:"CRED Wallet",re:/\bcred\b/i,v:/\bcred\b/i,div:"mkj"}];
 const findW=d=>J.all("accounts").find(a=>a.kind==="wallet"&&!NOTW.test(a.name)&&(a.walletKey===d.k||d.re.test(a.name)));
-async function ensureW(d){const ex=findW(d);if(ex)return ex.id;if(J.readOnly())return "";
-  const id="wallet-"+d.k+"-"+Date.now().toString(36);const rec={id,name:d.name,kind:"wallet",opening:0,active:true,walletKey:d.k,...(d.div==="mkj"?{mkj:true,personal:true,div:"mkj"}:{})};
-  await J.store.put("accounts",rec);S.c.accounts.set(id,rec);return id}
+/* created only when first used; kept in memory before the (slow) save so a second request never makes a twin */
+const INFL={};
+function ensureW(d){const ex=findW(d);if(ex)return Promise.resolve(ex.id);if(J.readOnly())return Promise.resolve("");if(INFL[d.k])return INFL[d.k];
+  const id="wallet-"+d.k;const rec={id,name:d.name,kind:"wallet",opening:0,active:true,walletKey:d.k,...(d.div==="mkj"?{mkj:true,personal:true,div:"mkj"}:{})};
+  S.c.accounts.set(id,rec);INFL[d.k]=J.store.put("accounts",rec).then(()=>id).finally(()=>{delete INFL[d.k]});return INFL[d.k]}
 J.walletFor=async vend=>{const n=J.accName(vend)||"";const d=DEF.find(x=>x.v.test(n));return d?ensureW(d):""};
 const wallets=()=>J.all("accounts").filter(a=>J.isWallet(a.id)&&a.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
 const defFor=txt=>DEF.find(d=>d.re.test(String(txt||"")));
@@ -49,22 +51,23 @@ J.walletPost=post;
 /* ---- Wallets drawer ---- */
 const TYPES=[["cashback","Cashback received (into wallet)"],["refund","Refund / cancelled order (into wallet)"],["spend","Spent from wallet (bill / purchase)"],["topup","Added to wallet (top-up)"]];
 const HEADS=["vendor","expense","customer","suspense","income","bank","card","cash","asset","liability"];
-const selW=(n,v)=>`<select name="${n}">${wallets().map(a=>`<option value="${esc(a.id)}" ${a.id===v?"selected":""}>${esc(a.name)}</option>`).join("")}</select>`;
+const selW=(n,v)=>`<select name="${n}">${wallets().map(a=>`<option value="${esc(a.id)}" ${a.id===v?"selected":""}>${esc(a.name)}</option>`).join("")}${DEF.filter(d=>!findW(d)).map(d=>`<option value="new:${d.k}">${esc(d.name)} (new)</option>`).join("")}</select>`;
 const f=(l,i)=>`<label class="f">${l}${i}</label>`;
-async function openWallets(){for(const d of DEF)await ensureW(d);
+async function openWallets(){const missing=DEF.filter(d=>!findW(d));
   const rows=wallets().map(a=>{const V=J.all("vouchers").filter(v=>arr(v.lines).some(l=>l.a===a.id));const last=V.map(v=>v.date).sort().at(-1);const b=J.balanceOf(a.id)||0;
     return `<tr><td><button type="button" class="linkbtn" data-a="ledPop" data-x="${esc(a.id)}">${esc(a.name)}</button></td><td class="num">${J.bal?J.bal(b):inr.format(b)}</td><td>${last?fmtDate(last):"—"}</td><td class="num">${V.length}</td><td><button class="btn small" data-a="walNew" data-x="${esc(a.id)}">Entry</button></td></tr>`}).join("");
   J.drawer({title:"Wallets",wide:true,submit:"Close",body:`<div class="tbl-wrap"><table class="sheet"><thead><tr><th>Wallet</th><th class="num">Balance</th><th>Last entry</th><th class="num">Entries</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" data-a="walNew">New wallet entry</button><label class="btn">Upload wallet sheet<input type="file" accept=".xlsx,.xls,.csv" data-ach="walFile" hidden></label></div>
+    ${missing.length?`<p class="hint">Not created yet (made on first entry): ${missing.map(d=>esc(d.name)).join(", ")} <button type="button" class="btn small" data-a="walMake">Create now</button></p>`:""}<div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" data-a="walNew">New wallet entry</button><label class="btn">Upload wallet sheet<input type="file" accept=".xlsx,.xls,.csv" data-ach="walFile" hidden></label></div>
     <p class="hint">A wallet must never go Cr: a Cr balance means a cashback, refund or top-up is not in the books yet. Cashback goes through the one Cashback & Rewards register (nil after each entry). A bill paid card + wallet is linked by Bills → Match payments.</p>`,onSubmit:async()=>true})}
 J.act("walOpen",()=>openWallets());
+J.act("walMake",async el=>{el.disabled=true;J.busy?.start?.("Creating wallets");try{await Promise.all(DEF.map(d=>ensureW(d)))}finally{J.busy?.end?.()}openWallets()});
 J.act("walNew",el=>{const w0=el.dataset.x||wallets()[0]?.id;
   J.drawer({title:"Wallet entry",submit:"Post",body:`<div class="form">${f("Wallet",selW("w",w0))}${f("Date",`<input type="date" name="date" value="${today()}">`)}
     ${f("Type",`<select name="type">${TYPES.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join("")}</select>`)}${f("Amount ₹",`<input type="number" step="0.01" min="0" name="amt" inputmode="decimal">`)}
     ${f("Other ledger — refund: the vendor / head of the purchase · spend: the vendor or expense · top-up: the bank / card",J.selA("led",HEADS,"","— not needed for cashback —"))}
     ${f("Given by (cashback)",`<input name="by" placeholder="Amazon, Zepto, Jio bill pay…">`)}${f("Order / item / note",`<input name="note" placeholder="Item, order no., connection (e.g. Airtel-6639)">`)}</div>
     <table class="fit"><tbody><tr><td>Cashback</td><td class="hint">Dr wallet · Cr Cashback & Rewards → cleared to Card Reward & Cashback</td></tr><tr><td>Refund</td><td class="hint">Dr wallet · Cr the ledger chosen</td></tr><tr><td>Spent</td><td class="hint">Dr the ledger chosen · Cr wallet</td></tr><tr><td>Top-up</td><td class="hint">Dr wallet · Cr the bank / card</td></tr></tbody></table>`,
-    onSubmit:async fd=>{try{await post({w:fd.w,date:fd.date,type:fd.type,amt:fd.amt,led:fd.led,by:fd.by,note:fd.note});toast("Wallet entry posted");J.autoMatchSoon?.();J.render();return true}catch(e){return e.message}}})});
+    onSubmit:async fd=>{try{const w=String(fd.w||"").startsWith("new:")?await ensureW(DEF.find(d=>"new:"+d.k===fd.w)):fd.w;await post({w,date:fd.date,type:fd.type,amt:fd.amt,led:fd.led,by:fd.by,note:fd.note});toast("Wallet entry posted");J.autoMatchSoon?.();J.render();return true}catch(e){return e.message}}})});
 
 /* ---- wallet sheet upload ---- */
 const num=x=>{const n=typeof x==="number"?x:parseFloat(String(x||"").replace(/[₹,\s]/g,""));return isFinite(n)?r2(n):0};
@@ -110,7 +113,7 @@ const ACT={opening:"Opening",have:"In books",cashback:"Cashback",refund:"Refund"
 function previewBody(){const P=PREV.rows;const tot=k=>r2(P.filter(o=>o.on&&o.act===k).reduce((s,o)=>s+o.amt,0));
   return `<p class="hint">${esc(PREV.name)} · ${P.length} rows · tick off what should not post. Ledger can be changed per row.</p><div class="tbl-wrap"><table class="sheet"><thead><tr><th></th><th>Date</th><th>Wallet</th><th class="num">In (Dr)</th><th class="num">Out (Cr)</th><th>Row</th><th>Action</th><th>Ledger</th><th>Why</th></tr></thead><tbody>${P.map((o,i)=>`<tr${o.on?"":' class="muted"'}><td><input type="checkbox" name="on${i}" ${o.on?"checked":""} ${["have","skip"].includes(o.act)?"disabled":""}></td><td style="white-space:nowrap">${o.date?fmtDate(o.date):"—"}</td><td>${esc(J.accName(o.w)||"—")}</td><td class="num" style="color:#1f5fa8">${o.inn?inr.format(o.amt):""}</td><td class="num" style="color:#c0392b">${o.inn?"":inr.format(o.amt)}</td><td class="hint">${esc([o.cat,o.sub,o.desc].filter(Boolean).join(" · ").slice(0,60))}</td><td><span class="chip${o.act==="skip"?" warn":o.act==="have"?" ok":""}">${ACT[o.act]}</span></td><td>${["refund","spend"].includes(o.act)?J.selA("led"+i,HEADS,o.led,"— choose —"):""}</td><td class="hint">${esc(o.why)}</td></tr>`).join("")}</tbody></table></div>
   <p class="hint">To post: cashback ${inr.format(tot("cashback"))} · refunds ${inr.format(tot("refund"))} · spent ${inr.format(tot("spend"))}${P.some(o=>o.act==="opening"&&o.on)?" · opening balance":""}.</p>`}
-J.act("walFile",async el=>{const file=el.files?.[0];if(!file)return;try{J.busy?.start?.("Reading "+file.name);const rows=await readSheet(file);for(const d of DEF)await ensureW(d);PREV={name:file.name,rows:plan(rows,wallets()[0]?.id)}}catch(e){toast(e.message||"Could not read the sheet");return}finally{J.busy?.end?.()}
+J.act("walFile",async el=>{const file=el.files?.[0];if(!file)return;try{J.busy?.start?.("Reading "+file.name);const rows=await readSheet(file);const need=[...new Set(rows.map(r=>defFor(r.mode)).filter(Boolean))];await Promise.all(need.map(d=>ensureW(d)));PREV={name:file.name,rows:plan(rows,wallets()[0]?.id)}}catch(e){toast(e.message||"Could not read the sheet");return}finally{J.busy?.end?.()}
   J.drawer({title:"Upload wallet sheet",wide:true,submit:"Post ticked rows",body:previewBody(),onSubmit:async fd=>{let n=0,errs=[];
     for(const [i,o] of PREV.rows.entries()){if(["have","skip"].includes(o.act)||!fd["on"+i])continue;const led=fd["led"+i]||o.led;
       try{if(o.act==="opening"){const a=J.get("accounts",o.w);if(a&&!(+a.opening)){await J.store.patch("accounts",o.w,{opening:o.amt*(o.inn?1:-1)});S.c.accounts.set(o.w,{...a,opening:o.amt*(o.inn?1:-1)});n++}continue}
