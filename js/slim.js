@@ -77,7 +77,7 @@ function apply(){
     ["overview","Overview",["overview"]],
     ["book","Day book",["book","entry"]],
     ["ledger","Ledgers",["ledger","divisions","loans"]],
-    ["wrec","Weekly reconcile",["recon","suspense","dups","remap","pending","register","wreg","controls"],home("wrec","This week",vWeek)],
+    ["wrec","Weekly reconcile",["recon","suspense","dups","remap","pending","register","wreg","controls","paylinks"],home("wrec","This week",vWeek)],
     ["cats","Categories",["cats"]],
     ["reports","Reports",["reports","gst","rewards"]]]);
   group("dues",[
