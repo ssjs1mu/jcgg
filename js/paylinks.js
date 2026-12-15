@@ -336,7 +336,100 @@
     ["Date", "Line", "Bank", "Amount", "Narration"],
     cut(R.suspIn, 40).rows.map((u) => `<tr><td>${fmtDate(u.v.date)}</td><td>${vlink(u.v)}</td><td>${esc(J.accName(u.s.acc))}</td><td class="num">${amt(u.s.amt)}</td><td class="hint">${esc((u.v.narr || u.v.bank?.narr || "").slice(0, 70))}</td></tr>`),
     cut(R.suspIn, 40).more,
-  )}</section>`;
+  )}</section>${view2()}`;
+  }
+
+  /* ---- deep look: every Suspense entry, its counterpart, card credits, bank lines twice, expense vs supplier ledger ---- */
+  let memo2 = null;
+  const MK = ["bank", "card", "wallet", "cash", "aggregator"];
+  function scan2() {
+    const sig = J.all("vouchers").length + "|" + (J.D.post?.size || 0) + "|" + J.all("meta").length;
+    if (memo2 && memo2.sig === sig) return memo2;
+    const V = J.all("vouchers");
+    const vendors = J.all("accounts").filter((a) => (a.kind === "vendor" || a.kind === "customer") && a.active !== false);
+    const vk = vendors.map((a) => ({ a, k: keys(a) })).filter((x) => x.k.length);
+    const nameOf = (v) => {
+      const t = txt(v);
+      const out = vk.filter((x) => x.k.some((w) => t.includes(w))).map((x) => x.a);
+      if (v.party && acc(v.party) && ["vendor", "customer"].includes(kind(v.party)) && !out.some((a) => a.id === v.party)) out.unshift(acc(v.party));
+      return out;
+    };
+    /* every Suspense entry, signed + = Dr */
+    const S = [];
+    for (const v of V)
+      for (const l of arr(v.lines))
+        if (kind(l.a) === "suspense") {
+          const n = r2((+l.dr || 0) - (+l.cr || 0));
+          if (Math.abs(n) < 0.005) continue;
+          const mo = arr(v.lines).find((x) => MK.includes(kind(x.a)));
+          S.push({ v, l, n, mo: mo ? mo.a : "", nm: nameOf(v) });
+        }
+    S.sort((a, b) => (a.v.date < b.v.date ? -1 : a.v.date > b.v.date ? 1 : 0));
+    for (const e of S) {
+      e.pair = S.filter((o) => o !== e && o.v.id !== e.v.id && Math.abs(o.n + e.n) <= 0.5 && Math.abs(dd(e.v.date, o.v.date)) <= 10);
+      e.sum = [];
+      if (!e.pair.length) {
+        const W = S.filter((o) => o.v.id !== e.v.id && Math.sign(o.n) === -Math.sign(e.n) && Math.abs(o.n) < Math.abs(e.n) && Math.abs(dd(e.v.date, o.v.date)) <= 3);
+        for (let i = 0; i < W.length && !e.sum.length; i++)
+          for (let j = i + 1; j < W.length && !e.sum.length; j++) {
+            const s2 = r2(Math.abs(W[i].n) + Math.abs(W[j].n));
+            if (Math.abs(s2 - Math.abs(e.n)) <= 0.5) e.sum = [W[i], W[j]];
+            for (let k = j + 1; k < W.length && !e.sum.length; k++) if (Math.abs(r2(s2 + Math.abs(W[k].n)) - Math.abs(e.n)) <= 0.5) e.sum = [W[i], W[j], W[k]];
+          }
+      }
+      /* card credited (payment received on the card) → the bank lines that could have paid it */
+      e.bank = [];
+      if (e.mo && kind(e.mo) === "card" && e.n < 0)
+        for (const v of V) {
+          if (v.id === e.v.id || dd(v.date, e.v.date) < -2 || dd(v.date, e.v.date) > 5) continue;
+          const b = arr(v.lines).find((x) => ["bank", "wallet"].includes(kind(x.a)) && Math.abs((+x.cr || 0) - Math.abs(e.n)) <= 0.5);
+          if (b) e.bank.push({ v, b, to: arr(v.lines).filter((x) => x !== b).map((x) => x.a) });
+        }
+    }
+    /* the same bank / card line twice */
+    const G2 = new Map();
+    for (const v of V) {
+      if (!v.imp) continue;
+      const s = J.bankShape?.(v.lines);
+      if (!s) continue;
+      const k = s.acc + "|" + v.date + "|" + s.side + "|" + s.amt + "|" + flat(v.bank?.ref || "");
+      (G2.get(k) || G2.set(k, []).get(k)).push(v);
+    }
+    const twice = [...G2.values()].filter((x) => x.length > 1);
+    /* statement payment booked to an expense, and the supplier's own ledger around that day */
+    const R = scan();
+    const T3x = R.T3.map((x) => {
+      const P = (J.D.post?.get(x.a.id) || []).filter((p) => Math.abs(dd(p.date, x.x.v.date)) <= 12);
+      return { ...x, near: P.map((p) => ({ p, other: arr(p.v.lines).filter((l) => l.a !== x.a.id).map((l) => l.a), same: Math.abs((p.cr || p.dr) - x.x.s.amt) <= 1 })) };
+    });
+    memo2 = { sig, S, twice, T3x };
+    return memo2;
+  }
+  J.payLinks2 = scan2;
+  function view2() {
+    let R;
+    try {
+      R = scan2();
+    } catch (e) {
+      return `<section class="panel"><div class="pb">Could not run the deep look: ${esc(e.message || e)}</div></section>`;
+    }
+    const an = (a) => esc(J.accName(a) || "—");
+    const side = (n) => (n > 0 ? `<span style="color:#1f5fbf">${amt(n)} Dr</span>` : `<span style="color:#c0392b">${amt(-n)} Cr</span>`);
+    const sx = (e) => `${fmtDate(e.v.date)} ${vlink(e.v)} ${side(e.n)}`;
+    const rows8 = R.S.map(
+      (e) =>
+        `<tr><td>${fmtDate(e.v.date)}</td><td>${vlink(e.v)}${e.v.imp ? ' <span class="chip">statement</span>' : ""}</td><td>${an(e.l.a)}</td><td class="num">${side(e.n)}</td><td>${e.mo ? an(e.mo) : '<span class="muted">—</span>'}</td><td class="hint">${esc((e.v.narr || e.v.bank?.narr || "").slice(0, 70))}${e.v.party ? " · party " + an(e.v.party) : ""}</td><td>${esc(e.nm.map((a) => a.name).join(", "))}</td><td>${e.pair.map(sx).join("<br>")}${e.sum.length ? "sum of " + e.sum.map(sx).join(" + ") : ""}${e.bank.map((b) => `${fmtDate(b.v.date)} ${vlink(b.v)} ${an(b.b.a)} → ${b.to.map(an).join(", ")}`).join("<br>")}</td></tr>`,
+    );
+    const rows9 = R.T3x.flatMap((x) => [
+      `<tr><td><b>${fmtDate(x.x.v.date)}</b></td><td><b>${vlink(x.x.v)}</b></td><td><b>${esc(x.a.name)}</b></td><td class="num"><b>${amt(x.x.s.amt)}</b></td><td>${an(x.x.s.acc)} → ${an(x.x.s.others[0])}</td></tr>`,
+      ...x.near.map(
+        (n) => `<tr${n.same ? ' style="background:#fff6d6"' : ""}><td>${fmtDate(n.p.date)}</td><td>${vlink(n.p.v)}${n.p.v.imp ? ' <span class="chip">statement</span>' : ""}</td><td class="hint">${esc((n.p.v.narr || "").slice(0, 60))}</td><td class="num">${n.p.dr ? side(n.p.dr) : side(-n.p.cr)}</td><td>${n.other.map(an).join(", ")}</td></tr>`,
+      ),
+    ]);
+    const rows10 = R.twice.map((g) => `<tr><td>${fmtDate(g[0].date)}</td><td>${g.map(vlink).join(", ")}</td><td>${an(J.bankShape(g[0].lines).acc)}</td><td class="num">${amt(J.bankShape(g[0].lines).amt)}</td><td class="hint">${esc((g[0].bank?.narr || g[0].narr || "").slice(0, 60))}</td></tr>`);
+    return `<section class="panel"><h2>8 · Every Suspense entry and what it may belong to (${R.S.length})</h2>${sheet(["Date", "Entry", "Suspense ledger", "Amount", "Money account", "Narration", "Names", "Counterpart"], rows8, "")}</section>
+  <section class="panel"><h2>9 · Expense-booked supplier payments and the supplier's ledger 12 days around (${R.T3x.length})</h2>${sheet(["Date", "Entry", "Narration / supplier", "Amount", "Other side"], rows9, "")}</section>
+  <section class="panel"><h2>10 · The same statement line twice (${R.twice.length})</h2>${sheet(["Date", "Entries", "Account", "Amount", "Narration"], rows10, "")}</section>`;
   }
 
   const m = J.MODS?.find((x) => x.id === "accounts");
