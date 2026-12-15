@@ -43,7 +43,25 @@ function occ(c,m){const k=key(c,m);let bill=null,billed=false;if(doc().done?.[k]
   const cw=c.kind==="card"?[dayIn(m,c.billDay||1),dayIn(mAdd(m,1),c.billDay||1)]:null;
   const rwW=[billDate(c,m),billDate(c,mAdd(m,1))];// a reward / cashback / instant discount used against this bill (Cashback & Rewards register) counts as part of the payment
   const paid=r2(J.all("vouchers").filter(v=>v.f?.occ===k||(v.f?.rw==="u"&&!v.f?.occ&&v.date>=rwW[0]&&v.date<rwW[1])||(cw&&v.date>=cw[0]&&v.date<cw[1]&&(((v.type==="payment"||v.type==="contra")&&!/^cct-/.test(v.id))||(/^cct-/.test(v.id)&&/·\s*(UPI-|UPICC|BPPY|CC ?PAYMENT|PAYMENT)/i.test(v.narr||"")&&v.lines.some(l=>l.cr>0&&J.get("accounts",l.a)?.kind==="suspense")))&&!v.f?.occ)).reduce((s,v)=>s+v.lines.filter(l=>l.a===c.party).reduce((a,l)=>a+l.dr-l.cr,0),0));
-  return {c,m,k,bill,billed,paid,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)}}
+  const lp=ledgerPaid(c,m,k,bill,cw);return {c,m,k,bill,billed,paid:bill>0&&lp>paid?Math.min(bill,lp):paid,byLedger:bill>0&&lp>paid+TOL,due:dueDate(c,m),label:c.name+" · "+monthLabel(m)}}
+/* ONE PAYMENT, ONE ENTRY — the books decide. Whatever a bank / card / wallet statement (or any entry) has already put on the
+   bill's ledger counts as paid, tagged to the bill or not, so no bill asks to be paid, marked or mapped a second time:
+   · card: every credit to the card ledger between this statement date and the next (payment, CRED, refund, reward), or the next
+     statement's "payments received" covering this bill;
+   · bill posted to a party ledger: the ledger is cleared FIFO — what it still owes sits on the newest bills, older ones are paid;
+   · bill not posted (fixed amount): a payment to the party ledger for the bill amount (±1 %) from 10 days before the bill date to
+     25 days after the due date, not already tagged to another month. */
+function ledgerPaid(c,m,k,bill,cw){if(!(bill>0)||!c.party||c.kind==="salary")return 0;const pk=J.get("accounts",c.party)?.kind;if(!pk||pk==="expense"||pk==="income"||(J.MONEY.includes(pk)&&pk!=="card"))return 0;
+  const P=J.D.post?.get(c.party)||[];
+  if(c.kind==="card"&&cw){const cr=r2(P.filter(p=>p.date>=cw[0]&&p.date<cw[1]&&p.dr>0&&(!p.v.f?.occ||p.v.f.occ===k)).reduce((t,p)=>t+p.dr,0));
+    const nx=J._cc?.getDoc?.(c.id)?.stmts?.[mAdd(m,1)];const rc=nx&&+nx.credits>0?+nx.credits:0;return r2(Math.max(cr,rc))}
+  const bv=J.get("vouchers",billVid(c,m));
+  if(bv&&bv.lines.some(l=>l.a===c.party&&l.cr>0)){const owed=r2(P.reduce((t,p)=>t+p.cr-p.dr,0));if(owed<=TOL)return bill;
+    let run=owed;for(const p of P.filter(p=>p.cr>0).sort((a,b)=>b.date.localeCompare(a.date)||(b.v.createdAt||0)-(a.v.createdAt||0))){const l=Math.min(run,p.cr);if(p.v.id===bv.id)return r2(bill-Math.max(0,l));run=r2(run-l);if(run<=0)break}return bill}
+  const from=addDays(billDate(c,m),-10),to=addDays(dueDate(c,m),25);
+  const hit=P.filter(p=>p.dr>0&&p.date>=from&&p.date<=to&&(!p.v.f?.occ||p.v.f.occ===k)&&Math.abs(p.dr-bill)<=Math.max(5,bill*0.01)).sort((a,b)=>Math.abs(daysBetween(a.date,dueDate(c,m)))-Math.abs(daysBetween(b.date,dueDate(c,m))))[0];
+  return hit?r2(hit.dr):0}
+J.duesLedgerPaid=(cid,m)=>{const c=items().find(x=>x.id===cid);return c?occ(c,m):null};
 // no reminder for a lifetime plan (bought once, never due again) nor for a card whose statement has not been issued yet
 // reminders start a week before the due date (longer if the item sets more days)
 const rem=c=>Math.max(7,+c.remind||0);
