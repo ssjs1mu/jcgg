@@ -269,7 +269,8 @@ window.addEventListener("popstate",()=>{if(J.nav.length)J.back()});
 J.go=(mod,tab,isBack)=>{const m=MODS.find(x=>x.id===mod);if(!m)return;const nr={mod,tab:tab||m.tabs[0][0]};if(!isBack&&S.route&&S.route.mod&&!sameR(S.route,nr)){J.nav.push({mod:S.route.mod,tab:S.route.tab});if(J.nav.length>40)J.nav.shift();try{history.pushState(null,"")}catch(e){}}S.route=nr;S.hold=null;S.confirm=null;J.render();window.scrollTo(0,0);try{history.replaceState(null,"","#"+mod+(tab?"-"+tab:""))}catch(e){}};
 const setHTML=(el,h)=>{if(el&&el._h!==h){el.innerHTML=h;el._h=h}};
 function renderRail(){
-  const vis=MODS.filter(m=>J.canSee(m.id));
+  /* rail:false keeps a module off the left bar (it still opens from its links, the module list and Home tiles) */
+  const vis=MODS.filter(m=>J.canSee(m.id)&&m.rail!==false);
   const isMk=m=>(J.MKJ_MODS||[]).includes(m.id);const hasMk=vis.some(isMk);const curM=MODS.find(x=>x.id===S.route.mod);const side=curM&&isMk(curM)?"mkj":"jcgg";
   let h=hasMk?`<div class="sidesw"><button data-go="home" ${side==="jcgg"?'aria-current="page"':""}>JCGG</button><button data-go="${vis.find(isMk).id}" ${side==="mkj"?'aria-current="page"':""}>Personal</button></div>`:"";
   for(const g of GROUPS){const ms=vis.filter(m=>m.group===g&&(!hasMk||isMk(m)===(side==="mkj")||m.id==="home"&&side==="jcgg"));if(!ms.length)continue;if(g!=="Home")h+=`<div class="ng">${g}</div>`;

@@ -418,5 +418,5 @@ J.act("impUndo",async el=>{if(!el.dataset.armed){el.dataset.armed="1";el.textCon
   await J.safe(async()=>{for(const c of order)for(const id of l.docs?.[c]||[]){J.busy.tick();if(c==="accounts"&&(J.D.post.get(id)||[]).some(p=>p.v.imp!==l.id&&!(l.docs.vouchers||[]).includes(p.v.id)))continue;await J.store.del(c,id);n++}const dates=new Set((l.docs.kots||[]).map(k=>k.slice(4,14)));for(const d of dates)if(/^\d{4}-\d{2}-\d{2}$/.test(d))await J.syncDaySales(d);await J.store.put("meta",{...l,undone:true})});J.busy.end();
   toast(n+" records removed"+(l.notes?.length?" (attendance changes stay)":""));J.render()});
 
-J.mod({id:"import",label:"Import data",group:"Governance",icon:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/>',sub:"Bring old records in from Excel or CSV.",tabs:[["import","Import",vImport]]});
+J.mod({id:"import",label:"Import data",group:"Governance",rail:false,icon:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/>',sub:"Bring old records in from Excel or CSV.",tabs:[["import","Import",vImport]]});
 })();
