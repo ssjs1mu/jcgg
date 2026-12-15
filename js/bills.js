@@ -215,6 +215,8 @@ const toSupplier=(v,vend,bid)=>{const L=v.lines||[];const money=L.filter(l=>isMo
   return {...v,id:v.id,type:v.type==="purchase"?"journal":v.type,lines,party:vend,billLink:bid||v.billLink}};
 let recBusy=false;
 J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let changed=0;try{
+  /* a payment already posted to another supplier / customer ledger belongs to that party: never taken for this bill */
+  const otherParty=(v,vend)=>(v.lines||[]).some(l=>l.dr>0&&l.a!==vend&&["vendor","customer","staff"].includes(J.get("accounts",l.a)?.kind));
   const bills=J.all("bills");const groups={};for(const b of bills)(groups[b.vendor+"|"+(b.orderNo||b.invNo)]??=[]).push(b);
   const used=new Set(bills.map(b=>b.pay?.vid).filter(Boolean));const susId=J.sysAcc("suspense")?.id;
   // a membership-only bill (Hyperpure Plus ₹99) is paid together with the order placed the same day, so it is tallied with that order
@@ -226,16 +228,16 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
   // exact matches first, best gap first across all suppliers, so a payment is never taken by a worse-fitting bill
   const pre=new Map();{const pairs=[];const allV=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)));
     for(const [key,g] of Object.entries(groups)){if(g.some(b=>b.pay)||g.every(b=>b.prior))continue;const vend=g[0].vendor,W=vendWords(vend);const tot=r2(g.reduce((s,b)=>s+b.total,0)-cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo)).reduce((s,c)=>s+c.amt,0));const ds=g.map(b=>b.date).sort(),d0=ds[0],d1=ds.at(-1);
-      for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
+      for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10)||otherParty(v,vend))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
     pairs.sort((a,b)=>a.gap-b.gap||a.dd-b.dd);for(const p of pairs){if(pre.has(p.key)||used.has(p.v.id))continue;pre.set(p.key,{vid:p.v.id,no:p.v.no,date:p.v.date,amt:p.amt});used.add(p.v.id)}}
   for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;if(g.every(b=>b.prior)){for(const b of g)if(b.status!=="matched"||b.pay){await J.store.patch("bills",b.id,{status:"matched",pay:null,diff:0,diffVid:"",groupTotal:r2(g.reduce((s,x)=>s+x.total,0))});changed++}continue}/* prior-year bill, settled on its own day before this book began: stock kept, no entry in this year's books */
     const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const kk=key.replace(/[^\w-]/g,"").slice(-40),isAmz=/amazon/i.test(J.accName(vend)||"");let tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0)+(J.get("vouchers","v-mkf-"+kk)?.lines?.[0]?.dr||0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
     let pay=g.find(b=>b.pay)?.pay||pre.get(key);
     if(pay&&pre.get(key)===pay){const pv=J.get("vouchers",pay.vid);if(pv&&pv.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)||pv?.type==="purchase"){const from=[...new Set(pv.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");await J.postVoucher({...toSupplier(pv,vend,g[0].id),narr:pv.narr+(/\[moved from/.test(pv.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
     if(!pay){const W=vendWords(vend);const hit=v=>W.some(w=>(v.narr||"").toLowerCase().includes(w));
-      const cands=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,10)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
+      const cands=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,10)&&!otherParty(v,vend)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
         .map(v=>{const amt=payAmt(v);return {v,amt,gap:Math.abs(amt-tot)}}).sort((a,b)=>a.gap-b.gap||Math.abs(+new Date(a.v.date)-+new Date(d0))-Math.abs(+new Date(b.v.date)-+new Date(d0)));
-      const c=cands[0];if(c&&(c.gap<=Math.max(1,tot*0.02)||(cands.length===1&&c.gap<=tot*0.25))){
+      const c=cands[0];if(c&&(c.gap<=Math.max(1,tot*0.02)||(cands.length===1&&c.amt<tot&&c.gap<=tot*0.25)||(isAmz&&c.amt>tot&&c.amt-tot>=4.5&&c.amt-tot<=5.5))){
         // a supplier payment that the bank import booked to Suspense or another ledger is moved to the supplier
         if(c.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(c.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
           await J.postVoucher({...toSupplier(c.v,vend,g[0].id),narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
