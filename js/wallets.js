@@ -35,7 +35,12 @@ const defFor=txt=>DEF.find(d=>d.re.test(String(txt||"")));
 const crw=()=>J.all("accounts").find(a=>/^cashback & rewards$/i.test(a.name))?.id;
 
 /* ---- posting ---- */
-const svcLine=(a,txt)=>{const m=J.svcMatch?.(txt||"");return m&&m.a===a?{s:m.svc}:{}};
+/* a connection named by its number (Airtel-6639, CESC-22947, Jio-F-2254): the micro-category whose number or name ends with it */
+const svcByNo=txt=>{const ds=(String(txt||"").match(/\d{4,}/g)||[]);if(!ds.length)return null;const hit=[];
+  for(const a of J.all("accounts"))for(const c of arr(a.svc))if(c.active!==false&&ds.some(d=>String(c.no||"").endsWith(d)||new RegExp("(^|\\D)"+d+"(\\D|$)").test(c.name||"")))hit.push({a:a.id,svc:c.id,by:c.name});
+  return hit.length===1?hit[0]:null};
+const svcOf=txt=>svcByNo(txt)||J.svcMatch?.(txt||"")||null;
+const svcLine=(a,txt)=>{const m=svcOf(txt);return m&&m.a===a?{s:m.svc}:{}};
 async function post(o){const W=o.w,A=r2(o.amt);if(!(A>0))throw new Error("Enter the amount.");if(!W)throw new Error("Choose the wallet.");
   const note=String(o.note||"").trim();const src={col:"wallet",id:W,label:"Wallet entry"};
   if(o.type==="cashback"){const by=o.by||(J.accName(W)||"").replace(/ (balance|wallet)$/i,"");
@@ -97,14 +102,15 @@ function plan(rows,wSel){const claimed=new Set();const V=J.all("vouchers");const
       const pr=out.slice().reverse().find(p=>!p.inn&&p.amt===amt&&p.date<=r.date&&p.date>=addD(r.date,-45)&&p.led&&!p.paired);
       if(pr){pr.paired=true;o.led=pr.led;o.why="Reverses the purchase on "+fmtDate(pr.date)}
       else{const pv=V.filter(v=>v.date<=r.date&&v.date>=addD(r.date,-60)).map(v=>{const L=arr(v.lines);const m=L.find(l=>["bank","card","wallet"].includes(kind(l.a))&&Math.abs(+l.cr-amt)<0.01);const h=m&&L.find(l=>l!==m&&+l.dr>0);return h&&{v,h}}).filter(Boolean)
-          .sort((a,b)=>{const s=x=>words(x.v.narr+" "+arr(x.v.lines).map(l=>l.n||"").join(" ")).filter(w=>words(r.desc).includes(w)).length;return s(b)-s(a)||b.v.date.localeCompare(a.v.date)})[0];
+          .map(x=>({...x,sc:words(x.v.narr+" "+arr(x.v.lines).map(l=>l.n||"").join(" ")).filter(w=>words(r.desc).includes(w)).length})).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc||b.v.date.localeCompare(a.v.date))[0];
         if(pv){o.led=pv.h.a;o.why="Reverses "+pv.v.no+" ("+fmtDate(pv.v.date)+")"}
         else{const vd=J.all("accounts").find(a=>a.kind==="vendor"&&words(r.sub).some(w=>a.name.toLowerCase().includes(w))&&(a.div==="mkj"||/personal/i.test(a.name)))||J.all("accounts").find(a=>a.kind==="vendor"&&words(r.sub).some(w=>a.name.toLowerCase().includes(w)));
           o.led=vd?.id||J.sysAcc("suspense")?.id||"";o.why=vd?"Purchase not found — credited to "+vd.name:"Purchase not found — Suspense"}}
       out.push(o);continue}
     /* spend */
-    o.act="spend";const sv=J.svcMatch?.(r.sub+" "+r.desc);
-    if(sv&&J.get("accounts",sv.a)){o.led=sv.a;o.why="Connection "+(sv.by||"").replace(/^connection · /,"")}
+    o.act="spend";const sv=svcOf(r.sub+" "+r.desc);const hasNo=/\d{4,}/.test(r.sub+" "+r.desc);
+    if(sv&&J.get("accounts",sv.a)){o.led=sv.a;o.why="Connection "+String(sv.by||"").replace(/^connection · /,"").replace(/\d{6,}/g,"…")}
+    else if(hasNo){o.led=J.sysAcc("suspense")?.id||"";o.why="Connection number not found — Suspense"}
     else{const vd=J.all("accounts").filter(a=>a.kind==="vendor"&&words(r.sub+" "+r.desc).some(w=>a.name.toLowerCase().includes(w)));const pick=vd.find(a=>a.div==="mkj"||/personal/i.test(a.name))&&!/^jcgg/i.test(r.cat)?vd.find(a=>a.div==="mkj"||/personal/i.test(a.name)):vd.find(a=>!(a.div==="mkj"||/personal/i.test(a.name)))||vd[0];
       if(pick){o.led=pick.id;o.why="Vendor "+pick.name}else{const ea=J.all("accounts").find(a=>a.kind==="expense"&&(words(r.sub).some(w=>a.name.toLowerCase().includes(w))));o.led=ea?.id||J.sysAcc("suspense")?.id||"";o.why=ea?"Head "+ea.name:"Not found — Suspense"}}
     out.push(o)}
