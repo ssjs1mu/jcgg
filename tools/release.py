@@ -7,7 +7,7 @@ import subprocess, sys, json, datetime, re, os
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 FILES = {
-  "platform": ["index.html", "css/app.css", "js/core.js", "js/updatebar.js", "js/flyout.js", "js/compact.js", "js/files.js", "js/splitview.js", "js/firebase-config.js", "js/visitors.js", "js/entries.js", "firestore.rules", "sw.js", "manifest.webmanifest"],
+  "platform": ["index.html", "css/app.css", "js/core.js", "js/updatebar.js", "js/flyout.js", "js/compact.js", "js/slim.js", "js/files.js", "js/splitview.js", "js/firebase-config.js", "js/visitors.js", "js/entries.js", "firestore.rules", "sw.js", "manifest.webmanifest"],
   "home": ["js/mod-home.js", "js/panchang.js", "js/home-plus.js", "js/appqr.js", "js/ledpop.js", "js/tally.js", "js/home-tabs.js", "js/pujabox.js", "js/weekly.js", "js/weekreg.js", "js/billaudit.js", "js/mismatch.js", "js/astro.js", "js/kundali.js", "js/jyotish-deep.js", "js/jyotish2.js"], "jdash": ["js/mod-jdash.js"], "promo": ["js/promo.js"],
   "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/master.js"],
   "kitchen": ["js/mod-kitchen.js", "js/kitchen-plus.js", "js/masala.js", "js/recipe-lib.js", "js/picpick.js"],
@@ -16,7 +16,7 @@ FILES = {
   "care": ["js/care.js", "docs/customer-care.md", "care/index.html", "care/sw.js", "care/manifest.webmanifest"],
   "agreements": ["js/agreements.js"],
   "directory": ["js/mod-directory.js", "js/mod-clients.js", "js/dir-snapshot.js"],
-  "accounts": ["js/ledpop.js", "js/mod-accounts.js", "js/lock.js", "js/autocheck.js", "js/merge.js", "js/dupes.js", "js/gstpaid.js", "js/rewards.js", "js/bankmatch.js", "js/matchall.js", "js/divisions.js", "js/register.js", "js/pendsheet.js", "js/cardrecon.js", "js/expcat.js", "js/connections.js", "js/remap.js", "js/movepick.js", "js/personal.js", "js/masters.js", "js/bankpdf.js", "js/loans.js"],
+  "accounts": ["js/ledpop.js", "js/mod-accounts.js", "js/lock.js", "js/autocheck.js", "js/merge.js", "js/dupes.js", "js/gstpaid.js", "js/rewards.js", "js/bankmatch.js", "js/matchall.js", "js/automatch.js", "js/slim.js", "js/divisions.js", "js/register.js", "js/pendsheet.js", "js/cardrecon.js", "js/expcat.js", "js/connections.js", "js/remap.js", "js/movepick.js", "js/personal.js", "js/masters.js", "js/bankpdf.js", "js/loans.js"],
   "promo": ["js/promo.js", "js/kits.js", "js/kitdef.js", "js/famweek.js", "js/famart.js"], "invest": ["js/mod-invest.js", "js/mf.js"], "dues": ["js/ledpop.js", "js/dues.js", "js/remap.js", "js/subs.js", "js/ebill.js", "js/ccfed.js", "js/ccaxis.js", "js/ccard.js", "js/ccmap.js"], "assets": ["js/mod-assets.js", "js/upkeep.js"], "insurance": ["js/mod-assets.js", "js/lic-plans.js"],
   "settings": ["js/mod-settings.js", "js/access.js"], "import": ["js/mod-import.js", "js/bankpdf.js"],
   "manual": ["js/manual.js"], "mkjacc": ["js/mkj.js"], "mkjinv": ["js/mkj.js"], "mkjassets": ["js/mkj.js"], "sales": ["js/mod-sales.js", "js/famweek.js", "js/famart.js", "js/aggr.js", "js/aggcmp.js", "js/gpay.js", "js/ppedit.js", "js/shakbook.js", "js/todo.js"],
