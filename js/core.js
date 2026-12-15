@@ -287,7 +287,7 @@ J.render=()=>{
   if(!S.ready){if(v._h!=="boot"){v.innerHTML=`<div class="empty" style="padding:80px 16px"><strong>Opening the books…</strong><span>Loading ledgers, stock, staff and records.</span></div>`;v._h="boot"}return}
   let m=MODS.find(x=>x.id===S.route.mod);if(!m||!J.canSee(m.id)){m=MODS.find(x=>J.canSee(x.id))||MODS[0];S.route={mod:m.id,tab:m.tabs[0][0]}}
   const TABS=m.tabs.filter(t=>!t[4]||t[4]());let tab=TABS.find(t=>t[0]===S.route.tab)||TABS[0];S.route.tab=tab[0];document.documentElement.dataset.mod=m.id;
-  const vis=MODS.filter(x=>J.canSee(x.id));
+  const vis=MODS.filter(x=>J.canSee(x.id)&&!x.merged);
   const mtop=`<div class="mtop">${J.nav.length?`<button type="button" class="btn small back-btn" data-a="navBack" title="Back to the previous screen">← Back</button>`:""}<select id="m-switch" aria-label="Module" data-a="switchmod">${vis.map(x=>`<option value="${x.id}" ${x.id===m.id?"selected":""}>${esc(x.label)}</option>`).join("")}</select></div>`;
   const bar=TABS.length>1?`<nav class="modbar" aria-label="${esc(m.label)} sections">${TABS.map(t=>`<button data-go="${m.id}" data-tab="${t[0]}" ${t[0]===tab[0]?'aria-current="page"':""}>${esc(t[1])}</button>`).join("")}</nav>`:"";
   let body;try{body=tab[2]()}catch(e){console.error(e);J.logErr?.(e,location.hash);body=`<div class="err">This screen hit a problem: ${esc(e.message)}. Your data is safe; try another section or reload.</div>`}
@@ -384,7 +384,7 @@ document.addEventListener("input",ev=>{const t=ev.target;
   if(t.dataset.ui&&(t.tagName==="TEXTAREA"||(t.tagName==="INPUT"&&!["date","month","checkbox","file"].includes(t.type)))){J.setUI(t.dataset.ui,t.value);clearTimeout(J._ft);J._ft=setTimeout(()=>{const id=t.id,ui=t.dataset.ui,pos=t.selectionStart;J.render();const el=(id&&document.getElementById(id))||document.querySelector('[data-ui="'+ui+'"]');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}},280)}});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&$("#overlay").innerHTML)J.closeDrawer()});
 J.act("switchmod",el=>J.go(el.value));
-J.act("modmenu",()=>{J.drawer({title:"All modules",body:`<div class="nav">${MODS.filter(m=>J.canSee(m.id)).map(m=>`<button type="button" data-go="${m.id}" data-a2="close">${ICON(m.icon)}<span>${esc(m.label)}</span></button>`).join("")}</div>`});document.querySelectorAll("#drawerForm [data-go]").forEach(b=>b.addEventListener("click",()=>J.closeDrawer()))});
+J.act("modmenu",()=>{J.drawer({title:"All modules",body:`<div class="nav">${MODS.filter(m=>J.canSee(m.id)&&!m.merged).map(m=>`<button type="button" data-go="${m.id}" data-a2="close">${ICON(m.icon)}<span>${esc(m.label)}</span></button>`).join("")}</div>`});document.querySelectorAll("#drawerForm [data-go]").forEach(b=>b.addEventListener("click",()=>J.closeDrawer()))});
 J.act("noconfirm",()=>{S.confirm=null;J.render()});
 J.act("ask",el=>{S.confirm=el.dataset.x;J.render()});
 J.confirmBtn=(key,label,yesAct,x)=>S.confirm===key?`<span class="confirm">${esc(label)}? <button class="btn small danger" data-a="${yesAct}" data-x="${esc(x)}">Delete</button><button class="btn small" data-a="noconfirm">Keep</button></span>`:`<button class="btn small w" data-a="ask" data-x="${esc(key)}" aria-label="${esc(label)}">✕</button>`;

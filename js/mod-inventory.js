@@ -67,7 +67,7 @@ function vExpiry(){const U=ui(),inv=J.D.inv;const t=today();const rows=J.all("it
 
 // ---------- Purchases ----------
 function moveTable(type){const U=ui(),[from,to]=periodRange(U.period,U);const inv=J.D.inv;
-  const P=type==="purchase",SK="q"+type,q=(U[SK]||"").trim().toLowerCase(),MK=S.route.mod==="mkjinv",pg=P?(MK?"personal":(U.pg==="personal"?"all":U.pg||"all")):"all",pc=P?U.pc||"":"";
+  const P=type==="purchase",SK="q"+type,q=(U[SK]||"").trim().toLowerCase(),MK=(J.curMod?J.curMod():S.route.mod)==="mkjinv",pg=P?(MK?"personal":(U.pg==="personal"?"all":U.pg||"all")):"all",pc=P?U.pc||"":"";
   const lineHit=(m,l)=>{const g=l.grp||(l.personal?"personal":"")||"inv";if(P&&(g==="personal")!==MK)return false;if(pg!=="all"&&g!==pg)return false;if(pc&&catOf(l)!==pc)return false;if(q){const t=(itemName(l.item)+" "+(J.get("items",l.item)?.sub||"")+" "+catOf(l)).toLowerCase();const head=((m.inv||"")+" "+(m.vendor?J.accName(m.vendor):"")+" "+(m.dept||"")+" "+(m.note||"")+" "+(m.payNote||"")).toLowerCase();return t.includes(q)||head.includes(q)}return true};
   const filt=!!(q||pg!=="all"||pc||P);
   const rows=J.all("moves").filter(m=>m.type===type&&(q?true:m.date>=from&&m.date<=to)&&(!filt||(m.lines||[]).some(l=>lineHit(m,l)))).sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||0)-(a.createdAt||0));

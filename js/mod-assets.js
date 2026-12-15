@@ -15,7 +15,7 @@ function depFor(a,fyStart,basis){const fyEnd=String(+fyStart.slice(0,4)+1)+"-03-
   while(y<fyStart){const x=step(y);open-=x;y=String(+y.slice(0,4)+1)+"-04-01";if(a.disposed?.date&&a.disposed.date<y)return {open:0,add:0,dep:0,close:0,disp:0,method}}
   const add=a.date>=fyStart?cost:0;const op=add?0:open;d=step(fyStart);const disp=a.disposed?.date&&a.disposed.date<=fyEnd?open-d:0;return {open:r2(op),add:r2(add),dep:r2(d),disp:r2(disp),close:r2(open-d-disp),method}}
 J.depFor=depFor;
-const entNow=()=>J.S.route.mod==="mkjassets"?"mkj":"jcgg";
+const entNow=()=>(J.curMod?J.curMod():J.S.route.mod)==="mkjassets"?"mkj":"jcgg";
 const assets=()=>J.all("assets").filter(a=>(a.ent==="mkj"?"mkj":"jcgg")===entNow()).sort((a,b)=>(a.cat||"").localeCompare(b.cat||"")||a.name.localeCompare(b.name));
 
 const assetImg=a=>{if(a.img)return a.img;const m=a.src?.move&&J.get("moves",a.src.move);const l=m?.lines?.find(x=>x.batch===a.src.batch);return l?J.get("items",l.item)?.img||"":""};J.assetImg=assetImg;
