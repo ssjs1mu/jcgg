@@ -69,7 +69,7 @@ const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>J.autoMatch(true),4000)
 J.autoMatchSoon=soon;
 /* trigger: any statement line, bill, credit note or e-bill written */
 const pv=J.postVoucher;
-if(pv)J.postVoucher=async spec=>{const r=await pv(spec);try{const c=spec?.src?.col;if(spec?.imp||["moves","bills","dues","meta","ebill","cn"].includes(c)||/bill|credit/i.test(spec?.src?.label||""))soon()}catch(e){}return r};
+if(pv)J.postVoucher=async spec=>{const r=await pv(spec);try{const c=spec?.src?.col;if(spec?.imp||["moves","bills","dues","meta","ebill","cn","wallet"].includes(c)||/bill|credit/i.test(spec?.src?.label||""))soon()}catch(e){}return r};
 /* once when the books open */
 let booted=false;J.afterRender.push(()=>{if(!booted&&J.S.ready){booted=true;setTimeout(()=>J.autoMatch(true),8000)}});
 J.act("amUndo",el=>{const [id,i]=el.dataset.x.split("|");J.safe(()=>J.amUndo(id,+i),"Undone — the entries are back as they were").then(()=>J.render())});

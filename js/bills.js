@@ -216,6 +216,9 @@ const toSupplier=(v,vend,bid)=>{const L=v.lines||[];const money=L.filter(l=>isMo
 let recBusy=false;
 J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let changed=0;try{
   /* a payment already posted to another supplier / customer ledger belongs to that party: never taken for this bill */
+  /* wallets: a bill may be paid partly by card / bank and partly from a wallet balance (cashback, refunds) — see js/wallets.js */
+  const walletOut=(v,vend)=>{const L=v.lines||[];const w=L.find(l=>+l.cr>0&&J.isWallet?.(l.a));return w&&L.some(l=>l.a===vend&&+l.dr>0)?r2(+w.cr):0};
+  const walletVs=(vend,d0,d1)=>J.all("vouchers").filter(v=>!used.has(v.id)&&v.date>=addDays(d0,-3)&&v.date<=addDays(d1,10)&&walletOut(v,vend)>0);
   const otherParty=(v,vend)=>(v.lines||[]).some(l=>l.dr>0&&l.a!==vend&&["vendor","customer","staff"].includes(J.get("accounts",l.a)?.kind));
   const bills=J.all("bills");const groups={};for(const b of bills)(groups[b.vendor+"|"+(b.orderNo||b.invNo)]??=[]).push(b);
   const used=new Set(bills.map(b=>b.pay?.vid).filter(Boolean));const susId=J.sysAcc("suspense")?.id;
@@ -241,7 +244,11 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
         // a supplier payment that the bank import booked to Suspense or another ledger is moved to the supplier
         if(c.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(c.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
           await J.postVoucher({...toSupplier(c.v,vend,g[0].id),narr:c.v.narr+(/\[moved from/.test(c.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
-        pay={vid:c.v.id,no:c.v.no,date:c.v.date,amt:c.amt};used.add(c.v.id)}}
+        pay={vid:c.v.id,no:c.v.no,date:c.v.date,amt:c.amt};used.add(c.v.id)}
+      /* card / bank line + wallet entry together = the bill */
+      if(!pay){for(const wv of walletVs(vend,d0,d1)){const wa=walletOut(wv,vend);const cc=cands.find(x=>x.v.id!==wv.id&&Math.abs(x.amt+wa-tot)<0.02);if(!cc)continue;
+          if(cc.v.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(cc.v.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");await J.postVoucher({...toSupplier(cc.v,vend,g[0].id),narr:cc.v.narr+(/\[moved from/.test(cc.v.narr)?"":` [moved from ${from} — matched to bill]`)})}
+          pay={vid:cc.v.id,no:cc.v.no,date:cc.v.date,amt:cc.amt,w:wa,wv:wv.id,wno:wv.no};used.add(cc.v.id);used.add(wv.id);changed++;break}}}
     // a card or bank statement refresh re-creates its payment lines on the old head: put a payment for supplier-ledger bills back on the supplier
     if(pay){const pv0=J.get("vouchers",pay.vid);const onSup=g.some(b=>(J.get("vouchers",b.vid)?.lines||[]).some(l=>l.a===vend&&l.cr>0));
       if(pv0&&onSup&&pv0.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(pv0.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
@@ -256,10 +263,15 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
       if(!g.some(b=>/^MKT-/i.test(b.invNo||""))&&!J.get("vouchers",mid)){const ex=r2(pay.amt-(pay.rw||0)-tot);if(ex>=4.5&&ex<=5.5){const div=g[0].div||"jcgg";const ea=div!=="jcgg"?await ledgerIn(`${DN[div]} Shopping · Delivery & Fees`,"expense",div):await J.ensureAcc("Delivery & Platform Charges","expense","delivch");
         await J.postVoucher({newId:mid,type:"journal",date:d1,lines:[{a:ea,dr:ex,cr:0},{a:vend,dr:0,cr:ex}],party:vend,narr:`Marketplace fee not shown on the invoice · ${g.map(b=>b.invNo).join(" + ")} — paid with the order`,src:{col:"bills",id:g[0].id,label:"Marketplace fee"}});tot=r2(tot+ex);changed++}}
       const short=r2(tot-pay.amt),pair="rwb-"+kk;const oldRw=J.all("vouchers").filter(v=>v.f?.pair===pair);
-      if(short>=0.5&&short<=Math.max(5,tot*0.25)){if((pay.rw||0)!==short){for(const v of oldRw)await J.store.del("vouchers",v.id);
+      const wid="v-wal-"+kk,wOld=J.get("vouchers",wid);
+      if(short>=0.5&&short<=Math.max(5,tot*0.6)&&!oldRw.length&&!pay.rw){
+        if(!pay.w){const wv=walletVs(vend,d0,d1).find(v=>Math.abs(walletOut(v,vend)-short)<0.02);
+          if(wv){pay={...pay,w:short,wv:wv.id,wno:wv.no};used.add(wv.id);changed++}
+          else{const W=await J.walletFor?.(vend);if(W){const nv=await J.postVoucher({id:wOld?wid:undefined,newId:wid,type:"journal",date:pay.date,lines:[{a:vend,dr:short,cr:0,n:"Wallet balance used"},{a:W,dr:0,cr:short,n:"Wallet balance used"}],party:vend,narr:`${J.accName(W)} used · ${g.map(b=>b.invNo).join(" + ")}: card / bank ${money(pay.amt)} (${pay.no}) + wallet ${money(short)} = bill ${money(tot)}`,src:{col:"bills",id:g[0].id,label:"Wallet used"},f:{wallet:"use"}});pay={...pay,w:short,wv:nv?.id||wid,wno:nv?.no||""};changed++}}}}
+      else if(short>=0.5&&short<=Math.max(5,tot*0.25)&&!pay.w){if((pay.rw||0)!==short){for(const v of oldRw)await J.store.del("vouchers",v.id);
           await J.postReward({date:pay.date,by:"Amazon Pay",kind:"Reward balance",target:vend,amt:short,txn:g.map(b=>b.invNo).join("+").slice(0,60),pair});pay={...pay,rw:short};changed++}}
       else if(pay.rw){for(const v of oldRw)await J.store.del("vouchers",v.id);pay={...pay,rw:0};changed++}}
-    const diff=pay?r2(pay.amt+(pay.rw||0)-tot):0;const jid="v-bpd-"+key.replace(/[^\w-]/g,"").slice(-40);const old=J.get("vouchers",jid);
+    const diff=pay?r2(pay.amt+(pay.rw||0)+(pay.w||0)-tot):0;const jid="v-bpd-"+key.replace(/[^\w-]/g,"").slice(-40);const old=J.get("vouchers",jid);
     if(pay&&Math.abs(diff)>=0.5){const sus=susId||await J.ensureAcc("Suspense (to classify)","suspense","suspense");
       const L=diff>0?[{a:sus,dr:diff,cr:0},{a:vend,dr:0,cr:diff}]:[{a:vend,dr:-diff,cr:0},{a:sus,dr:0,cr:-diff}];
       if(!old||Math.abs((old.lines||[])[0]?.dr-Math.abs(diff))>0.004){await J.postVoucher({id:old?jid:undefined,newId:jid,type:"journal",date:pay.date>d1?pay.date:d1,lines:L,party:vend,narr:`Bill vs payment difference · ${J.accName(vend)} ${g.map(b=>b.invNo).join(" + ")}: paid ${money(pay.amt)} (${pay.no}) against bills ${money(tot)} — held in Suspense for verification`,src:{col:"bills",id:g[0].id,label:"Bill tally"}});changed++}}
