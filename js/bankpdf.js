@@ -116,12 +116,15 @@ function party(desc){const d=String(desc||"").replace(/\s+/g," ").trim();const p
   else if(/^CHRG|charges/i.test(d)){p.mode="CHARGES"}
   const v=d.match(/[A-Za-z0-9.\-_]{2,}@[A-Za-z]{2,}/);if(v&&!p.vpa)p.vpa=v[0];const i=d.match(/\b([A-Z]{4}0[A-Z0-9]{6})\b/);if(i&&!p.ifsc)p.ifsc=i[1];
   if(p.name)p.name=p.name.replace(/\s+/g," ").replace(/[^A-Za-z0-9 .&\-]/g,"").trim();return p}
-async function fromPdf(data,lib,opt){const pdf=await lib.getDocument({data,useSystemFonts:true,isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const tc=await pg.getTextContent();pages.push({items:tc.items.map(it=>({str:it.str,x:it.transform[4],y:it.transform[5],w:it.width}))})}if(opt&&opt.ocr&&pages.reduce((t,p)=>t+p.items.length,0)<40){// printed-to-PDF / scanned statement: no text layer → read the page images
+// password-protected statements: opt.passwords is a list to try (as typed, trimmed, capitals, small letters); a wrong / missing one throws PasswordException
+async function openDoc(lib,data,pws){const c=[];for(const p of (pws||[])){const r=String(p==null?"":p);for(const x of [r,r.trim(),r.trim().toUpperCase(),r.trim().toLowerCase()])if(x&&!c.includes(x))c.push(x)}if(!c.length)c.push(undefined);let last;
+  for(const x of c){try{const pdf=await lib.getDocument({data:data.slice(),password:x,useSystemFonts:true,isEvalSupported:false}).promise;pdf._pw=x||"";return pdf}catch(e){last=e;if(e?.name!=="PasswordException")throw e}}throw last}
+async function fromPdf(data,lib,opt){const pdf=await openDoc(lib,data,opt&&opt.passwords);const pages=[];for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const tc=await pg.getTextContent();pages.push({items:tc.items.map(it=>({str:it.str,x:it.transform[4],y:it.transform[5],w:it.width}))})}if(opt&&opt.ocr&&pages.reduce((t,p)=>t+p.items.length,0)<40){// printed-to-PDF / scanned statement: no text layer → read the page images
     const T=await opt.ocr();const worker=await T.createWorker("eng");const out=[];
     try{for(let i=1;i<=pdf.numPages;i++){opt.progress&&opt.progress("Reading page "+i+" of "+pdf.numPages+" (scanned statement)…");const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:4});const cv=document.createElement("canvas");cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
       const {data:d}=await worker.recognize(cv);out.push(ocrPage((d.words||[]).map(w=>({t:w.text,x0:w.bbox.x0,x1:w.bbox.x1,y0:w.bbox.y0,y1:w.bbox.y1})),cv.height,72/ (72*4)*1))}}finally{await worker.terminate()}
-    const r=parse(out);r.meta.ocr=true;return r}
-  return parse(pages)}
+    const r=parse(out);r.meta.ocr=true;r.pw=pdf._pw;return r}
+  {const r=parse(pages);r.pw=pdf._pw;return r}}
 // words from OCR (pixels, y down) → items in PDF-like points (y up)
 function ocrPage(words,H,scale){return {ocr:true,items:words.filter(w=>String(w.t).trim()).map(w=>({str:w.t,x:w.x0*scale*1,y:(H-(w.y0+w.y1)/2)*scale,w:(w.x1-w.x0)*scale}))}}
 const api={parse,party,parseDate,fromPdf,ocrPage};if(typeof module!=="undefined")module.exports=api;else root.BankPDF=api})(typeof window!=="undefined"?window:globalThis);
