@@ -252,10 +252,7 @@
       T6.push({ c, fits, who });
     }
     const suspIn = U.filter((u) => u.s.side === "in" && u.mk === "bank");
-    let plan = [];
-    try {
-      plan = J.matchAllPlan?.() || [];
-    } catch (e) {}
+    const plan = [];
     memo = { sig, U, Uout, VB, C, T2, T3, T4, T5, T6, G, free, pend, dues, suspIn, plan, cards };
     return memo;
   }
@@ -273,6 +270,7 @@
     let R;
     try {
       R = scan();
+      R.plan = J.matchAllPlan?.() || [];
     } catch (e) {
       console.warn("paylinks", e);
       return `<section class="panel"><div class="pb">Could not run the check: ${esc(e.message || e)}</div></section>`;
@@ -426,10 +424,142 @@
         (n) => `<tr${n.same ? ' style="background:#fff6d6"' : ""}><td>${fmtDate(n.p.date)}</td><td>${vlink(n.p.v)}${n.p.v.imp ? ' <span class="chip">statement</span>' : ""}</td><td class="hint">${esc((n.p.v.narr || "").slice(0, 60))}</td><td class="num">${n.p.dr ? side(n.p.dr) : side(-n.p.cr)}</td><td>${n.other.map(an).join(", ")}</td></tr>`,
       ),
     ]);
-    const rows10 = R.twice.map((g) => `<tr><td>${fmtDate(g[0].date)}</td><td>${g.map(vlink).join(", ")}</td><td>${an(J.bankShape(g[0].lines).acc)}</td><td class="num">${amt(J.bankShape(g[0].lines).amt)}</td><td class="hint">${esc((g[0].bank?.narr || g[0].narr || "").slice(0, 60))}</td></tr>`);
+    const rows10 = R.twice.flatMap((g) => {
+      const s = J.bankShape(g[0].lines),
+        d = dupVerdict(g);
+      return g.map(
+        (v, i) =>
+          `<tr${i ? "" : ' style="border-top:2px solid #ccc"'}><td>${i ? "" : fmtDate(v.date)}</td><td>${vlink(v)}</td><td>${i ? "" : an(s.acc)}</td><td class="num">${i ? "" : (s.side === "out" ? side(-s.amt) : side(s.amt))}</td><td class="hint">${esc(String(v.bank?.narr || v.narr || "").slice(0, 120))}</td><td>${esc(others(v, s).split(",").filter(Boolean).map((a) => J.accName(a)).join(", "))}</td><td>${d.sure ? (d.keep.id === v.id ? '<span class="chip ok">keep</span>' : '<span class="chip warn">copy, removed by Auto-match</span>') : i ? "" : `<span class="chip">${esc(d.why)}</span>`}</td></tr>`,
+      );
+    });
     return `<section class="panel"><h2>8 · Every Suspense entry and what it may belong to (${R.S.length})</h2>${sheet(["Date", "Entry", "Suspense ledger", "Amount", "Money account", "Narration", "Names", "Counterpart"], rows8, "")}</section>
   <section class="panel"><h2>9 · Expense-booked supplier payments and the supplier's ledger 12 days around (${R.T3x.length})</h2>${sheet(["Date", "Entry", "Narration / supplier", "Amount", "Other side"], rows9, "")}</section>
-  <section class="panel"><h2>10 · The same statement line twice (${R.twice.length})</h2>${sheet(["Date", "Entries", "Account", "Amount", "Narration"], rows10, "")}</section>`;
+  <section class="panel"><h2>10 · The same statement line twice (${R.twice.length})</h2>${sheet(["Date", "Entry", "Account", "Amount", "Narration", "Booked to", "Verdict"], rows10, "")}</section>`;
+  }
+
+  /* ---- sure fixes, applied by Auto-match: each is logged with a copy of every entry it touches, Undo puts it back ---- */
+  const NOTDUP = /gst|tax|chrg|charge|fee|cess|insuf|salary|payroll|wages/i;
+  const links = (v) => Object.keys(v.rec || {}).length + Object.keys(v.f || {}).length + (v.party ? 1 : 0);
+  const others = (v, s) =>
+    arr(v.lines)
+      .filter((l) => l.a !== s.acc)
+      .map((l) => l.a)
+      .sort()
+      .join(",");
+  const isSusp = (v) => arr(v.lines).some((l) => kind(l.a) === "suspense");
+  /* a statement line read twice from the same file: same account, day, side, amount, reference and full narration,
+     and the narration carries a reference no second payment can share (UPI / IMPS / NEFT number, or a cash
+     withdrawal stamped to the minute). Tax, charge and salary lines are never removed here. */
+  function dupVerdict(g) {
+    const N = g.map((v) => String(v.bank?.narr || v.narr || ""));
+    const s0 = J.bankShape(g[0].lines);
+    if (!g.every((v, i) => flat(N[i]) === flat(N[0]) && flat(v.bank?.ref || "") === flat(g[0].bank?.ref || "") && v.imp === g[0].imp)) return { sure: false, why: "different lines" };
+    if (!/\d{12,}/.test(N[0]) && !(/cwdr|atw|nwd/i.test(N[0]) && /\d{1,2}:\d{2}/.test(N[0]))) return { sure: false, why: "no unique reference" };
+    if (NOTDUP.test(N[0]) || g.some((v) => arr(v.lines).some((l) => ["staff", "employee", "payroll"].includes(kind(l.a))))) return { sure: false, why: "tax, charge or salary line: check" };
+    const bal = g.map((v) => v.bank?.balance).filter((b) => b != null && b !== "");
+    if (bal.length === g.length && new Set(bal.map(Number)).size > 1) return { sure: false, why: "balance moved each time: real repeats" };
+    const cls = g.filter((v) => !isSusp(v));
+    if (new Set(cls.map((v) => others(v, s0))).size > 1) return { sure: false, why: "booked to different ledgers: check" };
+    const ord = [...g].sort((a, b) => isSusp(a) - isSusp(b) || links(b) - links(a) || (a.createdAt || 0) - (b.createdAt || 0));
+    return { sure: true, keep: ord[0], drop: ord.slice(1), s: s0, why: "same line twice" };
+  }
+  const vend = (v) => (v.party && kind(v.party) === "vendor" && biz(v.party) ? v.party : "");
+  const OD = (v) => (txt(v).match(/od\d{12,}/) || [""])[0];
+  const names = (v, a) => vend(v) === a || keys(acc(a) || {}).some((w) => txt(v).includes(w));
+  function repoint(list, to) {
+    return async () => {
+      for (const [id, a, n] of list) {
+        const v = J.get("vouchers", id);
+        if (!v) continue;
+        let hit = false;
+        const lines = arr(v.lines).map((l) => {
+          if (!hit && l.a === a && Math.abs(r2((+l.dr || 0) - (+l.cr || 0)) - n) <= 0.005) {
+            hit = true;
+            return { ...l, a: to };
+          }
+          return l;
+        });
+        if (hit) await J.postVoucher({ ...v, id: v.id, lines, party: v.party || to });
+      }
+    };
+  }
+  function plan2() {
+    const R = scan2(),
+      P = [],
+      used = new Set();
+    for (const g of R.twice) {
+      const d = dupVerdict(g);
+      if (!d.sure) continue;
+      const k = d.keep,
+        dr = d.drop.map((v) => v.id);
+      P.push({
+        ids: [k.id, ...dr],
+        tag: "Statement line twice",
+        title: `${k.no} · ${fmtDate(k.date)} · ${inr.format(d.s.amt)} ${J.accName(d.s.acc)}`,
+        what: `The same ${d.s.side === "out" ? "payment" : "receipt"} was read ${g.length} times from one statement (same reference). ${d.drop.map((v) => v.no).join(", ")} removed; ${k.no} kept.`,
+        run: async () => {
+          const kv = J.get("vouchers", k.id);
+          if (!kv) return;
+          let rec = { ...(kv.rec || {}) };
+          for (const id of dr) {
+            const e = J.get("vouchers", id);
+            if (e) rec = { ...(e.rec || {}), ...rec };
+          }
+          await J.store.patch("vouchers", kv.id, { rec });
+          for (const id of dr) if (J.get("vouchers", id)) await J.store.del("vouchers", id);
+        },
+      });
+    }
+    /* two (or a few) Suspense lines that cancel each other and belong to one supplier: a bill booked against
+       "to classify" and the card / bank charge that paid it, or an order paid and refunded. Both move to the
+       supplier together, so the supplier nets to the same figure and nothing else changes. */
+    for (const e of R.S) {
+      if (used.has(e.v.id)) continue;
+      let grp = null;
+      if (e.pair.length === 1 && e.pair[0].pair.length === 1 && e.pair[0].pair[0] === e && Math.abs(dd(e.v.date, e.pair[0].v.date)) <= 3 && Math.abs(r2(e.n + e.pair[0].n)) <= 0.01) grp = [e, e.pair[0]];
+      else if (!e.pair.length && e.sum.length && e.sum.every((o) => !o.pair.length) && Math.abs(r2(e.n + e.sum.reduce((q, o) => q + o.n, 0))) <= 0.01) grp = [e, ...e.sum];
+      if (!grp || grp.some((x) => used.has(x.v.id)) || new Set(grp.map((x) => x.v.id)).size !== grp.length) continue;
+      const P0 = [...new Set(grp.map((x) => vend(x.v)).filter(Boolean))];
+      if (P0.length !== 1) continue;
+      const to = P0[0];
+      const od = OD(grp[0].v);
+      if (!grp.every((x) => names(x.v, to) || (od && OD(x.v) === od))) continue;
+      grp.forEach((x) => used.add(x.v.id));
+      P.push({
+        ids: grp.map((x) => x.v.id),
+        tag: "Suspense pair to supplier",
+        title: `${grp.map((x) => x.v.no).join(" + ")} · ${inr.format(Math.abs(e.n))} → ${J.accName(to)}`,
+        what: `${grp.map((x) => x.v.no).join(" and ")} cancel each other in ${J.accName(e.l.a)} and both name ${J.accName(to)}: both move to ${J.accName(to)}, so the bill and its payment sit together.`,
+        run: repoint(
+          grp.map((x) => [x.v.id, x.l.a, x.n]),
+          to,
+        ),
+      });
+    }
+    return P;
+  }
+  J.payLinkFixes = plan2;
+  {
+    const base = J.matchAllPlan;
+    let busy = false;
+    if (base && !base._pl) {
+      const w = () => {
+        const P = base();
+        if (busy) return P;
+        busy = true;
+        try {
+          const ids = new Set(P.flatMap((x) => x.ids));
+          for (const x of plan2()) if (!x.ids.some((id) => ids.has(id))) P.push(x);
+        } catch (e) {
+          console.warn("paylinks plan", e);
+        } finally {
+          busy = false;
+        }
+        return P;
+      };
+      w._pl = 1;
+      J.matchAllPlan = w;
+    }
   }
 
   const m = J.MODS?.find((x) => x.id === "accounts");
