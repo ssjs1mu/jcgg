@@ -49,6 +49,14 @@ J.postVoucher=async spec=>{
       for(const a of old){if((J.D.post?.get(a)||[]).some(p=>p.v.id!==t.id))continue;const pa=J.get("accounts",a);const to=fam(shape(lines)?.others.find(x=>kindOf(x)!=="suspense"));const tg=to&&J.get("accounts",to);
         try{if(tg&&!J.MONEY.includes(tg.kind))await J.store.patch("accounts",to,{aliases:[...new Set([...arr(tg.aliases),pa.name,...arr(pa.aliases)])].slice(-12),...(pa.banks?.length?{banks:[...arr(tg.banks),...pa.banks.filter(b=>!arr(tg.banks).some(x=>x.acNo===b.acNo))]}:{})});await J.store.patch("accounts",a,{active:false,note:"Merged into "+(tg?.name||"")+" — matched with a hand entry"})}catch(e){}}
       J._twin={no:v.no,from:t.no,at:Date.now()};setTimeout(()=>toast("Already in the bank statement ("+t.no+") — your details were added to it, nothing entered twice."),1400);return v}}
+  // a bill / due being marked paid by hand (Bills & dues, electricity, any "mark paid"): if the party ledger already holds a
+  // payment for about the same amount near that date (statement line, CRED, earlier hand entry) and owes nothing more, refuse —
+  // one payment, one entry. f.sep = the user confirmed it is a second, separate payment.
+  if(!spec.id&&!spec.newId&&!spec.imp&&spec.type==="payment"&&!spec.f?.sep&&(spec.src?.col==="dues"||spec.f?.eb||spec.f?.occ)){const sh=shape(spec.lines);
+    if(sh&&sh.side==="out")for(const party of sh.others){const k=kindOf(party);if(k!=="vendor"&&k!=="card"&&k!=="loan")continue;
+      const P=J.D.post?.get(party)||[];const owed=r2(P.reduce((t,p)=>t+(k==="card"?p.cr-p.dr:p.cr-p.dr),0));
+      const near=P.filter(p=>p.dr>0&&days(p.date,spec.date)<=35&&Math.abs(p.dr-sh.amt)<=Math.max(5,sh.amt*0.02)).sort((a,b)=>days(a.date,spec.date)-days(b.date,spec.date))[0];
+      if(near&&owed<sh.amt-12)throw new Error("Already paid in the books: "+(near.v.no||"")+" · "+fmtDate(near.date)+" · ₹"+inr.format(near.dr)+(near.v.imp?" (from the bank / card statement)":"")+" — nothing posted twice.")}}
   return orig(spec)};
 
 // ---------- 3. find doubles already in the books ----------

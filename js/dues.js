@@ -171,17 +171,24 @@ J.act("dueBill",el=>{const [cid,m]=el.dataset.x.split("|");const c=items().find(
 // ---------- pay with split sources ----------
 J.act("duePopPay",el=>{const fromPop=!!el.closest?.("#overlay");J.closeDrawer?.();window.__popBack=fromPop;setTimeout(()=>J.run("duePay",el.dataset.x),150)});
 J.act("duePopEmi",el=>{const fromPop=!!el.closest?.("#overlay");J.closeDrawer?.();setTimeout(async()=>{await J.run("emiPostOne",el.dataset.x);if(fromPop)setTimeout(()=>J.duesPopup(true),600)},150)});
+/* a payment already in the books for this party near this date / amount (bank or card statement, CRED, hand entry) */
+const twinPay=(c,date,amt)=>(J.D.post?.get(c.party)||[]).filter(p=>p.dr>0&&Math.abs(daysBetween(p.date,date))<=20&&Math.abs(p.dr-amt)<=Math.max(5,amt*0.02)).map(p=>p.v);
 J.act("duePay",el=>{const [cid,m]=el.dataset.x.split("|");const c=items().find(x=>x.id===cid);const o=occ(c,m);const left=o.bill!=null?r2(o.bill-o.paid):"";const src=J.accsOf(["bank"])[0]?.id||"";
+  if(o.bill>0&&left<=TOL){toast(o.label+" is already paid in the books — nothing to mark.");J.refresh?.();return}
   const row=(i,a,v)=>`<tr><td>${J.selA("s"+i,J.MONEY,a,"—")}</td><td><input type="number" step="any" name="v${i}" value="${v??""}" style="width:110px" data-paysum></td></tr>`;
   J.drawer({title:"Pay · "+o.label,submit:"Post payment",body:`<div class="form">${fld("Date",`<input type="date" name="date" value="${today()}">`)}${fld("Reference / UTR",txt("ref",""))}</div>
     <p style="margin:6px 0"><b>Paid from</b> <span class="hint">split across several sources if needed</span></p><div class="tbl-wrap"><table><thead><tr><th>Source (bank, card, wallet, cash)</th><th class="num">₹</th></tr></thead><tbody>${row(0,src,left)}${row(1,"")}${row(2,"")}</tbody></table></div>
     <div class="form">${fld("Reward points / cashback used ₹",`<input type="number" step="any" name="rew" data-paysum>`)}${fld("Reward given by",`<select name="rwby">${["CRED","Amazon Pay","Google Pay","PhonePe","BHIM / UPI","Credit card issuer","Vendor","Other"].map(b=>`<option>${b}</option>`).join("")}</select>`)}${fld("Convenience fee / charges ₹",`<input type="number" step="any" name="fee">`)}${fld("Fee paid from",J.selA("feeFrom",J.MONEY,src,"same as first source"))}</div>
-    <p class="hint" id="paysum">Bill ${o.bill!=null?money(o.bill):"—"} · already paid ${money(o.paid)} · balance ${left!==""?money(left):"—"}</p>`,
+    <p class="hint" id="paysum">Bill ${o.bill!=null?money(o.bill):"—"} · already paid ${money(o.paid)} · balance ${left!==""?money(left):"—"}</p>
+    <label class="row hint" style="gap:6px"><input type="checkbox" name="sep"> Separate payment (post even if a payment of the same amount is already in the books)</label>`,
     onSubmit:async fd=>{const L=[];let tot=0;const rwp=J.uid();for(let i=0;i<3;i++){const a=fd["s"+i],v=r2(+fd["v"+i]||0);if(a&&v>0){L.push({a,dr:0,cr:v,n:o.label});tot=r2(tot+v)}}
       const rew=r2(+fd.rew||0);if(rew>0){L.push({a:await J.rewardLedger(),dr:0,cr:rew,n:"Points / cashback used · "+o.label});tot=r2(tot+rew)}
-      if(!(tot>0))return "Enter the amount paid from at least one source.";L.unshift({a:c.party,dr:tot,cr:0,n:"Paid · "+o.label});
+      if(!(tot>0))return "Enter the amount paid from at least one source.";
+      {const o2=occ(c,m);if(o2.bill>0&&r2(o2.bill-o2.paid)<=TOL)return "Already paid in the books — nothing posted.";
+       const tw=twinPay(c,fd.date,tot);if(tw.length&&!fd.sep)return "Already in the books: "+tw.slice(0,2).map(v=>(v.no||"")+" · "+fmtDate(v.date)+(v.imp?" (statement)":"")).join(", ")+" — nothing posted. If this really is a second payment, tick 'Separate payment' and post again.";}
+      L.unshift({a:c.party,dr:tot,cr:0,n:"Paid · "+o.label});
       const fee=r2(+fd.fee||0);if(fee>0){const fa=await J.ensureAcc("Bank charges & convenience fees","expense");L.push({a:fa,dr:fee,cr:0,n:"Fee · "+o.label},{a:fd.feeFrom||L[1].a,dr:0,cr:fee,n:"Fee · "+o.label})}
-      await J.postVoucher({type:"payment",date:fd.date,lines:L,party:c.party,narr:"Paid "+o.label+(fd.ref?" · "+fd.ref:""),ref:fd.ref||"",src:{col:"dues",id:c.id,label:"Bill payment"},f:{occ:o.k,...(rew>0?{rw:"u",pair:rwp,by:fd.rwby,vendor:c.party,txn:fd.ref||o.label,kind:"Reward balance"}:{})}});if(rew>0)await J.rewardClear({date:fd.date,amt:rew,by:fd.rwby,target:c.party,txn:fd.ref||o.label,kind:"Reward balance",pair:rwp});toast("Payment posted "+money(tot));if(window.__popBack){window.__popBack=false;setTimeout(()=>J.duesPopup(true),600)}}});
+      await J.postVoucher({type:"payment",date:fd.date,lines:L,party:c.party,narr:"Paid "+o.label+(fd.ref?" · "+fd.ref:""),ref:fd.ref||"",src:{col:"dues",id:c.id,label:"Bill payment"},f:{occ:o.k,...(fd.sep?{sep:1}:{}),...(rew>0?{rw:"u",pair:rwp,by:fd.rwby,vendor:c.party,txn:fd.ref||o.label,kind:"Reward balance"}:{})}});if(rew>0)await J.rewardClear({date:fd.date,amt:rew,by:fd.rwby,target:c.party,txn:fd.ref||o.label,kind:"Reward balance",pair:rwp});toast("Payment posted "+money(tot));if(window.__popBack){window.__popBack=false;setTimeout(()=>J.duesPopup(true),600)}}});
 });
 // ---------- EMI purchases ----------
 J.act("emiEdit",el=>{const id=el.dataset.x;const e=emis().find(x=>x.id===id)||{rate:15,n:6,gst:18,first:addDays(today(),30)};
