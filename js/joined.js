@@ -40,7 +40,7 @@ function grp(host,it){const key=host+"|"+it.g;if(GT[key])return GT[key];
   const view=()=>{const V=vis(),c=cur();if(!c)return "";
     const bar=V.length>1?`<nav class="subbar" aria-label="${esc(it.label)} sections">${V.map(([k,t])=>`<button type="button" data-a="subGo" data-x="${esc(key+"|"+k)}" ${k===c[0]?'aria-current="true"':""}>${esc(t[1])}</button>`).join("")}</nav>`:"";
     return bar+c[1][2]()};
-  const tab=[it.g,it.label,view,()=>cur()?.[1]?.[3]?.(),()=>(!it.cond||it.cond())&&vis().length>0];tab._j=1;
+  const tab=[it.g,it.label,view,()=>cur()?.[1]?.[3]?.(),()=>(!it.cond||it.cond())&&vis().length>0];tab._j=1;tab._sub=()=>vis().map(([k,t])=>({l:t[1],x:key+"|"+k}));
   return GT[key]={tab,cur,host}}
 function sweep(){
   for(const [host,p] of Object.entries(PLAN)){const m=MOD(host);if(!m)continue;

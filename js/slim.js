@@ -19,7 +19,7 @@ function group(modId,spec){const m=J.MODS.find(x=>x.id===modId);if(!m)return;con
     const view=()=>{const V=vis(),c=cur();if(!c)return "";const k=modId+"|"+gid;
       const bar=V.length>1?`<nav class="subbar" aria-label="${esc(label)} sections">${V.map(t=>`<button type="button" data-a="subGo" data-x="${esc(k+"|"+t[0])}" ${t[0]===c[0]?'aria-current="true"':""}>${esc(t[1])}</button>`).join("")}</nav>`:"";
       return bar+c[2]()};
-    out.push([gid,label,view,()=>cur()?.[3]?.(),()=>vis().length>0])}
+    {const gt=[gid,label,view,()=>cur()?.[3]?.(),()=>vis().length>0];gt._sub=()=>vis().map(t=>({l:t[1],x:modId+"|"+gid+"|"+t[0]}));out.push(gt)}}
   /* anything not named in the spec stays as its own tab, so a module added later is never lost */
   for(const t of old)if(!placed.has(t[0]))out.push(t);
   m.tabs.length=0;m.tabs.push(...out)}
