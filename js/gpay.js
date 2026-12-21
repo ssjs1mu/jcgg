@@ -39,6 +39,9 @@ function run(){const T=txns();const sig=T.length+"|"+J.all("ppday").map(d=>d.id+
   const colls=T.filter(isColl).map(x=>({...x,k:x.id,used:null}));const fees=T.filter(x=>x.ty==="Daily collections"||(x.a<0));
   const O=[];for(const d of J.all("ppday"))for(const o of d.orders){if(!live(o))continue;for(const p of o.pays)if(p.m==="upi"&&p.amt>0)O.push({k:d.id+"#"+o.no+"#"+O.length,date:d.id,no:o.no,t:o.time||"",a:r2(p.amt),n:o.name||"",ph:o.phone||"",used:null})}
   const pairs=[];const link=(o,c,how)=>{o.used=c.k;c.used=o.k;pairs.push({o,c,how})};
+  /* combined mappings the user made: several bills paid by one payment, or one bill paid by several (meta gpayMan.combo) */
+  for(const g of arr(J.get("meta","gpayMan")?.combo)){const os=arr(g.bills).map(lk=>O.find(x=>x.k.split("#").slice(0,2).join("#")===lk&&!x.used)),cs=arr(g.colls).map(ck=>colls.find(x=>x.k===ck&&!x.used));if(!os.length||!cs.length||os.some(x=>!x)||cs.some(x=>!x))continue;
+    for(const c of cs)c.used=os[0].k;for(const o of os){o.used=cs[0].k;o.man=o.k.split("#").slice(0,2).join("#");o.combo=g.id;pairs.push({o,c:cs[0],how:"split",part:true,combo:g.id})}}
   // manual links the user made
   for(const [ok,ck] of Object.entries(J.get("meta","gpayMan")?.links||{})){const o=O.find(x=>x.k.split("#").slice(0,2).join("#")===ok&&!x.used),c=colls.find(x=>x.k===ck&&!x.used);if(o&&c){link(o,c,"manual");o.man=ok}}
   // collections already matched with staff KOT payments (Staff KOT → Match payments) are reserved first
@@ -154,9 +157,12 @@ J.gpFreeColl=async ck=>{const r=run();const c=r.colls.find(x=>x.k===ck);if(!c)re
 // Map one bill to one collection (or unlink with ""). A collection mapped to another bill is taken from it: that earlier mapping was wrong, so it is blocked and the other bill reopens.
 async function applyMap(r,o,ck){const lk=lkOf(o);const cur=r.colls.find(c=>c.k===o.used)||null;const c=ck&&r.colls.find(x=>x.k===ck);const freed=c&&c!==cur?(mapOf(r,c).os||[]).filter(x=>x!==o):[];
   await saveMan(d=>{if(cur&&cur.k!==ck)d.block[lk+"|"+cur.k]=1;for(const x of freed){const xl=lkOf(x);d.block[xl+"|"+ck]=1;if(d.links[xl]===ck){delete d.links[xl];delete d.info[xl]}}
+    d.combo=arr(d.combo).filter(g=>!arr(g.bills).includes(lk)&&!(ck&&arr(g.colls).includes(ck)));
     if(ck){d.links[lk]=ck;d.info[lk]={by:who(),at:Date.now(),how:"edit",ck,from:freed.map(lkOf)};delete d.block[lk+"|"+ck]}else{delete d.links[lk];delete d.info[lk]}});
   toast(ck?"Mapped bill #"+o.no+(freed.length?" · moved from "+freed.map(x=>"bill #"+x.no+" ("+fmtDate(x.date)+")").join(", ")+", now open again":""):"Mapping removed")}
 J.gpApplyMap=(o,ck)=>applyMap(run(),o,ck);
+/* combined mapping: bill keys (date#no) ↔ Google Pay collection keys; replaces any single link of those bills */
+J.gpCombo=(lks,cks,note)=>saveMan(d=>{d.combo=[...arr(d.combo).filter(g=>!arr(g.bills).some(b=>lks.includes(b))&&!arr(g.colls).some(c=>cks.includes(c))),{id:"cb"+Date.now().toString(36),bills:lks,colls:cks,note:note||"",by:who(),at:Date.now()}];for(const lk of lks){delete d.links[lk];delete d.info[lk]}});
 /* a mapping whose amounts differ goes straight on to the Billing Error post (short → staff OT, extra stays) */
 const diffNext=(o,ck,after)=>{const c=run().colls.find(x=>x.k===ck);if(c&&J.billErrDlg&&Math.abs(c.a-o.a)>0.5&&!J.billErrOf?.(o.date,o.no))setTimeout(()=>J.billErrDlg(o,c,after),250)};
 J.act("gpRemap",el=>{const r=run();const lk=el.dataset.x;const o=r.O.find(z=>lkOf(z)===lk);if(!o){toast("Bill not found");return}const cur=r.colls.find(c=>c.k===o.used)||null;
