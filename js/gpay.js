@@ -43,6 +43,10 @@ function run(){const T=txns();const sig=T.length+"|"+J.all("ppday").map(d=>d.id+
   for(const [ok,ck] of Object.entries(J.get("meta","gpayMan")?.links||{})){const o=O.find(x=>x.k.split("#").slice(0,2).join("#")===ok&&!x.used),c=colls.find(x=>x.k===ck&&!x.used);if(o&&c){link(o,c,"manual");o.man=ok}}
   // collections already matched with staff KOT payments (Staff KOT → Match payments) are reserved first
   for(const it of arr(J.get("meta","kotPay")?.items))for(const id of arr(it.gp)){const c=colls.find(x=>x.k===id&&!x.used);if(c)c.used="kot:"+it.id}
+  /* a Staff KOT payment matched on the PAYER side (personal bank / card statement line, e.g. a RuPay card UPI to the restaurant) is the same money
+     that arrives here as a Google Pay collection: reserve the family collection of the same amount within a day of it, nearest first */
+  {const fam=c=>J.skIsFamColl?J.skIsFamColl(c):false;for(const it of arr(J.get("meta","kotPay")?.items).filter(i=>!arr(i.gp).length&&arr(i.pb).length).sort((a,b)=>String(a.date).localeCompare(String(b.date)))){const amt=+it.amt||+it.total||0;if(!(amt>0))continue;
+    const c=colls.filter(c=>!c.used&&Math.abs(c.a-amt)<=0.5&&Math.abs(dayDiff(it.date,c.d))<=1&&fam(c)).sort((p,q)=>Math.abs(dayDiff(it.date,p.d))-Math.abs(dayDiff(it.date,q.d))||String(p.t).localeCompare(String(q.t)))[0];if(c){c.used="kot:"+it.id;c.viaPb=true}}}
   // house / staff bills (Petpooja house account) whose day is covered by a Staff KOT payment are settled through that payment — never pending here
   {const ph=J.ppIsHouse;if(ph)for(const it of arr(J.get("meta","kotPay")?.items)){if(!arr(it.gp).length&&!arr(it.pb).length&&!it.club)continue;const ds=new Set([...arr(it.days),...arr(it.kots).map(id=>J.get("kots",id)?.date).filter(Boolean)]);
     for(const o of O){if(o.used||!ds.has(o.date))continue;const day=J.get("ppday",o.date);const ord=day&&day.orders.find(z=>String(z.no)===String(o.no));if(ord&&ph(ord,o.date))o.used="kot:"+it.id}}}

@@ -34,6 +34,7 @@ const famNames=()=>{const set=arr(J.settings().kotPayers).map(nm).filter(Boolean
 // Google Pay shortens names ("Manju S", "Swati J"), so a payer matches a family name when the first name is equal and the later words agree as initials / prefixes.
 const nameOk=(a,b)=>{const x=a.split(" "),y=b.split(" ");return x[0]===y[0]&&x.slice(1).every((t,i)=>y[i+1]&&y[i+1].startsWith(t))};
 const isFam=(c,fam)=>{const n=nm(c.n);if(fam.has(n)||/^(manoj|suraj)\b/.test(n))return true;for(const f of fam)if(nameOk(n,f)||nameOk(f,n))return true;return false};
+J.skIsFamColl=c=>{try{return isFam(c,famNames())}catch(e){return false}};
 const allPayers=()=>J.ui("skm",{}).allp===true;
 // Payments that clear Staff Welfare are the PERSONAL-ACCOUNT payments to Joshi's Corner (imported bank lines to the restaurant's Google Pay id), not Google Pay collections.
 // Each one is tied to the family Google Pay collection of the same amount (±3 days) so that collection is reserved here and never shows up as a customer / sales UPI mismatch.
