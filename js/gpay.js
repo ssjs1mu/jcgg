@@ -42,6 +42,8 @@ function run(){const T=txns();const sig=T.length+"|"+J.all("ppday").map(d=>d.id+
   /* combined mappings the user made: several bills paid by one payment, or one bill paid by several (meta gpayMan.combo) */
   for(const g of arr(J.get("meta","gpayMan")?.combo)){const os=arr(g.bills).map(lk=>O.find(x=>x.k.split("#").slice(0,2).join("#")===lk&&!x.used)),cs=arr(g.colls).map(ck=>colls.find(x=>x.k===ck&&!x.used));if(!os.length||!cs.length||os.some(x=>!x)||cs.some(x=>!x))continue;
     for(const c of cs)c.used=os[0].k;for(const o of os){o.used=cs[0].k;o.man=o.k.split("#").slice(0,2).join("#");o.combo=g.id;pairs.push({o,c:cs[0],how:"split",part:true,combo:g.id})}}
+  /* items put on the Billing Error ledger for later reconciliation (js/billerr.js): a UPI bill with no payment, a payment with no bill */
+  for(const v of J.all("vouchers")){if(v.src?.col!=="billerr"||!v.f)continue;if(v.f.kind==="nopay"){const o=O.find(x=>!x.used&&x.k.split("#").slice(0,2).join("#")===v.f.lk);if(o)o.used="be:"+v.id}else if(v.f.kind==="nobill"){const c=colls.find(x=>!x.used&&x.k===v.f.ck);if(c)c.used="be:"+v.id}}
   // manual links the user made
   for(const [ok,ck] of Object.entries(J.get("meta","gpayMan")?.links||{})){const o=O.find(x=>x.k.split("#").slice(0,2).join("#")===ok&&!x.used),c=colls.find(x=>x.k===ck&&!x.used);if(o&&c){link(o,c,"manual");o.man=ok}}
   // collections already matched with staff KOT payments (Staff KOT → Match payments) are reserved first
@@ -86,6 +88,7 @@ function run(){const T=txns();const sig=T.length+"|"+J.all("ppday").map(d=>d.id+
     for(let i=0;i<fr.length&&!hit;i++){let sum=0;for(let j=i;j<fr.length&&j<i+8;j++){sum=r2(sum+fr[j].amt);if(Math.abs(sum-b.net)<=1){hit=fr.slice(i,j+1);break}if(sum>b.net+1)break}}
     if(hit){for(const x of hit)x.used=true;b.bank={date:hit.at(-1).date,amt:r2(hit.reduce((t,x)=>t+x.amt,0)),parts:hit}}}
   /* ₹1–₹2 credits from Google are bank-account verification (penny drops), not sales payouts */
+  {const pv=new Set(J.all("vouchers").filter(v=>v.src?.col==="billerr"&&v.f?.kind==="penny").map(v=>v.f.cvid));for(const c of credits)if(!c.used&&pv.has(c.vid))c.used=true}
   for(const c of credits)if(!c.used&&c.amt<=2)c.penny=true;
   const bBy={};for(const b of B)for(const x of b.xs)bBy[x.id]=b;
   // per-day status
@@ -150,7 +153,7 @@ function gpMapPanel(r){const L=Object.entries(r.MAN.links||{});const bl=Object.k
 J.act("gpAmbSave",async el=>{const r=run();const gi=+el.dataset.x,x=r.amb[gi];if(!x)return;const pick=x.o.map((o,i)=>[o,document.getElementById(`gpa-${gi}-${i}`)?.value||""]);const vs=pick.map(p=>p[1]).filter(Boolean);if(new Set(vs).size!==vs.length){toast("The same payment is chosen for two bills — pick a different payer for each");return}
   if(!vs.length){toast("Choose at least one payer");return}await saveMan(d=>{for(const [o,ck] of pick)if(ck){d.links[lkOf(o)]=ck;d.info[lkOf(o)]={by:who(),at:Date.now(),how:"asked",ck}}});toast("Mapping saved — you can change it under Mapping record");if(POP)popShow()});
 // Where a collection is currently mapped: another bill, a Staff KOT payment, or nowhere (free).
-const mapOf=(r,c)=>{if(!c.used)return {t:"free — not mapped",cls:"warn",free:true};if(String(c.used).startsWith("kot:"))return {t:"Staff KOT payment (Match payments)",cls:"plain",kot:true};
+const mapOf=(r,c)=>{if(!c.used)return {t:"free — not mapped",cls:"warn",free:true};if(String(c.used).startsWith("be:"))return {t:"Billing Error — no bill (to reconcile)",cls:"warn",be:true};if(String(c.used).startsWith("kot:"))return {t:"Staff KOT payment (Match payments)",cls:"plain",kot:true};
   const os=r.pairs.filter(p=>p.c.k===c.k).map(p=>p.o);return os.length?{t:"bill "+os.map(o=>"#"+o.no+" "+(o.n||"")+" ("+fmtDate(o.date)+" "+inr.format(o.a)+")").join(" + "),cls:"ok",os}:{t:"mapped",cls:"ok",os:[]}};
 J.gpMapOf=mapOf;
 J.gpFreeColl=async ck=>{const r=run();const c=r.colls.find(x=>x.k===ck);if(!c)return [];const os=(mapOf(r,c).os||[]);if(!os.length)return [];await saveMan(d=>{for(const o of os){const l=lkOf(o);d.block[l+"|"+ck]=1;if(d.links[l]===ck){delete d.links[l];delete d.info[l]}}});return os};
