@@ -23,7 +23,7 @@ const PLAN={
     g("csnap","Morning snapshot",["directory:snap"],()=>!raw("jdash"))]},
   jdash:{order:[g("snap","Morning snapshot",["directory:snap"])]},
   kitchen:{full:1,order:[g("kmenu","Menu",["kitchen:menu","kitchen:pics"]),g("krec","Recipes",["kitchen:masala","kitchen:new","kitchen:drinks"]),g("kcost","Costing",["kitchen:cost","inventory:recipes"])]},
-  staff:{full:1,order:[g("steam","Team",["staff:team","staff:terms"]),g("satt","Attendance",["staff:attendance","staff:empatt"]),g("spay","Payroll",["staff:payroll","staff:escrow"]),"advances","notebook","policy"]},
+  staff:{full:1,order:[g("steam","Team",["staff:team","staff:terms"]),g("satt","Attendance",["staff:attendance","staff:empatt"]),g("spay","Payroll",["staff:payroll","staff:qtr","staff:escrow"]),"advances","notebook","policy"]},
   assets:{full:1,order:[g("agr","Agreements",["agreements:list","agreements:cmp"]),g("areg","Asset register",["assets:register"]),g("rep","Repairs & service",["assets:repairs","assets:plans"]),g("adep","Depreciation",["assets:schedule"])]},
   settings:{order:[g("biz","Business",["settings:business","promo:brand"])],at:0},
   mkjacc:{full:1,order:["over",g("mbook","Day book",["mkjacc:book","mkjacc:settle"]),g("mpur","Purchases",["mkjinv:purch"]),g("mast","Assets",["mkjassets:register","mkjassets:schedule"])]}};

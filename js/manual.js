@@ -192,7 +192,10 @@ const LINKS={
  mkjassets:["Personal equipment and assets","Asset, owner ledgers","Asset register"],
  care:["Does not post. Feedback, reviews and thank-you messages only","—","—"],
  promo:["Does not post. Posters, banners and campaigns only","—","—"]};
-const SRC={ppday:"Sales & Cash · Petpooja day",bills:"Inventory · Supplier bills",moves:"Inventory · stock movements",payroll:"Staff & Payroll",kots:"Staff KOT",kotday:"Staff KOT",duesadj:"Sales & Cash · Dues adjusted against salary",assets:"Fixed Assets",dues:"Dues & commitments",loans:"Loans & interest",escrow:"Salary held",trades:"Investments",mkjset:"MKJ settlement",policies:"Insurance",cashday:"Cash counter",cashbook:"Sales & Cash · Cash book (counter till)",wallet:"Accounts · Wallets (cashback, refunds, wallet spends)"};
+/* Billing Error ledger (js/billerr.js), Google Pay register (js/gpreg.js), Quarter & perks (js/staffxtra.js) */
+LINKS.sales[0]+=" Billing errors tab: one journal per bill whose Google Pay payment differs — short: Dr Billing Error (sub-ledger = the staff member picked) / Cr Google Pay; extra: Dr Google Pay / Cr Billing Error (stays). Google Pay register is reference only and posts nothing.";LINKS.sales[1]+=", Billing Error";
+LINKS.staff[0]+=" Payroll also recovers the Billing Error short from the person's OT (whole balance at exit) and, in the exit month, the perks of the running service year and the staff-quarter CESC estimate (Cr Billing Error / Perks Recovered from Staff). Quarter & perks itself posts nothing: it shares each quarter CESC bill among the residents by days stayed and keeps the perks register.";LINKS.staff[1]+=", Billing Error, Perks Recovered from Staff";
+const SRC={billerr:"Sales & Cash · Billing error",ppday:"Sales & Cash · Petpooja day",bills:"Inventory · Supplier bills",moves:"Inventory · stock movements",payroll:"Staff & Payroll",kots:"Staff KOT",kotday:"Staff KOT",duesadj:"Sales & Cash · Dues adjusted against salary",assets:"Fixed Assets",dues:"Dues & commitments",loans:"Loans & interest",escrow:"Salary held",trades:"Investments",mkjset:"MKJ settlement",policies:"Insurance",cashday:"Cash counter",cashbook:"Sales & Cash · Cash book (counter till)",wallet:"Accounts · Wallets (cashback, refunds, wallet spends)"};
 const GN=[ // id, column, label, sub, detail
 ["sales",0,"Sales & Cash","Petpooja, UPI, Swiggy / Zomato, cash counter","Posts one sale voucher per Petpooja day (Swiggy / Zomato orders at the net payout share, with the commission accrued to Aggregator commission & fees at once), settlement receipts, and a small true-up journal only when a payout differs from the expected amount."],
 ["inv",0,"Inventory","Purchases, returns, consumption, Recipe → stock, Bills","Item trail and Usage audit read stock movements and post nothing; every issue, return and adjustment also needs the person who handled the goods and a photo of them (saved with the entry and in Google Drive; or tick “No photo possible”), the audit names that handler, and every hand-entered purchase, issue, return and adjustment now records who entered it and when. Posts purchase vouchers (debited to each item's sub-category expense ledger, tagged with its micro-category), debit notes for returns, bill-vs-payment difference journals and stock journals split by sub-category. Master lists (vendors, categories, items by brand) feed its pickers and post nothing."],
@@ -213,6 +216,7 @@ const GN=[ // id, column, label, sub, detail
 ["tax",1,"Duties & Taxes","GST in and out, TDS, professional tax","Output GST collected, input GST claimable, balances payable to the government."],
 ["loan",1,"Loans & deposits","Loans, deposits paid / received","Loans taken or given with interest, and security deposits."],
 ["ast",1,"Assets & investments","Fixed assets, shares, stock, capital","Equipment, investments, closing stock value and owner capital."],
+["berr",1,"Billing Error","Bill ↔ Google Pay differences","Short (customer paid less): Dr, per staff sub-ledger, recovered from OT in Payroll. Extra (paid more): Cr, stays here."],
 ["susp",1,"Suspense","Unclassified","Waiting room for statement lines and bill differences. Should be zero at month end."],
 ["rec",2,"Reconcile","Accounts → Reconcile","Per ledger: book balance minus uncleared debits plus uncleared credits must equal the statement closing balance. Used for bank, card, wallet, aggregator, vendor, staff, loans and deposits."],
 ["bchk",2,"Auto-match · Weekly reconcile","One payment, one entry","Runs by itself after every statement, bill or credit-note upload and applies every sure match (frozen entries wait for the passcode); also posts a Suspense statement line to the one vendor / customer its narration names when that party has at least that amount open, so the oldest bills clear first (FIFO). Each automatic change is logged with Undo in Accounts → Weekly reconcile → This week, which also lists each bank / card / wallet with its last statement line, tallied date and Suspense count, and a Close week button. Match everything (Bank check section): one button that checks all statements, hand entries and pending bills together and lists what it will do before anything changes — the same UTR booked twice, both halves of a transfer waiting in Suspense, doubles, and Suspense payments that settle a pending bill. Finds doubles between imported statement lines and hand entries, and transfers between two of your banks that came in from both statements; ticks one off against the other. Also lists payments from personal banks to the restaurant's Google Pay id (…@okbizaxis) booked as Staff Welfare or Suspense and moves the debit to Owner's Capital / Drawings, because Google Pay matching already credits Staff Welfare."],
@@ -223,14 +227,14 @@ const GN=[ // id, column, label, sub, detail
 const GE=[ // module -> ledger
 ["sales","bank"],["sales","recv"],["sales","inc"],["sales","tax"],["sales","exp"],
 ["inv","ast"],["inv","exp"],["inv","tax"],["inv","pay"],["inv","susp"],
-["staff","stf"],["staff","adv"],["staff","exp"],["staff","bank"],
+["staff","stf"],["staff","adv"],["staff","exp"],["staff","bank"],["staff","berr"],["staff","inc"],["sales","berr"],
 ["kot","stf"],["kot","inc"],
 ["assets","ast"],["assets","exp"],["assets","bank"],
 ["wal","bank"],["wal","pay"],["wal","inc"],["wal","exp"],["wal","bchk"],["dues","exp"],["dues","tax"],["dues","loan"],["dues","bank"],
 ["inv2","ast"],["inv2","bank"],
 ["imp","bank"],["imp","susp"],
 // ledger -> check
-["bank","rec"],["recv","rec"],["pay","rec"],["stf","rec"],["adv","rec"],["loan","rec"],
+["berr","rec"],["berr","mm"],["bank","rec"],["recv","rec"],["pay","rec"],["stf","rec"],["adv","rec"],["loan","rec"],
 ["bank","bchk"],["susp","bchk"],["pay","bchk"],["recv","agg"],["bank","agg"],
 ["inc","mm"],["recv","mm"],["bank","mm"],["stf","mm"],["pay","mm"],["susp","mm"],
 ["susp","sus"],["tax","frz"],["inc","frz"],["exp","frz"]];

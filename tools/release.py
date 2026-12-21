@@ -12,14 +12,14 @@ FILES = {
   "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/master.js"],
   "kitchen": ["js/mod-kitchen.js", "js/kitchen-plus.js", "js/masala.js", "js/recipe-lib.js", "js/picpick.js"],
   "kot": ["js/mod-staffkot.js", "js/mod-kot.js", "js/skpay.js"],
-  "staff": ["js/mod-staff.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/staffterms.js", "js/access.js"],
+  "staff": ["js/mod-staff.js", "js/staffxtra.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/staffterms.js", "js/access.js"],
   "care": ["js/care.js", "docs/customer-care.md", "care/index.html", "care/sw.js", "care/manifest.webmanifest"],
   "agreements": ["js/agreements.js"],
   "directory": ["js/mod-directory.js", "js/mod-clients.js", "js/dir-snapshot.js"],
   "accounts": ["js/ledpop.js", "js/mod-accounts.js", "js/lock.js", "js/autocheck.js", "js/merge.js", "js/dupes.js", "js/gstpaid.js", "js/rewards.js", "js/bankmatch.js", "js/matchall.js", "js/automatch.js", "js/wallets.js", "js/slim.js", "js/divisions.js", "js/register.js", "js/pendsheet.js", "js/cardrecon.js", "js/expcat.js", "js/connections.js", "js/remap.js", "js/movepick.js", "js/personal.js", "js/masters.js", "js/bankpdf.js", "js/loans.js", "js/paylinks.js"],
   "promo": ["js/promo.js", "js/kits.js", "js/kitdef.js", "js/famweek.js", "js/famart.js"], "invest": ["js/mod-invest.js", "js/mf.js"], "dues": ["js/ledpop.js", "js/dues.js", "js/remap.js", "js/subs.js", "js/ebill.js", "js/ccfed.js", "js/ccaxis.js", "js/ccard.js", "js/ccmap.js"], "assets": ["js/mod-assets.js", "js/upkeep.js"], "insurance": ["js/mod-assets.js", "js/lic-plans.js"],
   "settings": ["js/mod-settings.js", "js/access.js"], "import": ["js/mod-import.js", "js/bankpdf.js"],
-  "manual": ["js/manual.js"], "mkjacc": ["js/mkj.js"], "mkjinv": ["js/mkj.js"], "mkjassets": ["js/mkj.js"], "sales": ["js/mod-sales.js", "js/famweek.js", "js/famart.js", "js/aggr.js", "js/aggcmp.js", "js/gpay.js", "js/ppedit.js", "js/shakbook.js", "js/todo.js"],
+  "manual": ["js/manual.js"], "mkjacc": ["js/mkj.js"], "mkjinv": ["js/mkj.js"], "mkjassets": ["js/mkj.js"], "sales": ["js/mod-sales.js", "js/famweek.js", "js/famart.js", "js/aggr.js", "js/aggcmp.js", "js/gpay.js", "js/ppedit.js", "js/shakbook.js", "js/todo.js", "js/billerr.js", "js/gpreg.js"],
 }
 def git(*a): return subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout
 log = git("log", "--reverse", "--format=@@%H|%at|%s", "--name-only")

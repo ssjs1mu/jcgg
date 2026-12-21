@@ -90,7 +90,7 @@ function apply(){
   group("sales",[
     ["todo","To do",["todo"]],
     ["daily","Daily sales",["daily","log","cash"]],
-    ["upi","Receipts",["upi","agg","dues"]],
+    ["upi","Receipts",["upi","gpreg","berr","agg","dues"]],
     ["fam","Family",["fam","shak"]],
     ["rep","Reports",["rep","aggr","items"]]]);
   group("inventory",[
