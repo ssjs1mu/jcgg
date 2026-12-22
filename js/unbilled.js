@@ -83,7 +83,7 @@ J._ubOnStmt=async(c,per)=>{const s=c?.stmts?.[per];const L=c?.ledger;if(!s||!L)r
     if(!hit)hit=cand.find(({t})=>Math.abs(t.amt-it.amt)<=Math.max(2,it.amt*0.025)&&(C().mkey?C().mkey(t.desc).slice(0,6)===C().mkey(it.desc).slice(0,6):false));
     if(hit){used.add(hit.ix);const t=hit.t;const amt=r2(t.amt);
       const lines=v.lines.map(l=>({...l,dr:l.dr>0?amt:0,cr:l.cr>0?amt:0,n:l.a===L?t.desc:l.n}));
-      await J.postVoucher({...v,id:v.id,noTwin:true,date:t.d,lines,narr:"Card …"+c.last4+" · "+t.desc,ref:per,f:{...(v.f||{}),stmt:per,alertAmt:it.amt!==amt?it.amt:undefined}});
+      await J.postVoucher({...v,id:v.id,noTwin:true,date:t.d,lines,narr:"Card …"+c.last4+" · "+t.desc,ref:per,f:{...(v.f||{}),stmt:per,...(it.amt!==amt?{alertAmt:it.amt}:{})}});
       items[i]={...it,state:"billed",per,stmtAmt:amt,stmtD:t.d,note:it.amt!==amt?"Statement amount "+inr.format(amt)+" replaced alert "+inr.format(it.amt):"Matched to statement "+per};ch=true;continue}
     if(it.d<=addD(to,-2)&&it.d>=from){items[i]={...it,state:"notOnStmt",per,note:"Not on statement "+per+" — check (failed / reversed?)"};ch=true}}
   if(ch)await save({...D,items});J._ccPlanCache=null};
