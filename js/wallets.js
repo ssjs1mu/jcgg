@@ -95,7 +95,7 @@ function plan(rows,wSel){const claimed=new Set();const V=J.all("vouchers");const
     if(/op\.?\s*bal|opening/i.test(txt)){o.act="opening";o.why="Opening balance of the wallet (FY start)";out.push(o);continue}
     /* already in the books: same wallet, same side, same amount, within 3 days */
     const ex=V.find(v=>!claimed.has(v.id)&&v.date>=addD(r.date,-3)&&v.date<=addD(r.date,3)&&arr(v.lines).some(l=>l.a===w&&Math.abs((inn?+l.dr:+l.cr)-amt)<0.01&&!(inn?+l.cr:+l.dr)));
-    if(ex){claimed.add(ex.id);o.act="have";o.why="Already in the books: "+ex.no;o.on=false;out.push(o);continue}
+    if(ex){claimed.add(ex.id);o.act="have";o.ex=ex.id;o.why="Already in the books: "+ex.no;o.on=false;out.push(o);continue}
     if(inn&&/cash\s*back|cashback|reward/i.test(r.cat+" "+r.sub)){o.act="cashback";o.by=/^(cash\s*back|cashback)$/i.test(r.sub)?"":r.sub;o.why="Cashback → Cashback & Rewards register";out.push(o);continue}
     if(inn){o.act="refund";
       /* the purchase it reverses: a sheet row just before with the same amount, else a book entry paid out before with the same amount */
@@ -121,7 +121,7 @@ function previewBody(){const P=PREV.rows;const tot=k=>r2(P.filter(o=>o.on&&o.act
   <p class="hint">To post: cashback ${inr.format(tot("cashback"))} · refunds ${inr.format(tot("refund"))} · spent ${inr.format(tot("spend"))}${P.some(o=>o.act==="opening"&&o.on)?" · opening balance":""}.</p>`}
 J.act("walFile",async el=>{const file=el.files?.[0];if(!file)return;try{J.busy?.start?.("Reading "+file.name);const rows=await readSheet(file);const need=[...new Set(rows.map(r=>defFor(r.mode)).filter(Boolean))];await Promise.all(need.map(d=>ensureW(d)));PREV={name:file.name,rows:plan(rows,wallets()[0]?.id)}}catch(e){toast(e.message||"Could not read the sheet");return}finally{J.busy?.end?.()}
   J.drawer({title:"Upload wallet sheet",wide:true,submit:"Post ticked rows",body:previewBody(),onSubmit:async fd=>{let n=0,errs=[];
-    for(const [i,o] of PREV.rows.entries()){if(["have","skip"].includes(o.act)||!fd["on"+i])continue;const led=fd["led"+i]||o.led;
+    for(const [i,o] of PREV.rows.entries()){if(o.act==="have"&&o.ex&&J._ubIsAlert?.(J.get("vouchers",o.ex)))try{await J._ubConfirm(o.ex,o)}catch(e){}if(["have","skip"].includes(o.act)||!fd["on"+i])continue;const led=fd["led"+i]||o.led;
       try{if(o.act==="opening"){const a=J.get("accounts",o.w);if(a&&!(+a.opening)){await J.store.patch("accounts",o.w,{opening:o.amt*(o.inn?1:-1)});S.c.accounts.set(o.w,{...a,opening:o.amt*(o.inn?1:-1)});n++}continue}
         await post({w:o.w,date:o.date,type:o.act,amt:o.amt,led,by:o.by||"",note:[o.desc,o.sub].filter(Boolean).join(" · ")});n++}catch(e){errs.push(fmtDate(o.date)+" "+o.amt+": "+e.message)}}
     toast(n+" wallet rows posted"+(errs.length?" · "+errs.length+" not posted":""));if(errs.length)console.warn("wallet sheet",errs);PREV=null;J.autoMatchSoon?.();J.render();return errs.length?errs.join("\n"):true}})});
