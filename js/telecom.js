@@ -18,8 +18,11 @@ const guessKind=c=>/broadband|fib|wi-?fi|\b0\d{2}[- ]?\d{6,8}\b|^\d{3}-\d{6,}/i.
 // prepaid: expiry = effective-from (date + optional time) + validity days; effective-from defaults to the recharge date. An entered "Next date" overrides.
 function next(it){if(it.active===false)return "";const t=today();
   if(it.kind==="pre"){if(it.next)return it.next;const f=it.effFrom||it.last;return f&&+it.validity>0?addD(f,+it.validity):""}
-  const dd=Math.min(Math.max(+it.dueDay||0,0),28);if(!dd)return it.next||"";let m=t.slice(0,7);let d=m+"-"+String(dd).padStart(2,"0");
-  if(d<t){let [y,mo]=m.split("-").map(Number);mo++;if(mo>12){mo=1;y++}d=y+"-"+String(mo).padStart(2,"0")+"-"+String(dd).padStart(2,"0")}return d}
+  // due day 1–31; in a shorter month it falls on the month's last day (31 → 30 Apr, 28/29 Feb)
+  const dd=Math.min(Math.max(+it.dueDay||0,0),31);if(!dd)return it.next||"";
+  const onDay=(y,mo)=>{const last=new Date(Date.UTC(y,mo,0)).getUTCDate();return y+"-"+String(mo).padStart(2,"0")+"-"+String(Math.min(dd,last)).padStart(2,"0")};
+  let [y,mo]=t.slice(0,7).split("-").map(Number);let d=onDay(y,mo);
+  if(d<t){mo++;if(mo>12){mo=1;y++}d=onDay(y,mo)}return d}
 const nextT=it=>it.kind==="pre"?(it.next?(it.nextTime||""):(it.effTime||(!it.effFrom?it.lastTime||"":""))):"";
 const t12=t=>{if(!t)return "";let [h,m]=t.split(":").map(Number);const ap=h>=12?"pm":"am";h=h%12||12;return h+":"+String(m).padStart(2,"0")+" "+ap};
 const when=it=>{const n=next(it);return n?fmtDate(n)+(nextT(it)?", "+t12(nextT(it)):""):"—"};
@@ -44,7 +47,7 @@ J.act("telEdit",el=>{const raw=el.dataset.x||"";let i=items().find(x=>x.id===raw
    ${J.billDivField(i.div)}${fld("Name / user",`<input name="name" value="${esc(i.name)}">`)}${fld("Mobile / broadband / account number",`<input name="no" value="${esc(i.no)}">`)}${fld("Provider",`<input name="provider" value="${esc(i.provider)}" placeholder="Jio, Airtel, BSNL…">`)}
    ${fld("Type",`<select name="kind">${opt("pre","Mobile · prepaid")}${opt("post","Mobile · postpaid")}${opt("bb","Broadband")}${opt("fibre","Home fibre / Wi-Fi")}</select>`)}
    ${fld("Plan name",`<input name="plan" value="${esc(i.plan)}" placeholder="e.g. ₹349 · 28 days">`)}${fld("Plan amount ₹",`<input name="amt" type="number" step="any" min="0" value="${esc(i.amt)}">`)}
-   ${fld("Prepaid: validity (days)",`<input name="validity" type="number" min="0" value="${esc(i.validity)}">`)}${fld("Postpaid / broadband / fibre: bill due day of month (1–28)",`<input name="dueDay" type="number" min="0" max="28" value="${esc(i.dueDay)}">`)}
+   ${fld("Prepaid: validity (days)",`<input name="validity" type="number" min="0" value="${esc(i.validity)}">`)}${fld("Postpaid / broadband / fibre: bill due day of month (1–31; a shorter month uses its last day)",`<input name="dueDay" type="number" min="0" max="31" value="${esc(i.dueDay)}">`)}
    ${fld("Last recharge / last bill date",`<input name="last" type="date" value="${esc(i.last)}">`)}${fld("Recharge time (optional)",`<input name="lastTime" type="time" value="${esc(i.lastTime||"")}">`)}${fld("Plan starts on (blank = recharge date; later if it queues after the old plan)",`<input name="effFrom" type="date" value="${esc(i.effFrom||"")}">`)}${fld("Plan start time (optional)",`<input name="effTime" type="time" value="${esc(i.effTime||"")}">`)}${fld("Expiry date override (blank = calculate)",`<input name="next" type="date" value="${esc(i.next)}">`)}${fld("Expiry time override (optional)",`<input name="nextTime" type="time" value="${esc(i.nextTime||"")}">`)}
    ${fld("Remind before (days)",`<input name="remind" type="number" min="0" value="${esc(i.remind??3)}">`)}${fld("Data needed per day, GB (for plan suggestions; 0 = voice only)",`<input name="needGB" type="number" step="any" min="0" value="${esc(i.needGB??"")}">`)}${fld("Active",`<select name="active"><option value="1" ${i.active!==false?"selected":""}>Yes</option><option value="0" ${i.active===false?"selected":""}>No (stop reminders)</option></select>`)}
   </div>${fld("Plan benefits (data, calls, SMS, OTT, speed…)",`<textarea name="benefits" rows="3">${esc(i.benefits)}</textarea>`)}`,
