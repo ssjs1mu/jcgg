@@ -160,6 +160,8 @@ async function persLines(lines,charges,div){const by={};
   for(const l of charges){by["Delivery & Fees"]??={amt:0};by["Delivery & Fees"].amt=r2(by["Delivery & Fees"].amt+l.total)}
   const L=[];for(const [cat,x] of Object.entries(by))if(x.amt)L.push({a:await ledgerIn(`${DN[div]} Shopping · ${cat}`,"expense",div),dr:x.amt,cr:0});return L}
 const baseVendor=b=>b.vendorName||"Supplier";
+/* Stock side of a supplier bill: one debit per item's sub-category ledger + micro-category (expense tree); items not yet placed stay on Kitchen Purchases. Total is kept exactly. */
+async function stockDr(stock,tot){const h=J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch");const L=J._et&&stock&&stock.length?J._et.purchDebits(stock,id=>J.get("items",id),h,true,tot):[];return L.length?L:[{a:h,dr:tot,cr:0}]}
 async function saveBill(b){const id="bill-"+(b.invNo||uid()).replace(/[^\w-]/g,"");const div=b.div||"jcgg";const pers=div!=="jcgg";
   const vend=pers?await ledgerIn(`${baseVendor(b)} (${DN[div]})`,"vendor",div):await vendorId(b);
   let file=null;try{file=await J.fileSave(b.file,"files")}catch(e){console.warn("bill file",e)}
@@ -167,7 +169,7 @@ async function saveBill(b){const id="bill-"+(b.invNo||uid()).replace(/[^\w-]/g,"
   if(!pers)for(const l of [...b.lines,...b.charges]){const m=l.map;if(m.kind==="exp"){const nm=EXP.find(e=>e[0]===m.exp)?.[1]||"Miscellaneous Kitchen Expenses";exp[m.exp]=(exp[m.exp]||{n:nm,amt:0});exp[m.exp].amt=r2(exp[m.exp].amt+l.total);continue}
     let item=m.item;if(item==="new"){const nm=(m.newName||l.desc).replace(/\s+/g," ").trim();const ex=matchItem(nm);item=ex?.id||uid();if(!ex){NEWN.push(nm);await J.store.put("items",{id:item,name:nm,cat:m.cat,sub:(m.sub||"").trim(),unit:m.unit,reorder:0,gst:0,shelf:0,vendor:vend,img:"",veg:true,active:true,src:"bill"})}}
     const q=r3(m.stockQty??(l.qty*(m.perPack||1)))||l.qty;stock.push({item,qty:q,rate:r2(l.total/q),gst:0,batch:"BILL-"+(b.invNo||id).slice(-8)+"-"+(stock.length+1),exp:"",desc:l.desc});stockTotal=r2(stockTotal+l.total)}
-  const L=[];if(pers)L.push(...await persLines(b.lines,b.charges,div));else{if(stockTotal)L.push({a:J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch"),dr:stockTotal,cr:0});
+  const L=[];if(pers)L.push(...await persLines(b.lines,b.charges,div));else{if(stockTotal)L.push(...await stockDr(stock,stockTotal));
   for(const [sys,e] of Object.entries(exp)){const hp=sys==="subs"?await hpPlus(vend):null;L.push(hp?{a:hp.a,dr:e.amt,cr:0,s:hp.s}:{a:await J.ensureAcc(e.n,"expense",sys),dr:e.amt,cr:0})}}
   const tot=r2(L.reduce((s,l)=>s+l.dr,0));L.push({a:vend,dr:0,cr:tot});
   const moveId=stock.length?"mv-"+id:"";
@@ -188,7 +190,7 @@ J.billSetDiv=async(billId,div)=>{const b0=J.get("bills",billId);if(!b0||!/^(jcgg
       const src=snap?snap.lines:lines;patchL=src.map(l=>l.map?.kind==="pers"?{...l,map:/fee|shipping|delivery|handling|charge/i.test(l.desc||"")?{kind:"exp",exp:"delivch"}:{kind:"stock"}}:l);
       if(snap&&snap.stock?.length){stock=snap.stock;moveId=snap.moveId||("mv-"+b.id)}else{stock=[];moveId=""}
       const sTot=r2(patchL.filter(l=>l.map.kind==="stock").reduce((s,l)=>s+l.total,0)),ex2={};for(const l of patchL)if(l.map.kind==="exp")ex2[l.map.exp]=r2((ex2[l.map.exp]||0)+l.total);
-      if(sTot)L.push({a:J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch"),dr:sTot,cr:0});
+      if(sTot)L.push(...await stockDr(stock,sTot));
       for(const [k,amt] of Object.entries(ex2))L.push({a:await J.ensureAcc(EXP.find(e=>e[0]===k)?.[1]||"Miscellaneous Kitchen Expenses","expense",k),dr:amt,cr:0});
       if(moveId&&stock.length)await J.store.put("moves",{id:moveId,type:"purchase",date:b.date,m:(b.date||"").slice(0,7),vendor:vend,inv:b.invNo,due:"",paid:"",lines:stock.map(s=>({item:s.item,qty:s.qty,rate:s.rate,gst:0,batch:"BILL-"+(b.invNo||b.id).slice(-8),exp:""})),note:"From bill "+b.invNo,vid:b.vid,billId:b.id,createdAt:Date.now()})}
     const tot=r2(L.reduce((s,l)=>s+l.dr,0));L.push({a:vend,dr:0,cr:tot});const v=J.allRaw("vouchers").find(x=>x.id===b.vid);
@@ -290,7 +292,7 @@ J.billsFeeFix=async(dry)=>{const out=[];let changed=0;const FEE=/fee|shipping|de
     const lines=[...(b.lines||[]),...add];let L=[];
     if(pers){const isCh=l=>FEE.test(l.desc||"");L=await persLines(lines.filter(l=>!isCh(l)),lines.filter(isCh),b.div)}
     else{const sTot=r2(lines.filter(l=>l.map?.kind==="stock").reduce((s,l)=>s+l.total,0)),ex={};for(const l of lines)if(l.map?.kind==="exp")ex[l.map.exp]=r2((ex[l.map.exp]||0)+l.total);
-      if(sTot)L.push({a:J.sysAcc("purch")?.id||await J.ensureAcc("Kitchen Purchases (Raw Material)","expense","purch"),dr:sTot,cr:0});
+      if(sTot)L.push(...await stockDr(J.get("moves",b.moveId||("mv-"+b.id))?.lines||[],sTot));
       for(const [k,amt] of Object.entries(ex))L.push({a:await J.ensureAcc(EXP.find(e=>e[0]===k)?.[1]||"Miscellaneous Kitchen Expenses","expense",k),dr:amt,cr:0})}
     const tot=r2(L.reduce((s,l)=>s+l.dr,0));L.push({a:b.vendor,dr:0,cr:tot});const v=J.allRaw("vouchers").find(x=>x.id===b.vid);
     if(v)await J.postVoucher({...v,id:v.id,lines:L,party:b.vendor,narr:v.narr});
