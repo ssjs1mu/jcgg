@@ -36,7 +36,10 @@ function ledgerOf(x){if(x.acc&&J.get("accounts",x.acc))return x.acc;
   return ""}
 const ccOf=L=>ccDocs().find(m=>m.ledger===L)||null;
 /* ---------- merchant → ledger (the same rules the statement uses) ---------- */
-function ruleOf(desc){const K=C();const R=J.get("meta","maprules")?.rules||{};const key=K.mkey?K.mkey(desc):"";const r=(key&&R[key])||(K.mkeyOld&&R[K.mkeyOld(desc)])||null;
+/* alerts show the payee only as a masked UPI id ("UPI 1234 okbank"): those keep their own key, digits included */
+const vpaKey=d=>{const m=String(d||"").trim().match(/^UPI\s+([A-Za-z0-9]{3,6})\s+([a-z][a-z0-9]{1,14})$/);return m?"vpa:"+m[1].toLowerCase()+"@"+m[2].toLowerCase():""};
+J._ubVpaKey=vpaKey;
+function ruleOf(desc){const K=C();const R=J.get("meta","maprules")?.rules||{};const vk=vpaKey(desc);if(vk&&R[vk]&&(R[vk].a||R[vk].own==="per"))return R[vk];if(vk)return null;const key=K.mkey?K.mkey(desc):"";const r=(key&&R[key])||(K.mkeyOld&&R[K.mkeyOld(desc)])||null;
   if(r&&(r.a||r.own==="per"))return r;const sv=J.svcMatch?.(desc);if(sv&&J.get("accounts",sv.a))return {a:sv.a,s:sv.svc,own:"biz",by:"connection"};
   if(/forex|mark-?up/i.test(desc)){const fx=J.all("accounts").find(a=>/forex markup/i.test(a.name));if(fx)return {a:fx.id,own:"biz"}}
   return null}
@@ -77,18 +80,24 @@ J.alertIngest=async list=>{if(J.readOnly?.())throw new Error("Read-only login");
   await save({...D,items});J._ccPlanCache=null;try{J.render()}catch(e){}return rep};
 /* ---------- statement uploaded: match, overwrite, flag ---------- */
 J._ubOnStmt=async(c,per)=>{const s=c?.stmts?.[per];const L=c?.ledger;if(!s||!L)return;const D=doc();const items=arr(D.items).slice();let ch=false;
-  const from=s.from||addD(s.date,-35),to=s.to||s.date;const used=new Set();
+  const from=s.from||addD(s.date,-35),to=s.to||s.date;const used=new Set();const learn=[];
   for(let i=0;i<items.length;i++){const it=items[i];if(it.acc!==L||!["posted","notOnStmt"].includes(it.state))continue;if(it.d<addD(from,-3)||it.d>addD(to,3))continue;
     const v=J.get("vouchers",it.vid);if(!v){items[i]={...it,state:"removed",note:"Entry deleted"};ch=true;continue}
     const cand=arr(s.tx).map((t,ix)=>({t,ix})).filter(({t,ix})=>!used.has(ix)&&!!t.cr===(it.dir==="in")&&days(t.d,it.d)<=4);
     let hit=cand.find(({t})=>Math.abs(t.amt-it.amt)<0.011);
     if(!hit)hit=cand.find(({t})=>Math.abs(t.amt-it.amt)<=Math.max(2,it.amt*0.025)&&(C().mkey?C().mkey(t.desc).slice(0,6)===C().mkey(it.desc).slice(0,6):false));
     if(hit){used.add(hit.ix);const t=hit.t;const amt=r2(t.amt);
-      const lines=v.lines.map(l=>({...l,dr:l.dr>0?amt:0,cr:l.cr>0?amt:0,n:l.a===L?t.desc:l.n}));
+      /* an entry still waiting in "to classify" takes the ledger the statement line maps to */
+      let re=null;const oth=v.lines.find(l=>l.a!==L);const sr=ruleOf(t.desc||"");if(sr&&!sr.by)learn.push([it.desc,sr,t.desc]);if(oth&&kind(oth.a)==="suspense"){const r=sr;if(r?.own==="per")re={a:await J.ensureAcc("Owner's drawings – personal card spends","capital"),s:""};else if(r?.a&&kind(r.a)!=="suspense")re={a:r.a,s:r.s||""}}
+      const lines=v.lines.map(l=>{const b={...l,dr:l.dr>0?amt:0,cr:l.cr>0?amt:0,n:l.a===L?t.desc:l.n};if(re&&l.a!==L){b.a=re.a;if(re.s)b.s=re.s;else delete b.s}return b});
       await J.postVoucher({...v,id:v.id,noTwin:true,date:t.d,lines,narr:"Card …"+c.last4+" · "+t.desc,ref:per,f:{...(v.f||{}),stmt:per,...(it.amt!==amt?{alertAmt:it.amt}:{})}});
-      items[i]={...it,state:"billed",per,stmtAmt:amt,stmtD:t.d,note:it.amt!==amt?"Statement amount "+inr.format(amt)+" replaced alert "+inr.format(it.amt):"Matched to statement "+per};ch=true;continue}
+      items[i]={...it,state:"billed",per,stmtAmt:amt,stmtD:t.d,note:(it.amt!==amt?"Statement amount "+inr.format(amt)+" replaced alert "+inr.format(it.amt):"Matched to statement "+per)+(re?" · mapped from statement":"")};ch=true;continue}
     if(it.d<=addD(to,-2)&&it.d>=from){items[i]={...it,state:"notOnStmt",per,note:"Not on statement "+per+" — check (failed / reversed?)"};ch=true}}
-  if(ch)await save({...D,items});J._ccPlanCache=null};
+  if(ch)await save({...D,items});
+  /* the alert names the payee only by a masked UPI id: remember which merchant it was, so the next alert from it maps by itself */
+  if(learn.length){const RR={...(J.get("meta","maprules")?.rules||{})};let n=0;for(const [ad,r,sd] of learn){const k=vpaKey(ad);if(!k||RR[k])continue;RR[k]={a:r.a||"",s:r.s||"",own:r.own||"biz",label:("Alert "+ad+" = "+sd).slice(0,60),at:Date.now()};n++}
+    if(n){const dd={id:"maprules",kind:"maprules",rules:RR,at:Date.now()};await J.store.put("meta",dd);try{S.c.meta.set("maprules",dd)}catch(e){}}}
+  J._ccPlanCache=null};
 /* ---------- wallet sheet row confirms an alert entry ---------- */
 J._ubConfirm=async(vid,row)=>{const D=doc();const items=arr(D.items).slice();const i=items.findIndex(x=>x.vid===vid);if(i<0)return;items[i]={...items[i],state:"billed",per:"sheet",note:"Confirmed by wallet sheet"+(row?.desc?" · "+String(row.desc).slice(0,40):"")};await save({...D,items})};
 J._ubIsAlert=v=>isAlertV(v);
