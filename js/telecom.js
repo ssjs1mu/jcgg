@@ -2,7 +2,8 @@
    amount, validity, benefits, last recharge and NEXT recharge / bill date. Connections come from the Mobile recharge and Broadband ledgers
    (Accounts → Categories → Connections); a connection with no plan yet is listed with "Set plan". Prepaid: next = last recharge + validity days.
    Postpaid / broadband / fibre: next = the monthly bill due day. Home reminders appear `remind` days before the date (and when overdue).
-   Stored in meta/telecom; it posts nothing — payments are still entered as usual and tagged to the connection. */
+   Stored in meta/telecom; it posts nothing — payments are still entered as usual and tagged to the connection.
+   Postpaid / broadband / fibre bills (PDF + bill date, cycle, amount, due) are kept per connection in meta/telbill-<id>: Bills button on each row. */
 (()=>{
 const J=window.J,{esc,fmtDate,today,money0,toast,fld}=J;
 const arr=x=>Array.isArray(x)?x:[];
@@ -36,7 +37,7 @@ function vTel(){const R=rows();const set=R.filter(r=>r.it&&r.it.active!==false);
   const cnt=k=>set.filter(r=>r.it.kind===k).length;
   const body=R.map(r=>{const i=r.it,c=r.c;if(!i)return `<tr class="muted"><td><b>${esc(c.name)}</b></td><td class="mono">${esc(c.no||"")}</td><td>${esc(c.provider||"")}</td><td>${esc(KIND[guessKind(c)])}?</td><td colspan="7">No plan or date set</td><td>${J.readOnly?.()?"":`<button class="btn small primary" data-a="telEdit" data-x="new:${esc(c.id)}">Set plan</button>`}</td></tr>`;
     const n=next(i),d=left(i);const ro=J.readOnly?.();
-    return `<tr${i.active===false?' class="muted"':""}><td><b>${esc(i.name||"")}</b></td><td class="mono">${esc(i.no||"")}</td><td>${esc(i.provider||"")}</td><td>${esc(KIND[i.kind]||"")}</td><td>${esc(i.plan||"")}</td><td class="num">${i.amt?money0(i.amt):""}</td><td>${i.kind==="pre"?(+i.validity?i.validity+" days":""):(i.dueDay?"Day "+i.dueDay+" monthly":"")}</td><td style="max-width:240px;white-space:normal">${esc(i.benefits||"")}</td><td>${i.last?fmtDate(i.last)+(i.lastTime?", "+t12(i.lastTime):""):"—"}</td><td>${i.kind==="pre"&&i.effFrom&&i.effFrom!==i.last?fmtDate(i.effFrom)+(i.effTime?", "+t12(i.effTime):""):(i.kind==="pre"&&i.last?"Same day":"")}</td><td><b>${when(i)}</b> ${i.active===false?"":chip(d)}</td><td>${ro?"":`${i.kind==="pre"?`<button class="btn small" data-a="telDone" data-x="${esc(i.id)}" title="Record a recharge — it may be done days before the old plan ends">Recharged</button> `:""}<button class="btn small" data-a="telEdit" data-x="${esc(i.id)}">Edit</button>`}</td></tr>`}).join("");
+    return `<tr${i.active===false?' class="muted"':""}><td><b>${esc(i.name||"")}</b></td><td class="mono">${esc(i.no||"")}</td><td>${esc(i.provider||"")}</td><td>${esc(KIND[i.kind]||"")}</td><td>${esc(i.plan||"")}</td><td class="num">${i.amt?money0(i.amt):""}</td><td>${i.kind==="pre"?(+i.validity?i.validity+" days":""):(i.dueDay?"Day "+i.dueDay+" monthly":"")}</td><td style="max-width:240px;white-space:normal">${esc(i.benefits||"")}</td><td>${(()=>{const lb=i.kind!=="pre"?billsOf(i)[0]:null;return lb?fmtDate(lb.billDate)+" · "+money0(lb.amt):i.last?fmtDate(i.last)+(i.lastTime?", "+t12(i.lastTime):""):"—"})()}</td><td>${i.kind==="pre"&&i.effFrom&&i.effFrom!==i.last?fmtDate(i.effFrom)+(i.effTime?", "+t12(i.effTime):""):(i.kind==="pre"&&i.last?"Same day":"")}</td><td><b>${when(i)}</b> ${i.active===false?"":chip(d)}</td><td>${i.kind!=="pre"?`<button class="btn small" data-a="telBills" data-x="${esc(i.id)}" title="Bills of this connection, with their PDFs · upload a bill">Bills${billsOf(i).length?" ("+billsOf(i).length+")":""}</button> `:""}${ro?"":`${i.kind==="pre"?`<button class="btn small" data-a="telDone" data-x="${esc(i.id)}" title="Record a recharge — it may be done days before the old plan ends">Recharged</button> `:""}<button class="btn small" data-a="telEdit" data-x="${esc(i.id)}">Edit</button>`}</td></tr>`}).join("");
   return `<div class="filters"><span class="hint">${set.length} connection${set.length===1?"":"s"} with plan · ${cnt("pre")} prepaid · ${cnt("post")} postpaid · ${cnt("bb")} broadband · ${cnt("fibre")} fibre${miss?` · <b>${miss} without a plan</b>`:""}</span>${J.readOnly?.()?"":`<div class="row" style="margin-left:auto"><button class="btn primary w" data-a="telEdit" data-x="new:">+ New connection</button></div>`}</div>
   <div class="tbl-wrap"><table class="sheet"><thead><tr><th>Name</th><th>Number / ID</th><th>Provider</th><th>Type</th><th>Plan</th><th class="num">Plan ₹</th><th>Validity / bill day</th><th>Benefits</th><th>Last recharge / bill</th><th>Plan starts</th><th>Next expiry / due</th><th></th></tr></thead><tbody>${body||'<tr><td colspan="12" class="muted">No mobile or internet connections yet — add them in Accounts → Categories → Connections or use + New connection.</td></tr>'}</tbody></table></div>
   <p class="hint">Reminders show on Home ${""}before each next recharge / bill date (default 3 days) and when it is overdue. Prepaid: expiry = plan start (recharge date, or the later start you enter) + validity days; the time is kept where the operator gives one. Postpaid, broadband and fibre: the monthly bill day.</p>`}
@@ -64,9 +65,48 @@ J.act("telDone",el=>{const i=items().find(x=>x.id===el.dataset.x);if(!i)return;c
    onSubmit:async fd=>{const rd=fd.rd||today();let eff=rd,et=fd.rt||"";if(fd.mode==="stack"&&cur){eff=cur;et=curT||""}else if(fd.mode==="custom"){if(!fd.sd)return "Enter the start date.";eff=fd.sd;et=fd.st||""}
     const v=+fd.validity||+i.validity||28;const h=arr(i.hist).concat([{rd,rt:fd.rt||"",from:eff,ft:et,days:v,amt:+fd.amt||0,plan:fd.plan||"",exp:addD(eff,v)}]).slice(-24);
     const L=items().map(x=>x.id===i.id?{...x,last:rd,lastTime:fd.rt||"",effFrom:eff,effTime:et,next:"",nextTime:"",validity:v,amt:+fd.amt||x.amt,plan:String(fd.plan||"").trim()||x.plan,hist:h}:x);await save(L);toast("Recharge saved · expires "+fmtDate(addD(eff,v))+(et?", "+t12(et):""));J.render?.()}})});
+/* Bills for postpaid, broadband and fibre: one record per bill (bill date, cycle, amount payable, due date, account no.) with its PDF, kept in
+   meta/telbill-<connection id> (the PDF in its docs). It posts nothing: the payment on the bank / card statement is the expense, tagged to the connection.
+   Paid = a later bill shows the payment received, or a payment tagged to the connection (within ₹1) between the bill date and due + 20 days. */
+const bdoc=id=>J.get("meta","telbill-"+id);
+const billsOf=it=>arr(bdoc(it.id)?.bills).slice().sort((a,b)=>a.billDate<b.billDate?1:-1);
+const rr=n=>Math.round((+n||0)*100)/100;
+function paidInfo(it,b,list){const L=list||billsOf(it);const nx=L.filter(x=>x.billDate>b.billDate).sort((a,c)=>a.billDate<c.billDate?-1:1)[0];
+  if(!(+b.amt>0))return {st:"nil",txt:"Nothing to pay"};
+  if(nx&&+nx.payRecv>=+b.amt-1)return {st:"paid",txt:"Paid · shown on "+fmtDate(nx.billDate)+" bill"};
+  const end=addD(b.due||b.billDate,20);const v=J.all("vouchers").find(v=>v.date>=b.billDate&&v.date<=end&&arr(v.lines).some(l=>l.s===it.svc&&l.dr>0&&Math.abs(l.dr-b.amt)<=1));
+  if(v)return {st:"paid",txt:"Paid "+fmtDate(v.date)+(v.no?" · "+v.no:"")};
+  if(nx)return {st:"unk",txt:"Payment not seen"};
+  return b.due&&b.due<today()?{st:"over",txt:"Overdue since "+fmtDate(b.due)}:{st:"due",txt:"Due "+fmtDate(b.due)}}
+async function addBill(itId,rec,file){const it=items().find(x=>x.id===itId);if(!it)throw new Error("Connection not found");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(rec.billDate||""))throw new Error("Enter the bill date.");if(rec.amt===""||rec.amt==null||isNaN(+rec.amt))throw new Error("Enter the amount payable (0 for a nil bill).");
+  const id="telbill-"+it.id;if(!J.get("meta",id)){const d0={id,conn:it.id,bills:[],docs:[]};await J.store.put("meta",d0);J.S.c.meta.set(id,d0)}
+  const old=arr(J.get("meta",id).bills).find(x=>x.billDate===rec.billDate);if(old&&!rec.replace)return {dup:true,b:old};
+  let fid=old?.fid||"",fname=old?.fname||"";
+  if(file){await J.attachFiles("meta",id,[file],(it.name||it.no)+" bill "+fmtDate(rec.billDate));const dd=arr(J.get("meta",id)?.docs);fid=dd[dd.length-1]?.fid||"";fname=file.name}
+  const b={billDate:rec.billDate,from:rec.from||"",to:rec.to||"",amt:rr(rec.amt),charges:rec.charges===""||rec.charges==null?"":rr(rec.charges),payRecv:rec.payRecv===""||rec.payRecv==null?"":rr(rec.payRecv),due:rec.due||"",acct:String(rec.acct||"").trim(),note:String(rec.note||"").trim(),fid,fname,at:Date.now(),by:J.S.me?.name||J.S.me?.email||""};
+  const cur=J.get("meta",id);const d={...cur,bills:[...arr(cur.bills).filter(x=>x.billDate!==b.billDate),b]};await J.store.put("meta",d);J.S.c.meta.set(id,d);
+  const lt=billsOf(it)[0];if(lt&&(!it.last||lt.billDate>=it.last)){const L=items().map(x=>x.id===it.id?{...x,last:lt.billDate}:x);await save(L)}
+  return {dup:false,b}}
+J.telBillAdd=addBill;J.telBills=id=>{const it=items().find(x=>x.id===id);return it?billsOf(it).map(b=>({...b,status:paidInfo(it,b).txt})):[]};
+const pdfBtn=(it,b)=>{if(!b.fid)return '<span class="muted">—</span>';const dd=arr(bdoc(it.id)?.docs);const i=dd.findIndex(x=>x.fid===b.fid);return i<0?'<span class="muted">—</span>':`<button type="button" class="linkbtn" data-a="fileView" data-src="rec" data-x="${esc("meta|telbill-"+it.id)}" data-i="${i}" title="${esc(b.fname||"Bill PDF")}">PDF</button>`};
+J.act("telBills",el=>{const it=items().find(x=>x.id===el.dataset.x);if(!it)return;const L=billsOf(it);const ro=J.readOnly?.();
+  const chipS=s=>s.st==="paid"?"ok":s.st==="over"?"bad":s.st==="due"?"warn":s.st==="nil"?"":"warn";
+  const rowsH=L.map(b=>{const s=paidInfo(it,b,L);return `<tr><td>${fmtDate(b.billDate)}</td><td>${b.from?fmtDate(b.from)+" – "+fmtDate(b.to):""}</td><td class="num">${money0(b.amt)}</td><td>${b.due?fmtDate(b.due):""}</td><td><span class="chip ${chipS(s)}">${esc(s.txt)}</span></td><td>${pdfBtn(it,b)}</td></tr>`}).join("");
+  const last=L[0];const guessDate=last?addD(last.billDate,30):"";
+  J.drawer({title:"Bills · "+(it.name||it.no),wide:true,submit:"Save bill",body:`<div class="tbl-wrap" style="max-height:44vh"><table class="sheet"><thead><tr><th>Bill Date</th><th>Bill Cycle</th><th class="num">Amount Payable</th><th>Due Date</th><th>Status</th><th>Bill</th></tr></thead><tbody>${rowsH||'<tr><td colspan="6" class="muted">No bills uploaded yet.</td></tr>'}</tbody></table></div>
+   ${ro?"":`<h3 style="margin:14px 0 6px">Upload Bill</h3><p class="hint" style="margin-top:0">Attach the bill PDF and enter the figures printed on it (or in its e-mail). A bill already saved for the same bill date is not added twice.</p><div class="form">
+   ${fld("Bill PDF",`<input type="file" name="billfile" accept="application/pdf,image/*">`)}${fld("Bill date",`<input name="billDate" type="date" value="${esc(guessDate)}">`)}${fld("Bill cycle from",`<input name="from" type="date">`)}${fld("Bill cycle to",`<input name="to" type="date">`)}
+   ${fld("Amount payable ₹ (0 for a nil bill)",`<input name="amt" type="number" step="any" min="0" value="${esc(it.amt||"")}">`)}${fld("Due date",`<input name="due" type="date">`)}${fld("Payment received shown on this bill ₹ (optional)",`<input name="payRecv" type="number" step="any" min="0">`)}${fld("Account number",`<input name="acct" value="${esc(last?.acct||"")}">`)}${fld("Replace a bill already saved for this date",`<select name="replace"><option value="">No</option><option value="1">Yes</option></select>`)}</div>`}
+   <p class="hint">${esc(KIND[it.kind]||"")} · ${esc(it.provider||"")} ${esc(it.no||"")}. Bills are kept for reference and reminders; the payment from the bank or card statement is the expense, tagged to this connection.</p>`,
+   onSubmit:ro?null:async(fd,f)=>{const file=f.querySelector('input[name="billfile"]')?.files?.[0]||null;if(!file)return "Choose the bill PDF.";
+    const r=await addBill(it.id,{billDate:fd.billDate,from:fd.from,to:fd.to,amt:fd.amt,due:fd.due,payRecv:fd.payRecv,acct:fd.acct,replace:!!fd.replace},file);
+    if(r.dup)return "A bill dated "+fmtDate(fd.billDate)+" is already saved. Choose Replace = Yes to change it.";toast("Bill saved · "+fmtDate(r.b.billDate)+" · "+money0(r.b.amt));J.render?.()}})});
 // Home reminders
 J.telAlerts=()=>{const out=[];const t=today();let nop=0;
-  for(const i of items().filter(x=>x.active!==false)){const n=next(i);if(!n){nop++;continue}const d=left(i);if(d<=(i.remind??3)){const w=i.kind==="pre"?"recharge":"bill";
+  for(const i of items().filter(x=>x.active!==false)){const lb=i.kind!=="pre"?billsOf(i)[0]:null;const ps=lb?paidInfo(i,lb):null;
+    if(ps&&(ps.st==="due"||ps.st==="over")&&lb.due){const d=diff(t,lb.due);if(d<=Math.max(i.remind??3,7)){out.push({lvl:d<0?"bad":d<=1?"crit":"warn",text:(i.name||i.no)+(i.no&&i.name?" ("+i.no+")":"")+" "+(KIND[i.kind]||"").toLowerCase()+" — bill of "+fmtDate(lb.billDate)+" "+money0(lb.amt)+(d<0?" overdue since ":d===0?" due today ":" due ")+fmtDate(lb.due),go:"dues",tab:"tel",d:lb.due,amt:lb.amt,nm:(i.name||i.no)+" bill"})}continue}
+    const n=next(i);if(!n){nop++;continue}const d=left(i);if(d<=(i.remind??3)){const w=i.kind==="pre"?"recharge":"bill";
     out.push({lvl:d<0?"bad":d<=1?"crit":"warn",text:(i.name||i.no)+(i.no&&i.name?" ("+i.no+")":"")+" "+(KIND[i.kind]||"").toLowerCase()+" — "+w+(d<0?" overdue since ":d===0?" due today ":" due ")+fmtDate(n)+(nextT(i)?", "+t12(nextT(i)):"")+(i.plan?" · "+i.plan:"")+(i.amt?" · "+money0(i.amt):""),go:"dues",tab:"tel",d:n,amt:null,nm:(i.name||i.no)+" "+w})}}
   const miss=conns().filter(c=>!items().some(i=>i.svc===c.id)).length+nop;
   if(miss)out.push({lvl:"warn",text:miss+" mobile / broadband connection"+(miss===1?" has":"s have")+" no plan or next recharge date — set them in Mobile & internet",go:"dues",tab:"tel",d:t,amt:null,nm:"Mobile & internet plans"});
