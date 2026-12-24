@@ -73,6 +73,7 @@ const billsOf=it=>arr(bdoc(it.id)?.bills).slice().sort((a,b)=>a.billDate<b.billD
 const rr=n=>Math.round((+n||0)*100)/100;
 function paidInfo(it,b,list){const L=list||billsOf(it);const nx=L.filter(x=>x.billDate>b.billDate).sort((a,c)=>a.billDate<c.billDate?-1:1)[0];
   if(!(+b.amt>0))return {st:"nil",txt:"Nothing to pay"};
+  if(b.paid&&b.paid.date)return {st:"paid",txt:"Paid "+fmtDate(b.paid.date)+(b.paid.by?" · "+b.paid.by:"")};
   if(nx&&+nx.payRecv>=+b.amt-1)return {st:"paid",txt:"Paid · shown on "+fmtDate(nx.billDate)+" bill"};
   if(nx&&nx.payRecv===""&&+nx.amt<=+b.amt+1)return {st:"paid",txt:"Paid · no arrears on "+fmtDate(nx.billDate)+" bill"};
   const end=addD(b.due||b.billDate,20);const v=J.all("vouchers").find(v=>v.date>=b.billDate&&v.date<=end&&arr(v.lines).some(l=>l.s===it.svc&&l.dr>0&&Math.abs(l.dr-b.amt)<=1));
