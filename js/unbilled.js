@@ -36,8 +36,8 @@ function ledgerOf(x){if(x.acc&&J.get("accounts",x.acc))return x.acc;
   return ""}
 const ccOf=L=>ccDocs().find(m=>m.ledger===L)||null;
 /* ---------- merchant → ledger (the same rules the statement uses) ---------- */
-/* alerts show the payee only as a masked UPI id ("UPI 1234 okbank"): those keep their own key, digits included */
-const vpaKey=d=>{const m=String(d||"").trim().match(/^UPI\s+([A-Za-z0-9]{3,6})\s+([a-z][a-z0-9]{1,14})$/);return m?"vpa:"+m[1].toLowerCase()+"@"+m[2].toLowerCase():""};
+/* alerts show the payee only as a masked UPI id ("UPI 1234@okbank"): those keep their own key, digits included */
+const vpaKey=d=>{const m=String(d||"").trim().match(/^UPI\s+([A-Za-z0-9]{3,6})[\s@]([a-z][a-z0-9]{1,14})$/);return m?"vpa:"+m[1].toLowerCase()+"@"+m[2].toLowerCase():""};
 J._ubVpaKey=vpaKey;
 function ruleOf(desc){const K=C();const R=J.get("meta","maprules")?.rules||{};const vk=vpaKey(desc);if(vk&&R[vk]&&(R[vk].a||R[vk].own==="per"))return R[vk];if(vk)return null;const key=K.mkey?K.mkey(desc):"";const r=(key&&R[key])||(K.mkeyOld&&R[K.mkeyOld(desc)])||null;
   if(r&&(r.a||r.own==="per"))return r;const sv=J.svcMatch?.(desc);if(sv&&J.get("accounts",sv.a))return {a:sv.a,s:sv.svc,own:"biz",by:"connection"};
@@ -120,10 +120,10 @@ const ledgers=()=>{const cc=ccDocs().map(m=>m.ledger).filter(Boolean);const card
   const seen=J.divsSeen?J.divsSeen():null;const vis=a=>!seen||!J.divOf||seen.has(J.divOf(a));
   return [...cards.sort((a,b)=>(cc.includes(b.id)-cc.includes(a.id))||a.name.localeCompare(b.name)),...wal.sort((a,b)=>a.name.localeCompare(b.name))].filter(vis)};
 function entriesOf(L,cy){const D=doc();const byV=new Map(arr(D.items).filter(i=>i.vid).map(i=>[i.vid,i]));
-  const pend=new Set(arr(D.items).filter(i=>i.acc===L&&i.vid&&["posted","notOnStmt"].includes(i.state)).map(i=>i.vid));
+  const pend=new Set(kind(L)==="card"?arr(D.items).filter(i=>i.acc===L&&i.vid&&["posted","notOnStmt"].includes(i.state)).map(i=>i.vid):[]);
   return posts(L).filter(p=>p.date>=cy.from||pend.has(p.v.id)).map(p=>{const v=p.v;const o=v.lines.find(l=>l.a!==L)||{};const it=byV.get(v.id);
     const src=it?"Alert":/^cct-|^cc-p-/.test(v.id)?"Statement":v.imp?"Statement":v.src?.label||"Entry";
-    const pay=p.dr>0&&(isPayDesc(v.narr+" "+(v.lines.find(l=>l.a===L)?.n||""))||["bank","cash"].includes(kind(o.a))||v.type==="payment"&&kind(L)==="card");
+    const pay=p.dr>0&&(isPayDesc(v.narr+" "+(v.lines.find(l=>l.a===L)?.n||""))||["bank","cash"].includes(kind(o.a))||kind(L)==="wallet"&&kind(o.a)==="card"||v.type==="payment"&&kind(L)==="card");
     return {p,v,o,it,src,pay,cls:kind(o.a)==="suspense"}}).sort((a,b)=>a.p.date.localeCompare(b.p.date))}
 const short=a=>{const x=J.get("accounts",a);if(!x)return "";const n=String(x.name||"");const d=n.match(/(\d{4})\s*$/);const t=x.kind==="card"?(/pay\s*later/i.test(n)?"PL":"CC"):x.kind==="wallet"?"WL":"";return d?t+" "+d[1]:n};
 const drcr=(v,neg)=>{const x=r2(v);if(!x)return "—";const cr=neg?x>0:x<0;return `<span style="color:${cr?"#c0392b":"#1f5fa8"}">${inr.format(Math.abs(x))} ${cr?"Cr":"Dr"}</span>`};
