@@ -21,8 +21,8 @@ function items(){const L=[],t=today(),fy=J.fyOf(t).start;
   const bills=new Set(J.all("bills").filter(b=>b.file||b.fileName).map(b=>b.vid).filter(Boolean));
   for(const a of J.all("accounts").filter(a=>a.kind==="vendor"&&a.active!==false)){let adv=r2(J.balanceOf(a.id));if(adv<=1)continue;
     const pays=J.all("vouchers").filter(v=>v.date>=fy&&(v.lines||[]).some(l=>l.a===a.id&&l.dr>0)&&v.type!=="purchase").sort((x,y)=>y.date.localeCompare(x.date));
-    for(const v of pays){if(adv<=0.5)break;const amt=r2(v.lines.filter(l=>l.a===a.id).reduce((s,l)=>s+l.dr,0));adv=r2(adv-amt);
-      L.push({date:v.date,area:"Bill awaited",pri:2,amt,what:`Paid ${inr(amt)} to <b>${esc(a.name)}</b> (${esc(v.no||"")}) — no bill booked yet. Upload the invoice so the stock and expense go to the right heads.`,act:btn("billUpload","Upload bill","","primary w")+J.docsBtn("vouchers",v,a.name)})}}
+    for(const v of pays){if(adv<=0.5)break;const amt=r2(v.lines.filter(l=>l.a===a.id).reduce((s,l)=>s+l.dr,0)),pend=r2(Math.min(amt,adv));adv=r2(adv-amt);
+      L.push({date:v.date,area:"Bill awaited",pri:2,amt,what:`Paid ${inr(amt)} to <b>${esc(a.name)}</b> (${esc(v.no||"")}) — ${pend<amt-0.5?inr(pend)+" of it has":"has"} no bill booked yet (ledger Dr ${inr(r2(J.balanceOf(a.id)))}). Upload the invoice so the stock and expense go to the right heads.`,act:btn("billUpload","Upload bill","","primary w")+J.docsBtn("vouchers",v,a.name)})}}
   // purchases with no bill file
   // online-store / supplier purchases with no bill file — one row per vendor per day (cash market buys need no bill)
   if(J.baData)for(const d of J.baData(fy)){if(/cash|local market/i.test(d.a.name))continue;const by={};for(const m of d.miss)(by[m.v.date]=by[m.v.date]||[]).push(m);
