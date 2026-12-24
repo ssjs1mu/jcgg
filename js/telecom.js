@@ -13,7 +13,7 @@ const items=()=>arr(doc().items);
 async function save(it){const d={...doc(),id:"telecom",items:it};await J.store.put("meta",d);J.S.c.meta.set("telecom",d)}
 const addD=(d,n)=>{const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const diff=(a,b)=>Math.round((new Date(b+"T00:00:00Z")-new Date(a+"T00:00:00Z"))/864e5);
-const isTel=a=>a.kind==="expense"&&/mobile|recharge|broadband|wi-?fi|internet|fib(er|re)|cable|telecom/i.test(a.name||"")&&!/software|pos|petpooja/i.test(a.name||"");
+const isTel=a=>a.kind==="expense"&&/mobile|recharge|broadband|wi-?fi|internet|fib(er|re)|cable|telecom/i.test(a.name||"")&&!/software|pos|petpooja|accessor|computer|handset|repair/i.test(a.name||"");
 const conns=()=>J.all("accounts").filter(isTel).flatMap(a=>arr(a.svc).filter(c=>c.active!==false).map(c=>({...c,led:a.id,ledName:a.name})));
 const guessKind=c=>/broadband|fib|wi-?fi|\b0\d{2}[- ]?\d{6,8}\b|^\d{3}-\d{6,}/i.test((c.ledName||"")+" "+(c.no||""))||/^0\d{2}-/.test(c.no||"")?"bb":"pre";
 // prepaid: expiry = effective-from (date + optional time) + validity days; effective-from defaults to the recharge date. An entered "Next date" overrides.
