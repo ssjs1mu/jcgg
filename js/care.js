@@ -51,6 +51,8 @@ function maskStaff(s){const H=J.H;const st=(H?.stints?.(s)||[]).map(x=>({join:x.
     kyc:kycDocs(s).map(d=>({fid:d.fid,col:"ccfiles",name:d.name||"",type:d.type||"",of:d.of||1,thumb:d.thumb||"",pages:d.pages||0,cat:d.cat||"",at:d.at||0}))}}
 const payStatus=m=>{const p=J.get("payroll",m)||{};const st=String(p.status||"").toUpperCase();if(Object.keys(p.paid||{}).length||J.get("vouchers","salpre-"+m))return "PAID";return ["PROCESSED","LOCKED","PAID"].includes(st)?st:"DRAFT"};
 J.payStatus=payStatus;
+/* compare without the save time and without minding the order of the fields: only a real change is saved again */
+const same=o=>JSON.stringify(o,(k,v)=>k==="syncedAt"?undefined:v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(x=>[x,v[x]])):v);
 let busy=false,lastSig="";
 async function ccSync(){if(busy||!S.ready||J.limited()||J.isCC()||!isAdmin()||S.mode!=="cloud")return;const staff=J.staffList?.(true)||[];
   const want=staff.map(maskStaff);const months=[...new Set([...J.all("payroll").map(p=>p.id),J.monthId(0),J.monthId(-1)])].filter(m=>/^\d{4}-\d{2}$/.test(m));
@@ -59,7 +61,7 @@ async function ccSync(){if(busy||!S.ready||J.limited()||J.isCC()||!isAdmin()||S.
       // copy KYC scans the role is allowed to open
       for(const d of w.kyc){if(cur&&arr(cur.kyc).some(x=>x.fid===d.fid))continue;try{const parts=await J.fetchWhere("files","fid",d.fid);for(const p of parts)await J.store.put("ccfiles",{id:p.id,fid:p.fid,i:p.i,of:p.of,data:p.data})}catch(e){console.warn("kyc copy",e)}}
       for(const d of arr(cur?.kyc))if(!w.kyc.some(x=>x.fid===d.fid))await J.fileDrop({fid:d.fid,col:"ccfiles"}).catch(()=>{});
-      if(!cur||JSON.stringify(c0)!==JSON.stringify(w0))await J.store.put("staffcc",{...w,syncedAt:Date.now()})}
+      if(!cur||same(c0)!==same(w0))await J.store.put("staffcc",{...w,syncedAt:Date.now()})}
     for(const c of J.all("staffcc"))if(!want.some(w=>w.id===c.id)){for(const d of arr(c.kyc))await J.fileDrop({fid:d.fid,col:"ccfiles"}).catch(()=>{});await J.store.del("staffcc",c.id)}
     for(const m of months){const st=payStatus(m);if(J.get("paystatus",m)?.status!==st)await J.store.put("paystatus",{id:m,status:st,at:Date.now(),by:S.me.email})}
     lastSig=sig}catch(e){console.warn("cc sync",e)}finally{busy=false}}

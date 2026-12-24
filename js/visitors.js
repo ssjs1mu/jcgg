@@ -53,7 +53,7 @@
   function mount() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const w = document.createElement('div'); w.id = 'jcvc';
-    w.innerHTML = '<div class="pan"><div class="mut" id="jcvcHead">Loading…</div><h6>Where visitors came from</h6><table id="jcvcPlaces"></table><h6>Daily quota used (free plan)</h6><div id="jcvcQuota"></div><div class="mut" style="font-size:9.5px;margin-top:4px">Counts only; no IP address is stored. Quota is counted in-app.</div></div>' +
+    w.innerHTML = '<div class="pan"><div class="mut" id="jcvcHead">Loading…</div><h6>Where visitors came from</h6><table id="jcvcPlaces"></table><h6>Daily quota used (free plan)</h6><div id="jcvcQuota"></div><div class="mut" style="font-size:9.5px;margin-top:4px">Counts only; no IP address is stored. Database use is counted by the app.</div></div>' +
       '<div class="pill" role="button" tabindex="0" aria-label="Visitors"><span class="n" id="jcvcN">…</span><span class="l">visitors</span></div>';
     document.body.appendChild(w);
     const toggle = () => { w.classList.toggle('open'); if (w.classList.contains('open')) refresh(true); };
@@ -62,10 +62,11 @@
     document.addEventListener('click', (e) => { if (!w.contains(e.target)) w.classList.remove('open'); });
     return w;
   }
-  let last = 0;
+  let last = 0, lastG = null;
   const bar = (p) => '<div class="qb"><i class="' + (p >= 80 ? 'h' : p >= 50 ? 'w' : '') + '" style="width:' + Math.min(100, p) + '%"></i></div>';
   async function refresh(force) {
     if (!force && Date.now() - last < 60000) return; last = Date.now();
+    if (SITE === 'jcgg') try { if (window.J && J.S && J.S.ready && J.dbUsage) dbDraw(lastG); } catch (e) {}
     let s; try { s = await call({ action: 'vstats', site: SITE }); } catch (e) { return; }
     if (!s || !s.ok) return;
     document.getElementById('jcvcN').textContent = nf(s.total);
@@ -74,11 +75,22 @@
     (s.places || []).slice(0, 12).forEach((p) => { const tr = t.insertRow(); tr.insertCell().textContent = [p.city, p.region].filter(Boolean).join(', ') || 'Unknown'; tr.insertCell().textContent = p.country; const c = tr.insertCell(); c.className = 'r'; c.textContent = nf(p.n); });
     if (!(s.places || []).length) t.insertRow().insertCell().textContent = 'No visits recorded yet.';
     const g = s.google, f = s.firebase;
+    lastG = g; if (window.J && J.dbUsage) { dbDraw(g); return; }
     document.getElementById('jcvcQuota').innerHTML =
       '<div class="row"><span>Google (Apps Script URL fetches)</span><b>' + nf(g.used) + ' / ' + nf(g.limit) + ' · ' + g.pct + '%</b></div>' + bar(g.pct) +
       '<div class="row"><span>Firebase reads</span><b>' + nf(f.reads) + ' / ' + nf(f.readLimit) + ' · ' + f.readPct + '%</b></div>' + bar(f.readPct) +
       '<div class="row"><span>Firebase writes</span><b>' + nf(f.writes) + ' / ' + nf(f.writeLimit) + ' · ' + f.writePct + '%</b></div>' + bar(f.writePct);
   }
-  function start() { mount(); hit().then(() => refresh(true)); setInterval(() => refresh(false), 120000); if (SITE === 'jcgg') { setInterval(flush, 180000); addEventListener('pagehide', () => flush(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(true); }); } }
+  /* JCGG: the database meter is Google's own day (resets at midnight Pacific time) and counts full loads, per device (js/booksync.js) */
+  function dbDraw(g) {
+    const el = document.getElementById('jcvcQuota'); if (!el) return; const u = J.dbUsage(), h = Math.floor(u.left / 60), left = (h ? h + ' h ' : '') + (u.left % 60) + ' min';
+    const row = (l, v) => '<div class="row"><span>' + l + '</span><b>' + v + '</b></div>', x = (t) => String(t).replace(/[&<>"]/g, '');
+    el.innerHTML = row('Database Reads', nf(u.r) + ' / ' + nf(u.rl) + ' · ' + u.rp + '%') + bar(u.rp) + row('Database Writes', nf(u.w) + ' / ' + nf(u.wl) + ' · ' + u.wp + '%') + bar(u.wp) +
+      row('Resets At', u.reset + ' IST (in ' + left + ')') + (u.by.length ? '<table>' + u.by.slice(0, 6).map((d) => '<tr><td>' + x(d.n) + '</td><td class="r">' + nf(d.r) + '</td></tr>').join('') + '</table>' : '') +
+      (g ? row('Google (Apps Script fetches)', nf(g.used) + ' / ' + nf(g.limit) + ' · ' + g.pct + '%') + bar(g.pct) : '');
+    const l = document.querySelector('#jcvc .pill .l'); if (l) { l.textContent = 'visitors · Data ' + u.rp + '%'; l.style.color = u.rp >= 80 ? '#c0102e' : ''; }
+  }
+  function start() { if (SITE === 'jcgg') setInterval(() => { try { if (window.J && J.S && J.S.ready && J.dbUsage) dbDraw(lastG); } catch (e) {} }, 30000);
+    mount(); hit().then(() => refresh(true)); setInterval(() => refresh(false), 120000); if (SITE === 'jcgg') { setInterval(flush, 180000); addEventListener('pagehide', () => flush(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(true); }); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

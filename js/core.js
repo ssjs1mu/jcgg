@@ -77,14 +77,20 @@ J.all=col=>[...S.c[col].values()];
 J.get=(col,id)=>S.c[col].get(id);
 J.settings=()=>({business:"JCGG",startMonth:"2026-04",tables:12,targetFood:32,pfOn:false,esicOn:false,ptOn:true,otRate:1,payrollFrom:"2023-06",bizStart:"2023-06-22",lateDed:0,...(S.c.meta.get("settings")||{})});
 J.bookFrom=()=>{const s=J.settings();return [s.startMonth||"2026-04",s.payrollFrom||s.startMonth||"2026-04"].sort()[0]};
-let db=null,fdb=null;J.cap={};J.fdb=()=>fdb;
+let db=null,fdb=null;J.cap={};J.fdb=()=>fdb;J.onDbErr=e=>onErr({code:e.code==="permission-denied"?"not_allowed":e.code,message:e.message});
 // Firestore cannot hold arrays directly inside arrays, so nested arrays are wrapped as {__a:[...]} on write and unwrapped on read
 const enc=v=>Array.isArray(v)?v.map(x=>Array.isArray(x)?{__a:enc(x)}:enc(x)):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
 const dec=v=>Array.isArray(v)?v.map(x=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===1&&"__a" in x?dec(x.__a):dec(x)):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)])):v;
 J.enc=enc;J.dec=dec;
-const fsAdapter=f=>{const wrapQ=q=>({where:(a,o,b)=>wrapQ(q.where(a,o,b)),orderBy:(a,d)=>wrapQ(q.orderBy(a,d)),limit:n=>wrapQ(q.limit(n)),
-    onSnapshot:(next,err)=>q.onSnapshot(s=>{if(!s.metadata.fromCache&&window.JCVC)JCVC.fb("r",Math.max(1,s.docChanges().length));return next({size:s.size,fromCache:s.metadata.fromCache,docs:s.docs.map(d=>({id:d.id,data:()=>dec(d.data())}))})},e=>err&&err({code:e.code==="permission-denied"?"not_allowed":e.code,message:e.message}))});
-  return {collection:c=>({...wrapQ(f.collection(c)),doc:id=>{const r=f.collection(c).doc(id);return {set:d=>{window.JCVC&&JCVC.fb("w");return r.set(enc(d))},update:d=>{window.JCVC&&JCVC.fb("w");return r.set(enc(d),{merge:true})},delete:()=>{window.JCVC&&JCVC.fb("w");return r.delete()}}}}),doc:p=>{const r=f.doc(p);return {set:d=>{window.JCVC&&JCVC.fb("w");return r.set(enc(d))},update:d=>{window.JCVC&&JCVC.fb("w");return r.set(enc(d),{merge:true})},delete:()=>{window.JCVC&&JCVC.fb("w");return r.delete()},onSnapshot:(n,e)=>r.onSnapshot(s=>{if(!s.metadata.fromCache&&window.JCVC)JCVC.fb("r",1);n({id:s.id,exists:s.exists,data:()=>dec(s.data())})},e)}}}};
+/* every save of an entry / stock movement carries the server's time (u) and every delete leaves a marker, so other devices fetch only what changed (js/booksync.js) */
+const fsAdapter=f=>{const w=n=>J.dbCount?.("w",n||1);const isD=c=>!!J.DELTA?.has(c),NOW=()=>firebase.firestore.FieldValue.serverTimestamp();const stamp=(c,d)=>{const x=enc(d);if(isD(c))x.u=NOW();return x};
+  const wrapQ=(q,key)=>({where:(a,o,b)=>wrapQ(q.where(a,o,b),key+"|"+a+o+b),orderBy:(a,d)=>wrapQ(q.orderBy(a,d),key+"|"+a),limit:n=>wrapQ(q.limit(n),key),
+    /* same events as a plain listener; the extra ones (cache → server) only feed the meter and the optional 3rd argument */
+    onSnapshot:(next,err,synced)=>{const t=J.dbTrack?.(key);let first=true;const un=q.onSnapshot({includeMetadataChanges:true},s=>{const ch=s.docChanges().length;const flip=t?.see(s.metadata.fromCache,s.size,ch);
+        if(first||ch){first=false;next({size:s.size,fromCache:s.metadata.fromCache,docs:s.docs.map(d=>({id:d.id,data:()=>{const x=dec(d.data());if(isD(key.split("|")[0]))delete x.u;return x}}))})}
+        if(synced)synced(!s.metadata.fromCache,s.metadata.hasPendingWrites)},e=>err&&err({code:e.code==="permission-denied"?"not_allowed":e.code,message:e.message}));return ()=>{t?.stop();un()}}});
+  const del=(c,id,r)=>{if(!isD(c)){w();return r.delete()}w(2);const b=f.batch();b.delete(r);b.set(f.collection("tomb").doc(c+"__"+id),{c,k:id,u:NOW()});return b.commit().catch(e=>{/* rules that do not allow the marker must not stop the delete itself (the daily count then tells the other devices) */if(e?.code!=="permission-denied")throw e;return r.delete()})};
+  return {collection:c=>({...wrapQ(f.collection(c),c),doc:id=>{const r=f.collection(c).doc(id);return {set:d=>{w();return r.set(stamp(c,d))},update:d=>{w();return r.set(stamp(c,d),{merge:true})},delete:()=>del(c,id,r)}}})}};
 const local={key:"jcgg-suite-local-v1",
   load(){try{const j=JSON.parse(localStorage.getItem(this.key)||"null");if(j)for(const k of DATA_KEYS)if(Array.isArray(j[k]))S.c[k]=new Map(j[k].map(d=>[d.id,d]))}catch(e){}},
   save(){try{const o={};for(const k of DATA_KEYS)o[k]=[...S.c[k].values()];localStorage.setItem(this.key,JSON.stringify(o))}catch(e){}}};
@@ -166,10 +172,19 @@ const mActive=new Set(["vouchers"]);
 const mExpect={};J.monthlyReady=col=>!mExpect[col]||Object.keys(S.monthDocs[col]||{}).length>=mExpect[col];
 function subMonthly(cols){const want=cols||[...mActive];if(!cols){mUnsubs.forEach(u=>u());mUnsubs=[]}
   const end=(()=>{const d=new Date();d.setMonth(d.getMonth()+2);return iso(d).slice(0,7)})();const months=monthsBetween(J.bookFrom(),end);
-  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.monthDocs[col]={};const w=WINDOW[col]||1;mExpect[col]=Math.ceil(months.length/w);
-    for(let i=0;i<months.length;i+=w){const win=months.slice(i,i+w),key=win[0];const q=win.length===1?db.collection(col).where("m","==",win[0]):db.collection(col).where("m",">=",win[0]).where("m","<=",win.at(-1));
-      mUnsubs.push(q.limit(1000).onSnapshot(s=>{S.monthDocs[col][key]=s.docs.map(d=>({id:d.id,...d.data()}));firstSnap.add(col);if(s.size>=1000)toast("More than 1,000 "+col+" records in "+key+": some may not show. Archive older entries.");S.c[col]=new Map(Object.values(S.monthDocs[col]).flat().map(v=>[v.id,v]));if(col==="kotday")rebuildKots();J.refresh()},onErr))}}
+  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.monthDocs[col]={};const w=WINDOW[col]||1;const wins=[];for(let i=0;i<months.length;i+=w)wins.push(months.slice(i,i+w));mExpect[col]=wins.length;
+    const put=()=>{firstSnap.add(col);S.c[col]=new Map(Object.values(S.monthDocs[col]).flat().map(v=>[v.id,v]));if(col==="kotday")rebuildKots();J.refresh()};
+    const load=(add,done)=>{const ok=new Set(),pend=new Set();const all=()=>Object.values(S.monthDocs[col]).flat();
+      for(const win of wins){const key=win[0];const q=win.length===1?db.collection(col).where("m","==",win[0]):db.collection(col).where("m",">=",win[0]).where("m","<=",win.at(-1));
+        add(q.limit(1000).onSnapshot(s=>{S.monthDocs[col][key]=s.docs.map(d=>({id:d.id,...d.data()}));if(s.size>=1000)toast("More than 1,000 "+col+" records in "+key+": some may not show. Archive older entries.");put()},onErr,
+          done?(syn,pw)=>{syn?ok.add(key):ok.delete(key);pw?pend.add(key):pend.delete(key);if(ok.size===wins.length&&!pend.size)done(all)}:null))}};
+    if(!J.deltaSub||!J.DELTA.has(col)){load(u=>mUnsubs.push(u));continue}
+    const mine=[];const stopAll=()=>{mine.forEach(u=>u());mine.length=0};mUnsubs.push(stopAll);
+    J.deltaSub({col,months,stop:u=>mine.push(u),full:done=>load(u=>mine.push(u),done),
+      show:docs=>{const at={};wins.forEach(win=>win.forEach(m=>{at[m]=win[0]}));const by={};for(const win of wins)by[win[0]]=[];for(const d of docs)by[at[d.m]]?.push(d);S.monthDocs[col]=by;put()}});
+    (J._stopCol||(J._stopCol={}))[col]=stopAll}
 }
+J.resub=col=>{J._stopCol?.[col]?.();subMonthly([col])};
 function onErr(e){S.err=e?.code||"unavailable";updateSync();if(e?.code==="not_allowed"){J.denied();return}toast(e?.code==="quota_exceeded"?"Storage is full. Download a backup and remove old records.":"Lost connection to the book. Reload the page to reconnect.")}
 function updateSync(){const el=$("#syncState");if(el)el.textContent=S.mode==="cloud"?(S.err?"Sync problem — reload":(navigator.onLine===false?"Offline — changes will sync":"Synced across your devices")):S.mode==="local"?"Saved on this device only":"Connecting…"}
 J.boot=async()=>{
@@ -226,7 +241,7 @@ J.pwSignIn=async f=>{const raw=f.email.value.trim().toLowerCase();const isCCid=/
 document.addEventListener("submit",ev=>{if(ev.target.id==="kitLogin"){ev.preventDefault();J.pwSignIn(ev.target)}});
 J.sha256=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 J.signIn=async()=>{sessionStorage.setItem("jcgg-login-pending","1");const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});try{await firebase.auth().signInWithPopup(p)}catch(e){if(/popup-blocked|operation-not-supported|cancelled-popup/.test(e.code||""))return firebase.auth().signInWithRedirect(p);if(!/popup-closed/.test(e.code||""))J.gate("login",e.message)}};
-J.signOut=async(why)=>{if(J._out)return;J._out=true;try{if(J._gateMsg)sessionStorage.setItem("jcgg-gate-msg",J._gateMsg)}catch(e){}try{await Promise.race([J.logLogin(why||"logout"),new Promise(r=>setTimeout(r,2500))])}catch(e){}unsubs.forEach(u=>u());mUnsubs.forEach(u=>u());unsubs=[];mUnsubs=[];for(const k in S.c)S.c[k]=new Map();S.ready=false;try{await fdb.terminate();await fdb.clearPersistence()}catch(e){}await firebase.auth().signOut();location.reload()};
+J.signOut=async(why)=>{if(J._out)return;J._out=true;try{if(J._gateMsg)sessionStorage.setItem("jcgg-gate-msg",J._gateMsg)}catch(e){}try{await Promise.race([J.logLogin(why||"logout"),new Promise(r=>setTimeout(r,2500))])}catch(e){}unsubs.forEach(u=>u());mUnsubs.forEach(u=>u());unsubs=[];mUnsubs=[];for(const k in S.c)S.c[k]=new Map();S.ready=false;await J.clearDevice?.();try{await fdb.terminate();await fdb.clearPersistence()}catch(e){}await firebase.auth().signOut();location.reload()};
 J.denied=()=>{if(J._denied)return;J._denied=true;J.gate("denied")};
 J.gate=(kind,msg)=>{const g=$("#gate");if(!kind){g.hidden=true;document.querySelector(".app").hidden=false;$("#mnav").hidden=false;return}
   document.querySelector(".app").hidden=true;$("#mnav").hidden=true;g.hidden=false;const biz=esc((S.c.meta.get("settings")||{}).business||"JCGG");

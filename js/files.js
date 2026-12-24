@@ -77,23 +77,26 @@ J.act("fileView",el=>{const s=SRC[el.dataset.src]?.(el.dataset.x);const f0=s?.re
 const DS="https://www.googleapis.com/auth/drive.file";const TK="jcgg-drive-token";
 const tokRaw=()=>{try{return JSON.parse(localStorage.getItem(TK)||sessionStorage.getItem(TK)||"null")}catch(e){return null}};
 const tokSet=o=>{const j=JSON.stringify(o);try{localStorage.setItem(TK,j)}catch(e){}try{sessionStorage.setItem(TK,j)}catch(e){}};
-const tokClear=()=>{try{localStorage.removeItem(TK)}catch(e){}try{tokClear()}catch(e){}};
+const tokClear=()=>{try{localStorage.removeItem(TK)}catch(e){}try{sessionStorage.removeItem(TK)}catch(e){}};
 const tok=()=>{const t=tokRaw();return t&&t.exp>Date.now()+60e3?t.t:null};
 const tokWho=()=>tokRaw()?.who||"";
 const meta=()=>J.get("meta","driveSync")||{};
 let dirty=false,timer=null,running=false,lastErr="",lastFix="";
 J.driveStatus=()=>{const m=meta();return {on:!!tok(),who:tokWho(),account:m.account||"",last:m.lastAt,by:m.by,err:lastErr,fix:lastFix,folder:m.rootId||m.folderId,days:Object.keys(m.days||{}).length,months:Object.keys(m.months||{}).length,years:Object.keys(m.years||{}).length,rootId:m.rootId}};
 J.driveReady=()=>!!tok();
-function paint(){const el=document.getElementById("driveState");if(!el)return;el.hidden=!!(J.limited?.()||J.isCC?.());if(el.hidden)return;const st=J.driveStatus();el.textContent=st.on?(running?"Drive: backing up…":st.last?"Drive backup "+new Date(st.last).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Drive: connected"):(lastErr?"Drive backup paused — tap":"Back up to Drive — tap");el.title=st.on?"Google Drive: "+(st.who||st.account||"")+" · JCGG Suite":"Connect Google Drive to back up automatically"}
+const hhmm=t=>new Date(t).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false});
+function paint(){const el=document.getElementById("driveState");if(!el)return;el.hidden=!!(J.limited?.()||J.isCC?.());if(el.hidden)return;const on=!!tok(),n=Q.length,m=meta();el.classList.toggle("drv-wait",!on&&n>0);
+  el.textContent=on?(running?"Drive: full copy…":n?"Drive: saving "+n+"…":liveAt?"Drive live · saved "+hhmm(liveAt):"Drive live"):n?"Drive: "+n+" waiting — tap":"Drive: tap to sign in";
+  el.title=(on?"Every change goes to Google Drive within seconds. ":"Sign in once; every change then goes to Drive within seconds. ")+(m.lastAt?"Last full copy "+new Date(m.lastAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",hour12:false})+". ":"")+(lastErr||"")}
 const app2=()=>firebase.apps.find(a=>a.name==="jcgg-drive")||firebase.initializeApp(firebase.app().options,"jcgg-drive");
-J.driveConnect=async(change)=>{const m=meta();const p=new firebase.auth.GoogleAuthProvider();p.addScope(DS);p.setCustomParameters({prompt:"select_account",...(!change&&m.account?{login_hint:m.account}:{})});
+J.driveConnect=async(change,quiet)=>{const m=meta();const p=new firebase.auth.GoogleAuthProvider();p.addScope(DS);p.setCustomParameters({...(quiet?{}:{prompt:"select_account"}),...(!change&&m.account?{login_hint:m.account}:{})});
   try{const r=await app2().auth().signInWithPopup(p);const t=r.credential?.accessToken;const who=(r.user?.email||"").toLowerCase();try{await app2().auth().signOut()}catch(e){}
     if(!t)throw new Error("Google did not return Drive access");
     if(m.account&&who!==m.account.toLowerCase()&&!change){throw new Error("Please choose the app's Drive account "+m.account+" (you picked "+who+"). To switch accounts use Settings → Data → Change Drive account.")}
-    tokSet({t,who,exp:Date.now()+55*60e3});lastErr="";
+    tokSet({t,who,exp:Date.now()+55*60e3});lastErr="";try{localStorage.setItem("jcgg-drive-ok",String(Date.now()))}catch(e){}
     if(!m.account||change){if(change&&m.account&&who!==m.account.toLowerCase())await J.store.put("meta",{id:"driveSync",account:who,switchedFrom:m.account,switchedAt:Date.now()});else await J.store.put("meta",{...meta(),id:"driveSync",account:who})}
-    paint();await J.driveBackup(true);return true}
-  catch(e){lastErr=e.message||e.code||"cancelled";paint();toast("Drive not connected: "+(e.code==="auth/popup-blocked"?"allow pop-ups for this site":lastErr));return false}};
+    paint();liveSoon(50);if(change||fullDue())setTimeout(()=>J.driveBackup(false),4e3);return true}
+  catch(e){lastErr=e.message||e.code||"cancelled";paint();if(!quiet)toast("Drive not connected: "+(e.code==="auth/popup-blocked"?"allow pop-ups for this site":lastErr));return false}};
 async function raw(path,opt={}){const t=tok();if(!t)throw new Error("Drive not connected");const r=await fetch(/^https?:/.test(path)?path:"https://www.googleapis.com/"+path,{...opt,headers:{Authorization:"Bearer "+t,...(opt.headers||{})}});if(r.status===401){tokClear();throw new Error("Drive access expired — reconnect")}
   if(!r.ok){let j={};try{j=await r.json()}catch(e){}const er=j.error||{};const why=(er.errors||[])[0]?.reason||(er.details||[]).find(d=>d.reason)?.reason||er.status||"";const pid=firebase.app().options.projectId;
     if(/accessNotConfigured|SERVICE_DISABLED/i.test(why+" "+er.message))throw Object.assign(new Error("Google Drive API is switched off for this app's Google project. Turn it on once, then tap again."),{fix:"https://console.cloud.google.com/apis/library/drive.googleapis.com?project="+pid});
@@ -127,7 +130,23 @@ J.driveBackup=async manual=>{if(!tok()){paint();if(manual)return J.driveConnect(
     for(const mm of Object.keys(months).sort()){if(mm>=mcut)continue;const y=mm.slice(0,4);try{if(!years[y]){await moveFile(months[mm],fY,null,"jcgg-suite-year-"+y+".json");years[y]=months[mm]}else{await dropFile(months[mm]);purged++}delete months[mm]}catch(e){if(/expired|connected/.test(e.message))throw e}}
     await J.store.put("meta",{...meta(),id:"driveSync",latestId2:latest.id,days,months,years,lastAt:Date.now(),by:S.me?.name||S.me?.email||"",size:body.length,purged:(meta().purged||0)+purged});lastErr="";if(manual)toast("Backed up to Google Drive · "+ROOT+"/Backups")}
   catch(e){lastErr=e.message;lastFix=e.fix||"";if(manual)toast(e.message)}finally{running=false;paint();if(dirty)schedule()}};
-function schedule(){clearTimeout(timer);timer=setTimeout(()=>J.driveBackup(false),120e3)}
+/* the full copy (the whole book, 35 MB) is made 10 minutes after the last change, at most once in 6 hours for all devices together; the live file below has every change in between */
+const fullDue=()=>Date.now()-(meta().lastAt||0)>6*36e5;
+function schedule(){clearTimeout(timer);timer=setTimeout(()=>{if(fullDue())J.driveBackup(false)},600e3)}
+/* ---- live saving: every change goes within seconds into Backups/Live/changes-<day>-<device>.json. Without a Drive sign-in the changes wait on this device and go as soon as it is there ---- */
+var Q=[],liveAt=0,liveT=0,liveBusy=false,liveErrN=0;const QK="drive-queue";let qT=0;
+const keepQ=()=>{clearTimeout(qT);qT=setTimeout(()=>J.kv?.put(QK,Q).catch(()=>{}),250)};
+J.kv?.get(QK).then(x=>{if(Array.isArray(x)&&x.length){Q=[...x,...Q];paint();liveSoon(4e3)}}).catch(()=>{});
+const NOLOG=new Set(["files","polfiles","ccfiles","kots","staffcc","paystatus"]);
+const log=(op,col,id,doc)=>{if(NOLOG.has(col)||(col==="meta"&&(id==="driveSync"||id==="usage"))||S.mode!=="cloud"||J.limited?.()||J.isCC?.())return;Q.push({at:Date.now(),by:S.me?.name||S.me?.email||"",op,col,id,...(doc?{doc:JSON.parse(JSON.stringify(doc))}:{})});keepQ();paint();liveSoon(3e3);if(tok()){dirty=true;schedule()}};
+function liveSoon(w){clearTimeout(liveT);liveT=setTimeout(liveFlush,w)}
+async function liveFlush(){if(liveBusy||!Q.length||!tok())return paint();liveBusy=true;const n=Q.length,part=Q.slice(0,n);const day=today();let dv="";try{dv=(localStorage.getItem("jcgg-device-id")||"device").replace(/[^\w]/g,"").slice(0,6)}catch(e){}
+  try{const key="drive-live";let rec=await J.kv.get(key).catch(()=>null);const isNew=!rec||rec.day!==day;if(isNew)rec={day,part:1,id:null,rows:[]};else if(JSON.stringify(rec.rows).length>3e6)rec={day,part:rec.part+1,id:null,rows:[]};
+    const rows=rec.rows.concat(part);const fl=await dir([ROOT,"Backups","Live"]);const f=await putJson(rec.id,"changes-"+day+"-"+dv+(rec.part>1?"-"+rec.part:"")+".json",fl,JSON.stringify({app:"JCGG Suite",kind:"changes",day,device:dv,rows}));
+    await J.kv.put(key,{...rec,id:f.id,rows}).catch(()=>{});Q=Q.slice(n);keepQ();liveAt=Date.now();lastErr="";liveErrN=0;
+    if(isNew){/* once a day: live files older than 14 days go (the daily full copies hold those changes) */const old=await api("drive/v3/files?fields=files(id)&pageSize=100&q="+encodeURIComponent("'"+fl+"' in parents and trashed=false and modifiedTime < '"+new Date(Date.now()-KEEP_DAYS*864e5).toISOString()+"'"));for(const x of old.files||[])await dropFile(x.id).catch(()=>{})}}
+  catch(e){lastErr=e.message;liveErrN++}finally{liveBusy=false;paint();if(Q.length&&tok())liveSoon(liveErrN?Math.min(300e3,15e3*2**liveErrN):3e3)}}
+J.driveLive=()=>({waiting:Q.length,at:liveAt});
 
 // ---- files on Drive: one folder per module ----
 const modFolder=()=>{const r=S.route?.mod||"other";return (J.MODS||[]).find(m=>m.id===r)?.label||r.charAt(0).toUpperCase()+r.slice(1)};
@@ -168,9 +187,8 @@ J.shrinkItemPhotos=async(onStep)=>{const big=J.all("items").filter(i=>/^data:ima
 // any saved change marks the book dirty; the backup follows two minutes after the last change
 const put0=J.store.put,patch0=J.store.patch,del0=J.store.del;
 const keepDocs=(c,d)=>{const cur=c!=="kots"&&S.c[c]?.get?.(d.id);if(cur&&cur.docs&&(cur.docsAt||0)>(d.docsAt||0)){d={...d,docs:cur.docs,docsAt:cur.docsAt}}else if(cur&&cur.docs&&d.docs===undefined){d={...d,docs:cur.docs,docsAt:cur.docsAt||0}}return d};
-const mark=col=>{if(col!=="files"&&col!=="polfiles"&&col!=="ccfiles"&&!(col==="meta"))if(tok()){dirty=true;schedule()}};
-J.store.put=async(c,d)=>{d=keepDocs(c,d);const r=await put0(c,d);mark(c);return r};J.store.patch=async(c,i,p)=>{const r=await patch0(c,i,p);if(!(c==="meta"&&i==="driveSync"))mark(c);return r};J.store.del=async(c,i)=>{const r=await del0(c,i);mark(c);return r};
-J.act("driveSync",()=>J.driveBackup(true));
+J.store.put=async(c,d)=>{d=keepDocs(c,d);const r=await put0(c,d);log("put",c,d.id,d);return r};J.store.patch=async(c,i,p)=>{const r=await patch0(c,i,p);log("patch",c,i,p);return r};J.store.del=async(c,i)=>{const r=await del0(c,i);log("del",c,i);return r};
+J.act("driveSync",()=>{if(!tok())return J.driveConnect();liveSoon(50);return J.driveBackup(true)});
 J.act("driveClient",async()=>{const v=(document.getElementById("drive-cid")?.value||"").trim();if(v&&!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(v))return toast("That does not look like a Google client ID (…apps.googleusercontent.com)");
   await J.safe(()=>J.store.put("meta",{...meta(),id:"driveSync",clientId:v}),v?"Saved — Drive will renew itself quietly":"Automatic Drive renewal switched off");gisFail=0;if(v)silentRefresh()});
 J.act("driveChange",()=>J.driveConnect(true));
@@ -198,10 +216,11 @@ async function silentRefresh(){const m=meta();if(!m.clientId||!m.account||gisBus
   catch(e){gisFail++;return false}finally{gisBusy=false}}
 J.driveSilent=silentRefresh;
 setInterval(()=>{try{if(!S.me||!S.ready||S.mode!=="cloud"||J.limited?.()||J.isCC?.())return;const t=tokRaw();if(!t||t.exp<Date.now()+6*60e3)silentRefresh().then(ok=>{if(ok&&J.driveBackup)J.driveBackup(false)})}catch(e){}},30e3);
-let askAt=0;
-const askDrive=()=>{try{if(!S.me||!S.ready||S.mode!=="cloud"||J.limited?.()||J.isCC?.()||J.readOnly?.()||tok()||gisBusy||(meta().clientId&&gisFail<3&&!askAt&&Date.now()-(window.__t0||(window.__t0=Date.now()))<20e3))return;if(document.querySelector("#overlay .drawer-bg"))return;if(askAt&&Date.now()-askAt<3600e3)return;askAt=Date.now();const m=meta();
-  J.drawer({title:"Sign in to Google Drive",submit:"Sign in to Drive",body:`<p style="margin:0 0 8px">Drive is not signed in on this device, so new attachments and the backup cannot go to Drive.</p><p class="hint" style="margin:0">Use the app's Drive account${m.account?": <b>"+esc(m.account)+"</b>":""}.</p>`,onSubmit:async()=>{const ok=await J.driveConnect(false);if(!ok)return false}})}catch(e){}};
-setInterval(askDrive,4e3);
+/* Google gives a browser app one hour of Drive access. No box opens by itself any more: when the hour is over, your next Save renews it
+   (Google's small window opens and closes by itself while that account is signed in to Google here). If that fails, the changes wait and the line in the left bar turns orange. */
+let quietAt=0;
+document.addEventListener("click",e=>{try{if(!e.target.closest?.('#drawerForm button[type="submit"]')||!S.ready||S.mode!=="cloud"||J.limited?.()||J.isCC?.()||J.readOnly?.()||navigator.onLine===false)return;const t=tokRaw();if(t&&t.exp>Date.now()+4*6e4)return;
+  if(!meta().account||meta().clientId&&gisFail<3||Date.now()-(+localStorage.getItem("jcgg-drive-ok")||0)>30*864e5||Date.now()-quietAt<50*6e4)return;quietAt=Date.now();J.driveConnect(false,true)}catch(x){}},true);
 J.act("driveMigrate",async el=>{const st=J.driveFileStats();if(!st.app)return toast("Nothing to move — all attachments are already in Drive.");if(!el.dataset.armed){el.dataset.armed="1";el.textContent="Tap again to move "+st.app+" files to Drive";return}
   el.disabled=true;const p=document.getElementById("drv-prog");const r=await J.driveMigrate((i,n,name)=>{if(p)p.textContent="Moving "+i+" of "+n+" · "+(name||"")});el.disabled=false;delete el.dataset.armed;
   if(p)p.textContent=r.moved+" moved to Drive"+(r.failed?", "+r.failed+" could not be moved (they stay in the app — tap again)":"")+(r.lost?". "+r.lost+" have no data left in the app and must be attached again: "+(r.lostNames||[]).join(", "):"")+".";toast(r.moved+" files moved to Google Drive");J.render()});
