@@ -49,13 +49,14 @@ function todoRows(){if(!see("home")||!J.todoItems||!J.loaded("ppday")||!J.loaded
 
 /* ---------- matching ---------- */
 const ORDER=["Pages","Entries","Ledgers","Staff","Bills","Items","To do","Contacts","Assets","Policies"];
-const CAP={Pages:8,Entries:30,Ledgers:10,Staff:6,Bills:12,Items:8,"To do":6,Contacts:6,Assets:6,Policies:6};
+const CAP={Pages:8,Entries:15,Ledgers:10,Staff:6,Bills:12,Items:8,"To do":6,Contacts:6,Assets:6,Policies:6};
 function find(q){q=low(q).trim();if(!q)return {groups:[],total:0};const ws=q.split(/\s+/).filter(Boolean);const one=q.replace(/\s+/g," ");
   const all=[...pages(),...build().L,...todoRows()];const hit=[];
   for(const r of all){const h=r.h;if(!ws.every(w=>h.includes(w)))continue;
     let sc=0;const t=low(r.t);if(r.no&&(r.no===one||noK(r.no).split(" ").includes(one)))sc+=100;if(t===one)sc+=60;else if(t.startsWith(one))sc+=30;else if(t.includes(one))sc+=15;if(/^\d[\d,.]*$/.test(one)&&h.includes(" "+one.replace(/,/g,"")+" "))sc+=20;if(r.in)sc-=10;hit.push({r,sc})}
   const by={};for(const x of hit)(by[x.r.g]??=[]).push(x);
-  const groups=ORDER.filter(g=>by[g]).map(g=>{const l=by[g].sort((a,b)=>b.sc-a.sc||(b.r.d||"").localeCompare(a.r.d||"")||a.r.t.localeCompare(b.r.t));return {g,n:l.length,rows:l.slice(0,CAP[g]).map(x=>x.r)}});
+  /* the group with the best match comes first (a ledger named "Counter Cash" before 400 entries that mention it); ties keep the usual order */
+  const groups=ORDER.filter(g=>by[g]).map((g,o)=>{const l=by[g].sort((a,b)=>b.sc-a.sc||(b.r.d||"").localeCompare(a.r.d||"")||a.r.t.localeCompare(b.r.t));return {g,o,top:l[0].sc,n:l.length,rows:l.slice(0,CAP[g]).map(x=>x.r)}}).sort((a,b)=>b.top-a.top||a.o-b.o);
   return {groups,total:hit.length,q}}
 const notLoaded=()=>[["bills","Bills","inventory"],["contacts","Contacts","directory"],["assets","Assets","assets"],["policies","Policies","insurance"],["ppday","To do","home"]].filter(([c,,m])=>see(m)&&!J.loaded(c));
 
