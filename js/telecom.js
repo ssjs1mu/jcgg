@@ -67,13 +67,14 @@ J.act("telDone",el=>{const i=items().find(x=>x.id===el.dataset.x);if(!i)return;c
     const L=items().map(x=>x.id===i.id?{...x,last:rd,lastTime:fd.rt||"",effFrom:eff,effTime:et,next:"",nextTime:"",validity:v,amt:+fd.amt||x.amt,plan:String(fd.plan||"").trim()||x.plan,hist:h}:x);await save(L);toast("Recharge saved · expires "+fmtDate(addD(eff,v))+(et?", "+t12(et):""));J.render?.()}})});
 /* Bills for postpaid, broadband and fibre: one record per bill (bill date, cycle, amount payable, due date, account no.) with its PDF, kept in
    meta/telbill-<connection id> (the PDF in its docs). It posts nothing: the payment on the bank / card statement is the expense, tagged to the connection.
-   Paid = a later bill shows the payment received, or a payment tagged to the connection (within ₹1) between the bill date and due + 20 days. */
+   Paid = a later bill shows the payment received (or carries no arrears), or a payment tagged to the connection (within ₹1) between the bill date and due + 20 days. */
 const bdoc=id=>J.get("meta","telbill-"+id);
 const billsOf=it=>arr(bdoc(it.id)?.bills).slice().sort((a,b)=>a.billDate<b.billDate?1:-1);
 const rr=n=>Math.round((+n||0)*100)/100;
 function paidInfo(it,b,list){const L=list||billsOf(it);const nx=L.filter(x=>x.billDate>b.billDate).sort((a,c)=>a.billDate<c.billDate?-1:1)[0];
   if(!(+b.amt>0))return {st:"nil",txt:"Nothing to pay"};
   if(nx&&+nx.payRecv>=+b.amt-1)return {st:"paid",txt:"Paid · shown on "+fmtDate(nx.billDate)+" bill"};
+  if(nx&&nx.payRecv===""&&+nx.amt<=+b.amt+1)return {st:"paid",txt:"Paid · no arrears on "+fmtDate(nx.billDate)+" bill"};
   const end=addD(b.due||b.billDate,20);const v=J.all("vouchers").find(v=>v.date>=b.billDate&&v.date<=end&&arr(v.lines).some(l=>l.s===it.svc&&l.dr>0&&Math.abs(l.dr-b.amt)<=1));
   if(v)return {st:"paid",txt:"Paid "+fmtDate(v.date)+(v.no?" · "+v.no:"")};
   if(nx)return {st:"unk",txt:"Payment not seen"};
