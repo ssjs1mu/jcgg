@@ -67,7 +67,7 @@ J.deltaSub=({col,months,wins,full,show,stop})=>{const g=gen[col]=(gen[col]||0)+1
     /* once a day: do the closed months hold as many records here as on the server? (a count costs 1 read per 1,000 records) */
     const check=async R=>{if(checked)return;checked=true;const ck="chk|"+key;try{const d=await kv.get(ck);if(d===J.today())return;const mine=[...R.values()].filter(x=>x.m>=from&&x.m<cur).length;const srv=await J.dbCountDocs(col,from,cur);if(srv==null||dead())return;await kv.put(ck,J.today());st.check=[mine,srv];
         if(mine!==srv&&!chg.some(x=>x.pw)&&!tomb.some(x=>x.pw)){console.warn("book check: "+col+" "+mine+" here, "+srv+" on the server — loading again");await kv.del(key);J.resub?.(col)}}catch(e){}};
-    const done=()=>{paint();save()};paint();
+    const done=()=>{paint();if(L&&dSync&&tSync)S.synced.add(col);save()};paint();
     const T=firebase.firestore.Timestamp.fromMillis(rec.wm);
     const a=s=>{const syn=!s.metadata.fromCache;if(syn)L=true;if(syn||s.size)liveDocs=s.docs.map(row);done()};listen(f.collection(col).where("m",">=",cur).where("m","<=",end),col+"|live|"+cur,a);
     const b=s=>{if(!s.metadata.fromCache)dSync=true;chg=s.docs.map(row);st.changed=s.size;done()};listen(f.collection(col).where("u",">",T),col+"|chg|"+rec.wm,b);

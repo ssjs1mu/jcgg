@@ -34,13 +34,15 @@ J.houseAlloc=()=>{const h=J.kotHouse();if(!h)return null;const from=(h.from||"00
   const unpaid={};for(const c of q)unpaid[c.sid]=r2((unpaid[c.sid]||0)+c.a);
   allocMemo={sig,kot,pay,adv,unpaid};return allocMemo};
 const welfareId=async()=>{const a=J.all("accounts").find(x=>x.kind==="expense"&&/staff welfare/i.test(x.name));return a?a.id:await J.ensureAcc("Staff Welfare & Meals","expense")};
-async function houseSync(m){const h=J.kotHouse();const sales=J.sysAcc("sales")?.id||await J.ensureAcc("Dine-in Sales","income","sales");if(J.get("vouchers","skc-"+m))await J.store.del("vouchers","skc-"+m);
+/* the days are compared field by field (the database gives fields back in another order: comparing the raw text made every day look changed, so all were saved again at each opening) */
+const splitKey=l=>(l||[]).map(x=>[x.s,x.n,r2(x.a),x.k].join("|")).sort().join("~");
+async function houseSync(m){/* never on half-loaded records: a day whose KOTs have not arrived looks like a day without food */if(!(await J.whenSynced(["accounts","meta","vouchers","kotday","ppday"])))return;const h=J.kotHouse();if(!h)return;const sales=J.sysAcc("sales")?.id||await J.ensureAcc("Dine-in Sales","income","sales");if(J.get("vouchers","skc-"+m))await J.store.del("vouchers","skc-"+m);
   const ds=new Set(J.all("kots").filter(k=>k.kind==="staff"&&k.date.startsWith(m)).map(k=>k.date));for(const v of J.all("vouchers"))if(v.id.startsWith("skh-"+m))ds.add(v.id.slice(4));
   for(const d of [...ds].sort()){const id="skh-"+d,old=J.get("vouchers",id),t=dayTot(d);let changed=false;
     if(!t){if(old){await J.store.del("vouchers",id);changed=true}}
     else{const ks=J.all("kots").filter(k=>k.kind==="staff"&&k.date===d);const split=Object.entries(J.skDayByStaff(d)).filter(([,a])=>a>0).map(([sid,a])=>({s:sid,n:J.get("accounts",sid)?.name||sid,a,k:ks.filter(k=>k.staff===sid).map(k=>k.no).join(", ")}));const L=[{a:h.acc,dr:t,cr:0,n:"Staff food "+fmtDate(d)+" · "+split.length+" employee"+(split.length>1?"s":"")}];L.push({a:sales,dr:0,cr:t,n:"Staff food (combined bill on "+J.accName(h.acc)+")"});
       const key=ls=>ls.map(l=>l.a+"|"+r2(l.dr)+"|"+r2(l.cr)).sort().join();
-      if(!old||key(old.lines)!==key(L)||JSON.stringify(old.f?.skSplit||[])!==JSON.stringify(split)||/ · [A-Z][a-z]+ \d/.test(old.narr||"")||(old.lines[0]?.n||"").includes(",")){const n=J.all("kots").filter(k=>k.kind==="staff"&&k.date===d).length;
+      if(!old||key(old.lines)!==key(L)||splitKey(old.f?.skSplit)!==splitKey(split)||/ · [A-Z][a-z]+ \d/.test(old.narr||"")||(old.lines[0]?.n||"").includes(",")){const n=J.all("kots").filter(k=>k.kind==="staff"&&k.date===d).length;
         await J.postVoucher({...(old?{id}:{newId:id}),type:"sale",date:d,lines:L,f:{skDay:d,skSplit:split},party:J.get("accounts",h.acc)?.kind==="customer"?h.acc:"",ref:"SK "+d,src:{col:"kots",id:m,label:"Staff KOT"},narr:"Staff KOT bill "+fmtDate(d)+" · "+n+" ticket"+(n>1?"s":"")+" · total "+inr0.format(t)});changed=true}}
     if(changed&&J.get("ppday",d)&&J.ppRepost)await J.ppRepost(d)}}
 J.skHouseSync=m=>houseSync(m);

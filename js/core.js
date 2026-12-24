@@ -67,6 +67,10 @@ for(const k in COLS){if(LAZY.has(k)){lazyStore[k]=new Map();Object.definePropert
 {let kv=new Map();Object.defineProperty(S.c,"kots",{enumerable:true,configurable:true,get(){ensure("kotday");return kv},set(v){kv=v}})}
 // wait until every collection has arrived (backups and exports must not run on half-loaded data)
 J.loaded=col=>!LAZY.has(col)||firstSnap.has(col);
+/* synced = the server itself has confirmed the whole collection (not just the copy on this device, which can be partial while opening).
+   Every job that posts or deletes by itself must wait for this: working on half-loaded records once deleted staff-food entries of days whose KOTs had not arrived yet */
+S.synced=new Set();
+J.whenSynced=async(cols,ms=120000)=>{if(S.mode==="local")return true;if(S.mode!=="cloud")return false;for(const c of cols)void S.c[c];const t=Date.now();while(!cols.every(c=>S.synced.has(c))){if(Date.now()-t>ms)return false;await new Promise(r=>setTimeout(r,300))}return true};
 J.loadAll=async()=>{for(const k of Object.keys(COLS))if(LAZY.has(k))void S.c[k];const need=[...LAZY].filter(k=>!["kitchenusers","staffcc","paystatus","ccusers"].includes(k));for(let i=0;i<80&&!need.every(k=>firstSnap.has(k));i++)await new Promise(r=>setTimeout(r,250));return need.every(k=>firstSnap.has(k))};
 // kots are stored grouped per day in `kotday` (one record per day keeps the book far under the 25,000-record cap)
 const DATA_KEYS=Object.keys(COLS).filter(k=>!["kotday","kitchenusers","staffcc","paystatus","ccusers"].includes(k)).concat("kots");
@@ -147,9 +151,9 @@ let unsubs=[],mUnsubs=[];
 function subFull(col){const got=subFull.got||(subFull.got=new Set());
   unsubs.push(db.collection(col).limit(LIMIT[col]||1000).onSnapshot(s=>{const prevStart=J.settings().startMonth;S.c[col]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));got.add(col);firstSnap.add(col);
     if(col==="meta"&&prevStart!==J.settings().startMonth)subMonthly();
-    if(col==="accounts"&&!s.size&&!s.fromCache&&S.me.owner&&!J._seeded&&J.seedCloud){J._seeded=true;J.seedCloud()}if(got.has("accounts")&&got.has("meta"))S.ready=true;J.refresh()},onErr))}
+    if(col==="accounts"&&!s.size&&!s.fromCache&&S.me.owner&&!J._seeded&&J.seedCloud){J._seeded=true;J.seedCloud()}if(got.has("accounts")&&got.has("meta"))S.ready=true;J.refresh()},onErr,syn=>syn?S.synced.add(col):S.synced.delete(col)))}
 function subscribe(){
-  subFull.got=new Set();subd.clear();firstSnap.clear();mActive.clear();mActive.add("vouchers");
+  subFull.got=new Set();subd.clear();firstSnap.clear();S.synced.clear();mActive.clear();mActive.add("vouchers");
   for(const [col,kind] of Object.entries(COLS)){if(kind!=="full"||LAZY.has(col))continue;subd.add(col);subFull(col)}
   subd.add("vouchers");subMonthly(["vouchers"]);
   startCol=col=>{if(COLS[col]==="full")subFull(col);else subMonthly([col])};lazyOn=true;
@@ -172,12 +176,12 @@ const mActive=new Set(["vouchers"]);
 const mExpect={};J.monthlyReady=col=>!mExpect[col]||Object.keys(S.monthDocs[col]||{}).length>=mExpect[col];
 function subMonthly(cols){const want=cols||[...mActive];if(!cols){mUnsubs.forEach(u=>u());mUnsubs=[]}
   const end=(()=>{const d=new Date();d.setMonth(d.getMonth()+2);return iso(d).slice(0,7)})();const months=monthsBetween(J.bookFrom(),end);
-  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.monthDocs[col]={};const w=WINDOW[col]||1;const wins=[];for(let i=0;i<months.length;i+=w)wins.push(months.slice(i,i+w));mExpect[col]=wins.length;
+  for(const col of want){if(COLS[col]!=="monthly")continue;mActive.add(col);S.synced.delete(col);S.monthDocs[col]={};const w=WINDOW[col]||1;const wins=[];for(let i=0;i<months.length;i+=w)wins.push(months.slice(i,i+w));mExpect[col]=wins.length;
     const put=()=>{firstSnap.add(col);S.c[col]=new Map(Object.values(S.monthDocs[col]).flat().map(v=>[v.id,v]));if(col==="kotday")rebuildKots();J.refresh()};
     const load=(add,done)=>{const ok=new Set(),pend=new Set();const all=()=>Object.values(S.monthDocs[col]).flat();
       for(const win of wins){const key=win[0];const q=win.length===1?db.collection(col).where("m","==",win[0]):db.collection(col).where("m",">=",win[0]).where("m","<=",win.at(-1));
         add(q.limit(1000).onSnapshot(s=>{S.monthDocs[col][key]=s.docs.map(d=>({id:d.id,...d.data()}));if(s.size>=1000)toast("More than 1,000 "+col+" records in "+key+": some may not show. Archive older entries.");put()},onErr,
-          done?(syn,pw)=>{syn?ok.add(key):ok.delete(key);pw?pend.add(key):pend.delete(key);if(ok.size===wins.length&&!pend.size)done(all)}:null))}};
+          (syn,pw)=>{syn?ok.add(key):ok.delete(key);pw?pend.add(key):pend.delete(key);ok.size===wins.length?S.synced.add(col):S.synced.delete(col);if(done&&ok.size===wins.length&&!pend.size)done(all)}))}};
     if(!J.deltaSub||!J.DELTA.has(col)){load(u=>mUnsubs.push(u));continue}
     const mine=[];const stopAll=()=>{mine.forEach(u=>u());mine.length=0};mUnsubs.push(stopAll);
     J.deltaSub({col,months,stop:u=>mine.push(u),full:done=>load(u=>mine.push(u),done),
