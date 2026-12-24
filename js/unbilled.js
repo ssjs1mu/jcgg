@@ -4,7 +4,7 @@
       amount, merchant, the mail's id as the key) and posts each one as a normal entry: Dr the mapped expense ledger (micro-category) /
       Cr the card or wallet (merchant rules of Mapping & posting; unknown merchants go to "Card spends to classify"; personal rules go to
       Owner's drawings). A mail already taken, a spend already in the books (same ledger, same side, same amount, within 3 days) and a spend
-      already on an uploaded statement are never posted twice. A wallet top-up from a bank is only listed (the bank statement brings it).
+      already on an uploaded statement are never posted twice; each posted entry is noted at once, so a run that stops half way can simply be run again. A wallet top-up from a bank is only listed (the bank statement brings it).
    2. Statement in: when a card statement is uploaded, each alert entry of that card is matched to its statement line (same amount within
       4 days; a small difference — forex mark-up, rounding — takes the statement's amount). The statement's date, wording and amount
       overwrite the alert entry, then Mapping & posting treats it as already booked, so nothing is doubled and the balance follows the
@@ -46,13 +46,15 @@ const isAlertV=v=>!!v?.f?.alert;
 /* ---------- statement lines of a card (for "already billed") ---------- */
 function stmtTx(L){const c=ccOf(L);if(!c)return [];const out=[];for(const per of Object.keys(c.stmts||{}))for(const t of arr(c.stmts[per].tx))out.push({...t,per});return out}
 /* ---------- ingest ---------- */
-J.alertIngest=async list=>{if(J.readOnly?.())throw new Error("Read-only login");const D=doc();const items=arr(D.items).slice();const have=new Set(items.map(i=>i.k));const rep={posted:0,booked:0,billed:0,held:0,dup:0,bad:[]};
+J.alertIngest=async list=>{if(J.readOnly?.())throw new Error("Read-only login");if(J.whenSynced&&!(await J.whenSynced(["accounts","meta","vouchers"])))throw new Error("Records are still loading — run again in a minute");const D=doc();const items=arr(D.items).slice();const have=new Set(items.map(i=>i.k));const rep={posted:0,booked:0,billed:0,held:0,dup:0,bad:[]};
   const claimed=new Set(items.map(i=>i.ex).filter(Boolean));
   await J.bulk(async()=>{for(const x0 of arr(list)){const x={...x0,amt:r2(+x0.amt||0),dir:x0.dir==="in"?"in":"out",d:String(x0.d||"").slice(0,10)};
     if(!x.k){rep.bad.push("no mail key: "+(x.desc||""));continue}if(have.has(x.k)){rep.dup++;continue}
     if(!(x.amt>0)||!/^\d{4}-\d{2}-\d{2}$/.test(x.d)){rep.bad.push(x.k+": date or amount missing");continue}
     const L=ledgerOf(x);if(!L){rep.bad.push(x.k+": no card / wallet ledger for "+(x.card||x.wallet||"?"));continue}
     const it={k:x.k,acc:L,d:x.d,t:x.t||"",amt:x.amt,dir:x.dir,desc:String(x.desc||"").slice(0,80),by:String(x.by||"Mail alert").slice(0,40),at:Date.now()};
+    // 0. posted by an earlier run that stopped before it could note it
+    const own=J.get("vouchers",vidOf(x.k));if(own){items.push({...it,state:"posted",vid:own.id,to:(own.lines.find(l=>l.a!==L)||{}).a||"",note:"Posted earlier"});have.add(x.k);rep.posted++;await save({...D,items});continue}
     // 1. already on an uploaded statement
     const st=stmtTx(L).find(t=>!!t.cr===(x.dir==="in")&&Math.abs(t.amt-x.amt)<0.011&&days(t.d,x.d)<=3);
     if(st){items.push({...it,state:"billed",per:st.per,note:"On statement "+st.per});have.add(x.k);rep.billed++;continue}
@@ -70,7 +72,7 @@ J.alertIngest=async list=>{if(J.readOnly?.())throw new Error("Read-only login");
     const a=J.get("accounts",L);const tag=a?.kind==="card"?"Card …"+(ccOf(L)?.last4||String(a.name||"").replace(/\D/g,"").slice(-4)):(a?.name||"Wallet");
     const nar=tag+" · "+(x.desc||"spend")+" (mail alert)";const id=vidOf(x.k);
     const lines=x.dir==="out"?[{a:to,dr:x.amt,cr:0,n:x.desc,...(s?{s}:{})},{a:L,dr:0,cr:x.amt,n:x.desc}]:[{a:L,dr:x.amt,cr:0,n:"Refund · "+x.desc},{a:to,dr:0,cr:x.amt,n:x.desc,...(s?{s}:{})}];
-    try{await J.postVoucher({id,type:"journal",noTwin:true,date:x.d,lines,party:L,narr:nar,ref:x.t?x.d+" "+x.t:"",src:{col:"meta",id:ID,label:"Mail alert"},f:{alert:x.k,by:it.by}});items.push({...it,state:"posted",vid:id,to});have.add(x.k);rep.posted++}
+    try{await J.postVoucher({id,type:"journal",noTwin:true,date:x.d,lines,party:L,narr:nar,ref:x.t?x.d+" "+x.t:"",src:{col:"meta",id:ID,label:"Mail alert"},f:{alert:x.k,by:it.by}});items.push({...it,state:"posted",vid:id,to});have.add(x.k);rep.posted++;await save({...D,items})}
     catch(e){rep.bad.push(x.k+": "+(e.message||e))}}});
   await save({...D,items});J._ccPlanCache=null;try{J.render()}catch(e){}return rep};
 /* ---------- statement uploaded: match, overwrite, flag ---------- */
