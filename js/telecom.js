@@ -83,14 +83,14 @@ async function addBill(itId,rec,file){const it=items().find(x=>x.id===itId);if(!
   if(!/^\d{4}-\d{2}-\d{2}$/.test(rec.billDate||""))throw new Error("Enter the bill date.");if(rec.amt===""||rec.amt==null||isNaN(+rec.amt))throw new Error("Enter the amount payable (0 for a nil bill).");
   const id="telbill-"+it.id;if(!J.get("meta",id)){const d0={id,conn:it.id,bills:[],docs:[]};await J.store.put("meta",d0);J.S.c.meta.set(id,d0)}
   const old=arr(J.get("meta",id).bills).find(x=>x.billDate===rec.billDate);if(old&&!rec.replace)return {dup:true,b:old};
-  let fid=old?.fid||"",fname=old?.fname||"";
-  if(file){await J.attachFiles("meta",id,[file],(it.name||it.no)+" bill "+fmtDate(rec.billDate));const dd=arr(J.get("meta",id)?.docs);fid=dd[dd.length-1]?.fid||"";fname=file.name}
-  const b={billDate:rec.billDate,from:rec.from||"",to:rec.to||"",amt:rr(rec.amt),charges:rec.charges===""||rec.charges==null?"":rr(rec.charges),payRecv:rec.payRecv===""||rec.payRecv==null?"":rr(rec.payRecv),due:rec.due||"",acct:String(rec.acct||"").trim(),note:String(rec.note||"").trim(),fid,fname,at:Date.now(),by:J.S.me?.name||J.S.me?.email||""};
+  let fid=old?.fid||"",drive=old?.drive||"",fname=old?.fname||"";
+  if(file){await J.attachFiles("meta",id,[file],(it.name||it.no)+" bill "+fmtDate(rec.billDate));const dd=arr(J.get("meta",id)?.docs);const last=[...dd].reverse().find(x=>x.name===file.name)||dd[dd.length-1];fid=last?.fid||"";drive=last?.drive||"";fname=file.name}
+  const b={billDate:rec.billDate,from:rec.from||"",to:rec.to||"",amt:rr(rec.amt),charges:rec.charges===""||rec.charges==null?"":rr(rec.charges),payRecv:rec.payRecv===""||rec.payRecv==null?"":rr(rec.payRecv),due:rec.due||"",acct:String(rec.acct||"").trim(),note:String(rec.note||"").trim(),fid,drive,fname,at:Date.now(),by:J.S.me?.name||J.S.me?.email||""};
   const cur=J.get("meta",id);const d={...cur,bills:[...arr(cur.bills).filter(x=>x.billDate!==b.billDate),b]};await J.store.put("meta",d);J.S.c.meta.set(id,d);
   const lt=billsOf(it)[0];if(lt&&(!it.last||lt.billDate>=it.last)){const L=items().map(x=>x.id===it.id?{...x,last:lt.billDate}:x);await save(L)}
   return {dup:false,b}}
 J.telBillAdd=addBill;J.telBills=id=>{const it=items().find(x=>x.id===id);return it?billsOf(it).map(b=>({...b,status:paidInfo(it,b).txt})):[]};
-const pdfBtn=(it,b)=>{if(!b.fid)return '<span class="muted">—</span>';const dd=arr(bdoc(it.id)?.docs);const i=dd.findIndex(x=>x.fid===b.fid);return i<0?'<span class="muted">—</span>':`<button type="button" class="linkbtn" data-a="fileView" data-src="rec" data-x="${esc("meta|telbill-"+it.id)}" data-i="${i}" title="${esc(b.fname||"Bill PDF")}">PDF</button>`};
+const pdfBtn=(it,b)=>{if(!b.fid&&!b.drive&&!b.fname)return '<span class="muted">—</span>';const dd=arr(bdoc(it.id)?.docs);let i=dd.findIndex(x=>(b.fid&&x.fid===b.fid)||(b.drive&&x.drive===b.drive));if(i<0&&b.fname)i=dd.findIndex(x=>x.name===b.fname);return i<0?'<span class="muted">—</span>':`<button type="button" class="linkbtn" data-a="fileView" data-src="rec" data-x="${esc("meta|telbill-"+it.id)}" data-i="${i}" title="${esc(b.fname||"Bill PDF")}">PDF</button>`};
 J.act("telBills",el=>{const it=items().find(x=>x.id===el.dataset.x);if(!it)return;const L=billsOf(it);const ro=J.readOnly?.();
   const chipS=s=>s.st==="paid"?"ok":s.st==="over"?"bad":s.st==="due"?"warn":s.st==="nil"?"":"warn";
   const rowsH=L.map(b=>{const s=paidInfo(it,b,L);return `<tr><td>${fmtDate(b.billDate)}</td><td>${b.from?fmtDate(b.from)+" – "+fmtDate(b.to):""}</td><td class="num">${money0(b.amt)}</td><td>${b.due?fmtDate(b.due):""}</td><td><span class="chip ${chipS(s)}">${esc(s.txt)}</span></td><td>${pdfBtn(it,b)}</td></tr>`}).join("");
