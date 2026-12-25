@@ -241,7 +241,7 @@ function recipeDrawer(id){const rc=id?J.get("recipes",id):{yield:1,lines:[]};con
 J.act("newRecipe",()=>recipeDrawer(null));J.act("editRecipe",el=>recipeDrawer(el.dataset.x));
 
 J.mod({id:"inventory",label:"Inventory",group:"Operations",icon:'<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',sub:"Pure-vegetarian stores: batches, expiry, purchases and costing.",
-  headBtns:()=>`<button class="btn w" data-a="billUpload">Upload bill</button><button class="btn w" data-a="impOpen" data-x="purch">Import</button><button class="btn w" data-a="newConsume">Log consumption</button><button class="btn primary w" data-a="newPurchase">New purchase</button>`,
+  headBtns:()=>`${J.storeQR?.()||""}<button class="btn w" data-a="billUpload">Upload bill</button><button class="btn w" data-a="impOpen" data-x="purch">Import</button><button class="btn w" data-a="newConsume">Log consumption</button><button class="btn primary w" data-a="newPurchase">New purchase</button>`,
   badge:()=>{const inv=J.D.inv;if(!inv)return 0;return J.all("items").flatMap(it=>inv.items[it.id]?.batches||[]).filter(b=>["bad","crit"].includes(expState(b.exp)?.[0])).length},
   tabs:[["stock","Stock in hand",vStock],["expiry","Expiry audit",vExpiry],["purchases","Purchases",vPurch],["consumption","Consumption",vCons],["returns","Returns",vRet],["adjust","Adjustments",vAdj],["bills","Bills",()=>J.vBills?.()||""],["items","Item master",vItems],["pics","Pictures",vPics],["best","Best price",vBest],["recipes","Recipe costing",vRecipes]]});
 })();

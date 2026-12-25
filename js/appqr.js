@@ -1,4 +1,4 @@
-/* QR codes to download the two Android apps: JCGG Care on the Home screen, JCGG Store on the Kitchen screen only (APKs from GitHub releases).
+/* QR codes to download the two Android apps: JCGG Care on the Home screen, JCGG Store on the Kitchen and Inventory screens (APKs from GitHub releases).
    - JCGG Care app (release "apk-latest"): staff attendance + Customer Care.
    - JCGG Store app (release "store-apk-latest"): store stock list, stock out, counts and edits (store logins ticked in Inventory → Usage → Store app).
    Scan with the phone camera → the APK downloads; install it (Allow "Install unknown apps" once).
@@ -22,7 +22,7 @@ function build(){
 }
 // compact tile: QR + app name + what it is for; the full explanation is a hover balloon
 const tile=a=>`<a class="appqr" data-app="${a.k}" href="${a.url}" target="_blank" rel="noopener" title="${a.tip}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:4px 8px;text-decoration:none;color:#17202a;background:#fff">${svg[a.k]||'<span class="hint">QR…</span>'}<span style="font-size:12px;line-height:1.25;text-align:left"><b>${a.t}</b><br>${a.s}<br><span class="muted">Scan To Download (Android)</span></span></a>`;
-// Home screen: JCGG Care app. Kitchen screen (where kitchen logins work): JCGG Store app — his rule, the store app QR sits with the kitchen only.
+// Home screen: JCGG Care app. Kitchen and Inventory screens: JCGG Store app (his rule: the store app QR sits with Kitchen and Inventory, not Home).
 J.appQR=()=>{build();return tile(APPS[0])};
 J.storeQR=()=>{build();return tile(APPS[1])};
 })();
