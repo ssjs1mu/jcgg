@@ -66,8 +66,7 @@ const F=[
  ["kasuri","Kasuri Methi",/kasuri|dried fenugreek/,/kasuri/],
  ["methiseed","Fenugreek Seeds",/fenugreek seeds?|methi seeds?|methi dana/,/fenugreek seeds?|methi (seeds?|dana)/],
  ["methi","Fresh Methi",/methi|fenugreek/,/fresh methi/],
- ["hungcurd","Curd",/hung curd/,/\bcurd\b|\bdahi\b/,null,{k:[[/hung/,2]]}],
- ["curd","Curd",/\bcurd\b|yogh?urt|\bdahi\b/,/\bcurd\b|\bdahi\b/,/mishti|amrit/],
+ ["curd","Curd",/\bcurd\b|yogh?urt|\bdahi\b/,/\bcurd\b|\bdahi\b/,/mishti|amrit/,{k:[[/hung/,2]]}],
  ["paneer","Paneer",/paneer/,/paneer/,/masala/,{pc:15}],
  ["cheese","Cheese",/cheese|mozzarella/,/cheese/,/ball|cheese cream|spread/,{pc:20}],
  ["condensed","Condensed Milk",/condensed milk|milkmaid/,/condensed|milkmaid/],
@@ -89,14 +88,15 @@ const F=[
  ["poha","Poha",/poha|flattened rice|chire/,/poha/],
  ["puffed","Puffed Rice",/puffed rice|\bmuri\b|murmura|pop rice/,/pop rice|puffed rice|\bmuri\b/],
  ["vermicelli","Vermicelli",/vermicelli|semiya/,/vermicelli/],
- ["cookedrice","Rice",/(cooked|boiled|steamed) (basmati )?rice/,/basmati|staff rice/,/flour|vermicelli/,{k:[[/cooked|boiled|steamed/,0.38]]}],
- ["rice","Rice",/\brice\b/,/basmati|staff rice/,/flour|vermicelli/],
+ ["batter","Dosa / Idli Batter",/batter/,/batter/],
+ ["gobindobhog","Gobindobhog Rice",/gobindo ?bhog/,/gobindo ?bhog/],
+ ["rice","Rice",/\brice\b/,/basmati|staff rice/,/flour|vermicelli/,{k:[[/cooked|boiled|steamed/,0.38]]}],
  ["maggi","Maggi Noodles",/maggi/,/maggi.*noodles|maggie.*noodles/,/magic/,{pc:70}],
  ["noodles","Noodles",/noodles?/,/noodles/,/magg|vermicelli/],
  ["pasta","Pasta",/pasta|penne|macaroni/,/pasta|penne/,/sauce/],
  ["bread","Bread",/bread|\bpav\b/,/bread/,/crumb/,{pc:28}],
  ["toor","Arhar Dal",/toor|arhar|\btur\b/,/arhar|toor/],
- ["masoor","Masoor Dal",/masoor/,/masoor/],
+ ["masoor","Masoor Dal",/masoor|red lentils?/,/masoor/],
  ["moongwhole","Green Moong Whole",/green moong|whole moong/,/green moong/],
  ["moong","Moong Dal",/moong/,/moong/,/green moong/],
  ["uraddal","Urad Dal",/urad/,/urad/,/papad/],
@@ -156,6 +156,11 @@ const F=[
  ["papad","Papad",/papad/,/papad/,null,{pc:15}],
  ["bhujiya","Bhujiya / Sev",/bhujiya|\bsev\b/,/bhujiya/],
  ["boondi","Boondi",/boondi/,/boondi/],
+ ["sprite","Sprite",/sprite/,/sprite/,null,{pc:250}],
+ ["cinnamon","Cinnamon",/cinnamon|dalchini/,/cinnamon|dalchini/],
+ ["bayleaf","Bay Leaf",/bay lea(f|ves)|tej ?patta/,/bay lea|tej ?patta/],
+ ["ajwain","Ajwain",/ajwain|carom/,/ajwain/],
+ ["peanut","Peanuts",/peanuts?|groundnuts?/,/peanut|badam bhaja|groundnut/,/butter|oil|chikki/],
  ["pickle","Pickle",/pickle|achar/,/pickle/]
 ];
 const NOT=/^(?:(?:hot|cold|warm|lukewarm|boiling|ice|crushed|chilled|water for\w*)\s+)*(?:water|ice)\b|^ice( cubes?)?$/i; /* tap water and ice are never stock */
@@ -170,11 +175,13 @@ function pack(name){const s=String(name||"").replace(/@\s*rs.*$/i,"");let m,r=nu
   else if((m=s.match(new RegExp("(\\d+(?:\\.\\d+)?)\\s*[-–]\\s*"+W,"i")))){r=base((+m[1]+ +m[2])/2,m[3])}
   else if((m=s.match(new RegExp(W,"i"))))r=base(+m[1],m[2]);
   if(!r||!(r[0]>0))return null;const n=s.match(/pack of (\d+)/i);if(n&&+n[1]>1)r=[r[0]*+n[1],r[1]];return {amt:r[0],base:r[1]}}
+/* a piece whose pack size is not in its name: its weight is estimated from its price against the pool's price per gram */
+const guess=(rate,perG)=>{if(!(rate>0&&perG>0))return null;const g=rate/perG;return g>=20&&g<=12000?g:null};
 /* how many stock units of `item` hold `amt` of `b` (g / ml / pc) of an ingredient; null when the size of the pack is not known */
-function units(amt,b,item,fam){const o=fam?.[5]||{},d=o.d||1,u=String(item.unit||"").toUpperCase();let g=null,ml=null,pc=null;if(b==="g"){g=amt;ml=amt/d}else if(b==="ml"){ml=amt;g=amt*d}else{pc=amt;if(o.pc){g=amt*o.pc;ml=g/d}}
+function units(amt,b,item,fam,est){const o=fam?.[5]||{},d=o.d||1,u=String(item.unit||"").toUpperCase();let g=null,ml=null,pc=null;if(b==="g"){g=amt;ml=amt/d}else if(b==="ml"){ml=amt;g=amt*d}else{pc=amt;if(o.pc){g=amt*o.pc;ml=g/d}}
   if(u==="KG")return g==null?null:g/1000;if(u==="GM"||u==="G")return g;if(u==="LTR"||u==="L")return ml==null?null:ml/1000;if(u==="ML")return ml;
   const p=pack(item.name);if(p){const x=p.base==="g"?g:ml;return x==null?null:x/p.amt}
-  if(pc!=null)return pc;return o.pc&&g!=null&&/^(lemon|coconut)/i.test(item.name)?g/o.pc:null}
+  if(pc!=null)return pc;if(est>0&&g!=null&&!/^(lemon|coconut)/i.test(item.name))return g/est;return o.pc&&g!=null&&/^(lemon|coconut)/i.test(item.name)?g/o.pc:null}
 const factor=(fam,name)=>{for(const [re,k] of fam?.[5]?.k||[])if(re.test(String(name).toLowerCase()))return k;return 1};
 /* running stock of each item by day, never below nil: free(id,day) = what can still go out on that day without any later day going negative */
 function ledger(moves,skip,moved){const net={};for(const m of moves){if(skip(m))continue;for(const l of m.lines||[]){const q=+l.qty||0;if(!q)continue;if(moved&&moved(m,l))continue;const s=m.type==="purchase"||(m.type==="adjust"&&q>0)?q:-Math.abs(q);const x=net[l.item]??={};x[m.date]=(x[m.date]||0)+s}}
@@ -189,6 +196,6 @@ function parseReport(rows){const hi=rows.findIndex(r=>r.some(c=>/^invoice\s*no/i
   for(const r of rows.slice(hi+1)){let d=String(r[iD]||"").trim();const no=String(r[iN]??"").trim(),q=parseFloat(String(r[iQ]).replace(/,/g,"")),it=String(r[iI]||"").trim();const m=d.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)d=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;d=d.slice(0,10);
     if(!/^\d{4}-\d\d-\d\d$/.test(d)||!no||!it||!(q>0))continue;const v=iV>=0?String(r[iV]||"").trim():"";const k=((by[d.slice(0,7)]??={})[no]??=[]);const nm=v?it+" ["+v+"]":it;const e=k.find(x=>x[0]===nm);if(e)e[1]+=q;else k.push([nm,q]);n++;qty+=q}
   if(!n)return null;for(const m of Object.values(by))for(const k of Object.keys(m))m[k]=packBill(m[k]);return {by,n,qty}}
-const api={F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
+const api={guess,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
 if(typeof window==="undefined")module.exports=api;else window.STOCKFAM=api;
 })();
