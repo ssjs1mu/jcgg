@@ -114,7 +114,7 @@ function taxPanel(I,R,notes){const days=(a,b)=>Math.round((new Date(b)-new Date(
   return `<section class="panel"><h2>Probable Tax And Refund · Estimate</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th>${hd.map(h=>`<th class="num">${h}</th>`).join("")}<th>Note</th></tr></thead><tbody>
    ${row("Income at slab rates",c=>n(c.normal),0,I.lab||"")}${I.st||I.lt?row("Share gains at special rates (STCG 20%, LTCG 12.5%)",c=>n(c.st+c.lt),0,"After set-off of losses"):""}
    ${row("Tax at slab rates",c=>n(c.tN))}${I.st||I.lt?row("Tax on share gains",c=>n(c.tG)):""}${row("Less rebate",c=>c.reb?"-"+n(c.reb):"0",0,"New up to ₹12 lakh, old up to ₹5 lakh")}${row("Add cess 4%",c=>n(c.cess))}
-   ${row("Probable tax",c=>n(c.due),1)}${row("Less tax already paid (TDS, advance tax)",c=>"-"+n(c.pre),0,I.preNote||"")}
+   ${row("Probable tax",c=>n(c.due),1)}${row("Less tax already paid (TDS, advance tax)",c=>c.pre?"-"+n(c.pre):"0",0,I.preNote||"")}
    ${row("Probable refund (Dr) / tax to pay (Cr)",c=>J.bal(c.res),1,"")}</tbody></table></div>
    <p class="hint" style="margin:6px 8px"><b>Estimate for the CA, not a computation of tax.</b> ${k>1?"Full year = figures to date spread over the whole year at the same pace. ":""}${best} regime leaves more to you on these figures. ${(notes||[]).map(x=>esc(x.replace(/\.?$/,"."))).join(" ")} Age taken as under 60; surcharge and interest are not counted.</p></section>`}
 J._itrTax={taxCalc,slabTax};
@@ -126,9 +126,9 @@ const TITLE=s=>NORM(s).toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
 const OWNER=()=>NORM(J.ownerCap?.()?.name?.split(/[—-]/)[0]||"MANOJ JOSHI");
 const people=()=>{const o=OWNER(),s=new Set();for(const a of J.allRaw("accounts")){if(!["bank","wallet"].includes(a.kind)||!a.holder)continue;const n=NORM(a.holder);if(n&&n!==o&&J.divOf(a)==="fam")s.add(n)}return [...s].sort()};
 const PH={p_bus:["Commission (insurance agency)","Schedule BP (ITR-3): commission is outside section 58"],p_exp:["Less commission repaid / agency costs","Schedule BP: against the commission"],
- p_pen:["Pension","Salaries: pension, less standard deduction"],p_int:["Savings bank interest","Schedule OS"],p_os:["Other income","Schedule OS"],
+ p_pen:["Pension","Salaries: pension, less standard deduction"],p_int:["Savings bank interest","Schedule OS"],p_div:["Dividend","Schedule OS · dividend"],p_os:["Other income","Schedule OS"],
  p_ex:["Government scheme / gift (not taxable)","Exempt income"],p_nt:["Cashback / own money back (not income)","Not in the return"],p_ref:["Income-tax refund of an earlier year","Not income (interest on it is)"]};
-const pDflt=a=>{const n=(a.name||"").toLowerCase();if(/refund/.test(n))return "p_ref";if(/pension/.test(n))return "p_pen";if(/bhandar|scheme|grant|gift/.test(n))return "p_ex";if(/cash ?back|reward|refund of/.test(n))return "p_nt";if(/repaid/.test(n))return "p_exp";if(/commission/.test(n))return "p_bus";if(/interest/.test(n))return "p_int";return "p_os"};
+const pDflt=a=>{const n=(a.name||"").toLowerCase();if(/refund/.test(n))return "p_ref";if(/pension/.test(n))return "p_pen";if(/bhandar|scheme|grant|gift/.test(n))return "p_ex";if(/cash ?back|reward|refund of/.test(n))return "p_nt";if(/repaid/.test(n))return "p_exp";if(/commission/.test(n))return "p_bus";if(/dividend/.test(n))return "p_div";if(/interest/.test(n))return "p_int";return "p_os"};
 const pMap=()=>J.get("meta","itrmap")?.p||{};
 /* the share of each ledger's entries that went into or out of a given set of bank ledgers in the period */
 const shareVia=(id,banks,fs,to)=>{let inn=0,out=0;for(const p of J.D.post?.get(id)||[]){if(p.date<fs||p.date>to)continue;const ls=p.v.lines||[];
@@ -146,7 +146,7 @@ function pCompute(P,fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T;cons
     else{if(!/repaid/i.test(a.name)||v.out<0.005)continue;amt=v.out;how="Paid from "+TITLE(P)+"'s accounts"}
     if(Math.abs(amt)<0.005)continue;const h=PH[o?.h]?o.h:pDflt(a);rows.push({a,h,amt,how})}
   const S=h=>r2(rows.filter(r=>r.h===h).reduce((s,r)=>s+r.amt,0));
-  return {P,F,fs,to,banks:[...banks].map(id=>J.get("accounts",id)),rows,S,bus:r2(S("p_bus")-S("p_exp")),pen:S("p_pen"),int:S("p_int"),os:S("p_os"),ex:S("p_ex"),ref:S("p_ref")}}
+  return {P,F,fs,to,banks:[...banks].map(id=>J.get("accounts",id)),rows,S,bus:r2(S("p_bus")-S("p_exp")),pen:S("p_pen"),int:S("p_int"),os:r2(S("p_os")+S("p_div")),ex:S("p_ex"),ref:S("p_ref")}}
 const whoSel=U=>{if(!famCan())return "";const ppl=people();if(!ppl.length)return "";return J.fld?J.fld("For",`<select data-ui="itr.who" aria-label="Whose ITR">${[["","Proprietor (JCGG + MKJ)"],...ppl.map(p=>[p,TITLE(p)])].map(([v,l])=>`<option value="${esc(v)}" ${v===(U.who||"")?"selected":""}>${esc(l)}</option>`).join("")}</select>`):""};
 function pView(U){const P=U.who;const R=pCompute(P,U.fy);const ty=R.F.y+"-"+String(R.F.y+1).slice(2);const sa=J.myRole()==="Super Admin";const ppl=people();
   const lnk=(r)=>J.ledLink(r.a.id,r.a.name,R.fs,R.to);const am=r=>J.ledAmt(r.a.id,inr(r.amt),R.fs,R.to);
@@ -156,7 +156,7 @@ function pView(U){const P=U.who;const R=pCompute(P,U.fy);const ty=R.F.y+"-"+Stri
    <p class="hint" style="margin:6px 8px">Accounts held: ${R.banks.map(b=>J.ledLink(b.id,b.name,R.fs,R.to)).join(", ")||"none"}. Household spending from these accounts is not a tax item and is left out.</p></section>`;
   const std={nw:Math.min(R.pen,75000),old:Math.min(R.pen,50000)};const I={normal:Math.max(0,R.bus)+R.pen+R.int+R.os+Math.min(0,R.bus),st:0,lt:0,prepaid:0,std,d80:Math.min(R.int,10000),lab:"Commission less repaid, pension, interest",preNote:"Not in the books: take TDS from the 26AS"};
   const form=R.bus>0.5||R.rows.some(r=>r.h==="p_bus")?"ITR-3 (commission is business income and section 58 is not open for commission)":"ITR-1 (pension and interest only)";
-  const miss=["TDS deducted (LIC commission, bank interest, pension) is not in the books: take it from the 26AS / AIS.","Commission is booked as received in the bank, after TDS: the gross amount is on the LIC statement."];
+  const miss=["TDS deducted (commission, dividend, interest, pension) is not in the books: take it from the 26AS / AIS.","Commission is booked as received in the bank, after TDS: the gross amount is on the LIC statement."];
   if(R.pen)miss.push("Pension: from a former employer gets the ₹75,000 standard deduction (new regime); family pension gets a third, up to ₹25,000. The estimate uses the first.");if(R.ex)miss.push("Government scheme money (Lakshmir / Annapurna Bhandar) is treated as not taxable.");if(R.ref)miss.push("The tax refund is not income; the interest on it is (on the refund order).");
   const head=`<section class="panel"><h2>Which Form · ${esc(TITLE(P))}</h2><div class="pb"><p style="margin:0 0 6px">Reading of the books: <b>${form}</b>. The CA confirms the form.</p><ul style="margin:0;padding-left:18px">${miss.map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div></section>`;
   return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}${whoSel(U)}<span class="hint">${esc(R.F.label)} · to ${J.fmtDate(R.to)}${R.to<R.F.end?" (year not over)":""}</span>
