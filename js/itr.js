@@ -95,15 +95,87 @@ const mapDoc=()=>J.get("meta","itrmap")?.m||{};
 const headOf=(a,bal)=>{const m=mapDoc()[a.id];return H[m]?m:dflt(a,bal)};
 J.itrCan=()=>{try{return J.myRole()==="Super Admin"||J.divsSeen().has("mkj")}catch(e){return false}};
 
+
+// ---- probable tax (estimate for the CA): new regime and old regime, slabs of tax year 2026-27 ----
+/* New regime: 0-4L nil, 4-8L 5%, 8-12L 10%, 12-16L 15%, 16-20L 20%, 20-24L 25%, above 30%; rebate up to ₹60,000 when total income is up to ₹12 lakh (not on gains taxed at special rates).
+   Old regime: 0-2.5L nil, 2.5-5L 5%, 5-10L 20%, above 30%; rebate up to ₹12,500 up to ₹5 lakh. Shares: STCG 20%, LTCG 12.5% above ₹1.25 lakh. Cess 4%. Surcharge and interest not counted. */
+const SLAB={nw:[[4e5,0],[8e5,.05],[12e5,.1],[16e5,.15],[20e5,.2],[24e5,.25],[Infinity,.3]],old:[[2.5e5,0],[5e5,.05],[10e5,.2],[Infinity,.3]]};
+const slabTax=(x,s)=>{let t=0,lo=0;for(const [hi,r] of SLAB[s]){if(x>lo)t+=(Math.min(x,hi)-lo)*r;lo=hi}return t};
+function taxCalc(I,s){/* I: {normal, st, lt, prepaid, std, d80} */const basic=s==="nw"?4e5:2.5e5;let normal=Math.max(0,I.normal-(I.std?.[s]||0)-(s==="old"?(I.d80||0):0));
+  let st=Math.max(0,I.st),lt=Math.max(0,I.lt);const T=normal+st+lt;const gap=Math.max(0,basic-normal);let ust=Math.min(st,gap);st-=ust;let ltT=Math.max(0,lt-1.25e5);ltT=Math.max(0,ltT-Math.max(0,gap-ust));
+  let tN=slabTax(normal,s),tG=st*.2+ltT*.125,reb=0;
+  if(s==="nw"){if(T<=12e5)reb=Math.min(tN,6e4);else tN=Math.min(tN,T-12e5+0)}else if(T<=5e5)reb=Math.min(tN+st*.2,12500);
+  const net=Math.max(0,tN+tG-reb),cess=net*.04,due=Math.round(net+cess);return {normal,st:Math.max(0,I.st),lt:Math.max(0,I.lt),T,tN:r2(tN),tG:r2(tG),reb:r2(reb),cess:r2(cess),due,pre:r2(I.prepaid||0),res:r2((I.prepaid||0)-due)}}
+function taxPanel(I,R,notes){const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5)+1;const k=R.to<R.F.end?days(R.fs,R.F.end)/days(R.fs,R.to):1;
+  const sc=o=>({...o,normal:o.normal*k,st:o.st*k,lt:o.lt*k,prepaid:o.prepaid*k});const C=[taxCalc(I,"nw"),taxCalc(I,"old")];if(k>1)C.push(taxCalc(sc(I),"nw"),taxCalc(sc(I),"old"));
+  const hd=["New · To Date","Old · To Date"].concat(k>1?["New · Full Year","Old · Full Year"]:[]);const n=v=>inr0(v);
+  const row=(l,f,b,h)=>`<tr><td>${b?"<b>"+l+"</b>":l}</td>${C.map(c=>`<td class="num">${b?"<b>"+f(c)+"</b>":f(c)}</td>`).join("")}<td class="hint">${h||""}</td></tr>`;
+  const best=C[0].res>=C[1].res?"New":"Old";
+  return `<section class="panel"><h2>Probable Tax And Refund · Estimate</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th>${hd.map(h=>`<th class="num">${h}</th>`).join("")}<th>Note</th></tr></thead><tbody>
+   ${row("Income at slab rates",c=>n(c.normal),0,I.lab||"")}${I.st||I.lt?row("Share gains at special rates (STCG 20%, LTCG 12.5%)",c=>n(c.st+c.lt),0,"After set-off of losses"):""}
+   ${row("Tax at slab rates",c=>n(c.tN))}${I.st||I.lt?row("Tax on share gains",c=>n(c.tG)):""}${row("Less rebate",c=>c.reb?"-"+n(c.reb):"0","New up to ₹12 lakh, old up to ₹5 lakh")}${row("Add cess 4%",c=>n(c.cess))}
+   ${row("Probable tax",c=>n(c.due),1)}${row("Less tax already paid (TDS, advance tax)",c=>"-"+n(c.pre),0,I.preNote||"")}
+   ${row("Probable refund (Dr) / tax to pay (Cr)",c=>J.bal(c.res),1,"")}</tbody></table></div>
+   <p class="hint" style="margin:6px 8px"><b>Estimate for the CA, not a computation of tax.</b> ${k>1?"Full year = figures to date spread over the whole year at the same pace. ":""}${best} regime leaves more to you on these figures. ${(notes||[]).map(esc).join(" ")} Age taken as under 60; surcharge and interest are not counted.</p></section>`}
+J._itrTax={taxCalc,slabTax};
+
+// ---- family members: each account holder gets their own report ----
+const famCan=()=>{try{return J.myRole()==="Super Admin"||J.divsSeen().has("fam")}catch(e){return false}};
+const NORM=s=>String(s||"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim();
+const TITLE=s=>NORM(s).toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+const OWNER=()=>NORM(J.ownerCap?.()?.name?.split(/[—-]/)[0]||"MANOJ JOSHI");
+const people=()=>{const o=OWNER(),s=new Set();for(const a of J.allRaw("accounts")){if(!["bank","wallet"].includes(a.kind)||!a.holder)continue;const n=NORM(a.holder);if(n&&n!==o&&J.divOf(a)==="fam")s.add(n)}return [...s].sort()};
+const PH={p_bus:["Commission (insurance agency)","Schedule BP (ITR-3): commission is outside section 58"],p_exp:["Less commission repaid / agency costs","Schedule BP: against the commission"],
+ p_pen:["Pension","Salaries: pension, less standard deduction"],p_int:["Savings bank interest","Schedule OS"],p_os:["Other income","Schedule OS"],
+ p_ex:["Government scheme / gift (not taxable)","Exempt income"],p_ref:["Income-tax refund of an earlier year","Not income (interest on it is)"]};
+const pDflt=a=>{const n=(a.name||"").toLowerCase();if(/refund/.test(n))return "p_ref";if(/pension/.test(n))return "p_pen";if(/bhandar|scheme|grant|gift/.test(n))return "p_ex";if(/repaid/.test(n))return "p_exp";if(/commission/.test(n))return "p_bus";if(/interest/.test(n))return "p_int";return "p_os"};
+const pMap=()=>J.get("meta","itrmap")?.p||{};
+/* the share of each ledger's entries that went into or out of a given set of bank ledgers in the period */
+const shareVia=(id,banks,fs,to)=>{let inn=0,out=0;for(const p of J.D.post?.get(id)||[]){if(p.date<fs||p.date>to)continue;const ls=p.v.lines||[];
+  if(p.cr){const tot=ls.reduce((s,l)=>s+(+l.dr||0),0)||1;const b=ls.filter(l=>banks.has(l.a)).reduce((s,l)=>s+(+l.dr||0),0);inn+=p.cr*Math.min(1,b/tot)}
+  if(p.dr){const tot=ls.reduce((s,l)=>s+(+l.cr||0),0)||1;const b=ls.filter(l=>banks.has(l.a)).reduce((s,l)=>s+(+l.cr||0),0);out+=p.dr*Math.min(1,b/tot)}}return {inn:r2(inn),out:r2(out)}};
+const famBanks=()=>new Set(J.allRaw("accounts").filter(a=>["bank","wallet"].includes(a.kind)&&J.divOf(a)==="fam").map(a=>a.id));
+function pCompute(P,fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T;const all=J.allRaw("accounts");const pm=pMap();const ppl=people();
+  const banks=new Set(all.filter(a=>["bank","wallet"].includes(a.kind)&&NORM(a.holder)===P).map(a=>a.id));const rows=[];
+  const named=a=>ppl.find(q=>NORM(a.name).includes(q));
+  for(const a of all){if(!["income","expense"].includes(a.kind))continue;const o=pm[a.id];const v=shareVia(a.id,banks,fs,to);const mv=J.movement(a.id,fs,to);let amt=0,how="";
+    if(o){if(o.who!==P)continue;amt=a.kind==="income"?r2(mv.cr-mv.dr):r2(mv.dr-mv.cr);how="Your choice"}
+    else if(a.kind==="income"){const nm=named(a);if(nm){if(nm!==P)continue;amt=r2(mv.cr-mv.dr);how="Named for "+TITLE(P)}
+      else if(J.divOf(a)==="fam"||(H[headOf(a,0)]||[])[0]==="nt"){const rec=ppl.map(q=>[q,shareVia(a.id,new Set(all.filter(b=>NORM(b.holder)===q).map(b=>b.id)),fs,to).inn]).sort((x,y)=>y[1]-x[1]);if(!rec.length||rec[0][0]!==P||rec[0][1]<0.005)continue;amt=r2(mv.cr-mv.dr);how="Received in "+TITLE(P)+"'s accounts"}
+      else{if(v.inn<0.005)continue;amt=v.inn;how="Part credited into "+TITLE(P)+"'s accounts"}}
+    else{if(!/repaid/i.test(a.name)||v.out<0.005)continue;amt=v.out;how="Paid from "+TITLE(P)+"'s accounts"}
+    if(Math.abs(amt)<0.005)continue;const h=PH[o?.h]?o.h:pDflt(a);rows.push({a,h,amt,how})}
+  const S=h=>r2(rows.filter(r=>r.h===h).reduce((s,r)=>s+r.amt,0));
+  return {P,F,fs,to,banks:[...banks].map(id=>J.get("accounts",id)),rows,S,bus:r2(S("p_bus")-S("p_exp")),pen:S("p_pen"),int:S("p_int"),os:S("p_os"),ex:S("p_ex"),ref:S("p_ref")}}
+const whoSel=U=>{if(!famCan())return "";const ppl=people();if(!ppl.length)return "";return J.fld?J.fld("For",`<select data-ui="itr.who" aria-label="Whose ITR">${[["","Proprietor (JCGG + MKJ)"],...ppl.map(p=>[p,TITLE(p)])].map(([v,l])=>`<option value="${esc(v)}" ${v===(U.who||"")?"selected":""}>${esc(l)}</option>`).join("")}</select>`):""};
+function pView(U){const P=U.who;const R=pCompute(P,U.fy);const ty=R.F.y+"-"+String(R.F.y+1).slice(2);const sa=J.myRole()==="Super Admin";const ppl=people();
+  const lnk=(r)=>J.ledLink(r.a.id,r.a.name,R.fs,R.to);const am=r=>J.ledAmt(r.a.id,inr(r.amt),R.fs,R.to);
+  const edit=r=>sa&&J.ui("itr",{}).pedit===r.a.id?`<select data-ach="itrPSet" data-x="${esc(r.a.id)}|h" aria-label="Head">${Object.keys(PH).map(k=>`<option value="${k}" ${k===r.h?"selected":""}>${esc(PH[k][0])}</option>`).join("")}</select> <select data-ach="itrPSet" data-x="${esc(r.a.id)}|who" aria-label="Belongs to">${ppl.map(q=>`<option value="${q}" ${q===P?"selected":""}>${esc(TITLE(q))}</option>`).join("")}<option value="-">Nobody here</option></select>`:(sa?` <button type="button" class="btn small" data-set="itr.pedit=${esc(r.a.id)}">Change</button>`:"");
+  const inc=`<section class="panel"><h2>Income Of ${esc(TITLE(P))}</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Head</th><th>Ledger</th><th class="num">Amount</th><th>Goes To</th><th>Why Here</th></tr></thead><tbody>
+   ${R.rows.sort((x,y)=>Object.keys(PH).indexOf(x.h)-Object.keys(PH).indexOf(y.h)).map(r=>`<tr><td>${esc(PH[r.h][0])}</td><td>${lnk(r)}</td><td class="num">${am(r)}</td><td class="hint">${esc(PH[r.h][1])}</td><td class="hint">${esc(r.how)}${edit(r)}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No income found in the books for this person this year.</td></tr>'}</tbody></table></div>
+   <p class="hint" style="margin:6px 8px">Accounts held: ${R.banks.map(b=>J.ledLink(b.id,b.name,R.fs,R.to)).join(", ")||"none"}. Household spending from these accounts is not a tax item and is left out.</p></section>`;
+  const std={nw:Math.min(R.pen,75000),old:Math.min(R.pen,50000)};const I={normal:Math.max(0,R.bus)+R.pen+R.int+R.os+Math.min(0,R.bus),st:0,lt:0,prepaid:0,std,d80:Math.min(R.int,10000),lab:"Commission less repaid, pension, interest",preNote:"Not in the books: take TDS from the 26AS"};
+  const form=R.bus>0.5||R.rows.some(r=>r.h==="p_bus")?"ITR-3 (commission is business income and section 58 is not open for commission)":"ITR-1 (pension and interest only)";
+  const miss=["TDS deducted (LIC commission, bank interest, pension) is not in the books: take it from the 26AS / AIS.","Commission is booked as received in the bank, after TDS: the gross amount is on the LIC statement."];
+  if(R.pen)miss.push("Pension: from a former employer gets the ₹75,000 standard deduction (new regime); family pension gets a third, up to ₹25,000. The estimate uses the first.");if(R.ex)miss.push("Government scheme money (Lakshmir / Annapurna Bhandar) is treated as not taxable.");if(R.ref)miss.push("The tax refund is not income; the interest on it is (on the refund order).");
+  const head=`<section class="panel"><h2>Which Form · ${esc(TITLE(P))}</h2><div class="pb"><p style="margin:0 0 6px">Reading of the books: <b>${form}</b>. The CA confirms the form.</p><ul style="margin:0;padding-left:18px">${miss.map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div></section>`;
+  return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}${whoSel(U)}<span class="hint">${esc(R.F.label)} · to ${J.fmtDate(R.to)}${R.to<R.F.end?" (year not over)":""}</span>
+   <button class="btn small" data-a="itrPrint">Print</button><button class="btn small w" data-a="itrDrive" title="Saves a PDF of this report to the private JCGG ITR folder in the app's Google Drive; older copies stay">Save to Drive</button></div>
+   <p class="hint" style="margin:0 0 8px"><b>Working summary for the CA, not a filed return.</b> Tax year ${ty}, ${esc(TITLE(P))}'s own income from the Family books. Seen only by the Super Admin and logins with the Family right.</p>
+   <div class="grid2">${head}${taxPanel(I,R,["Old regime column counts the savings interest deduction up to ₹10,000; other deductions (insurance, medical) are for the CA to add."])}</div>${inc}`}
+J.act("itrPSet",async el=>{if(J.myRole()!=="Super Admin")return;const [id,f]=el.dataset.x.split("|");const U=J.ui("itr",{});const doc=J.get("meta","itrmap")||{id:"itrmap",m:{}};const p={...(doc.p||{})};const a=J.get("accounts",id);
+  const cur=p[id]||{who:U.who,h:pDflt(a)};const nx={...cur,[f]:el.value};p[id]=nx;await J.safe(()=>J.store.put("meta",{...doc,id:"itrmap",p}),"Saved");U.pedit="";J.render()});
+J._itrP={pCompute,people,famBanks,shareVia,famCan};
+
 // ---- the year's figures ----
 function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=addDays(fs,-1);
   const rows={},led=[],fam={close:0},od=r2(J.allRaw("accounts").reduce((s,a)=>s+(+a.opening||0),0));
   const add=(h,d,id,v)=>{const r=rows[h]??={j:0,m:0,ids:[]};r[d==="mkj"?"m":"j"]=r2(r[d==="mkj"?"m":"j"]+v);if(Math.abs(v)>0.004&&!r.ids.includes(id))r.ids.push(id)};
-  const capRows=[];let capOpen=0,netOpen=0,famMv=0;
+  const capRows=[];let capOpen=0,netOpen=0,famMv=0,famOS=0;const FB=famBanks();
   for(const a of J.allRaw("accounts")){const d=J.divOf(a);const close=J.balanceOf(a.id,to);if(d==="fam"){fam.close=r2(fam.close+close);const fm=J.movement(a.id,fs,to);famMv=r2(famMv+fm.dr-fm.cr);continue}
     const open=J.balanceOf(a.id,prev),mv=J.movement(a.id,fs,to);if(Math.abs(open)<0.005&&Math.abs(close)<0.005&&!mv.dr&&!mv.cr)continue;
     const h=headOf(a,close),g=H[h][0];led.push({a,d,h,open,close,mv,def:dflt(a,close),own:mapDoc()[a.id]});
-    if(PL.has(g)){add(h,d,a.id,r2(mv.dr-mv.cr));capOpen=r2(capOpen-open)}
+    if(PL.has(g)){let v=r2(mv.dr-mv.cr);if(g==="os"){const fsh=shareVia(a.id,FB,fs,to).inn;if(fsh>0.004){add("nt_fam",d,a.id,-fsh);v=r2(v+fsh);famOS=r2(famOS+fsh)}}add(h,d,a.id,v);capOpen=r2(capOpen-open)}
     else if(g==="cap"){capOpen=r2(capOpen-open);capRows.push({a,d,mv})}
     else{add(h,d,a.id,close);netOpen=r2(netOpen+open)}}
   const V=h=>{const r=rows[h];return r?r2(r.j+r.m):0};
@@ -139,7 +211,7 @@ function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=ad
   const bs=g=>Object.keys(H).filter(h=>H[h][0]===g&&rows[h]);const sideL=bs("bl"),sideA=bs("ba");
   const totL=r2(-sideL.reduce((s,h)=>s+V(h),0)),totA=r2(sideA.reduce((s,h)=>s+V(h),0)-accPrior-dBook);const diff=r2(totA-totL-cap.close);
   const trades=(J.D.vs||[]).filter(v=>v.date>=fs&&v.date<=to&&v.type==="invest").length;
-  return {cg,cgK,F,fs,to,rows,led,V,stO,stC,dBook,dTax,accPrior,regCost,blocks,reg,rev,exp,pbd,np,os,nt,per,cap,sumO,mode,turn,presum,bigL,bigA,biz,sideL,sideA,totL,totA,diff,fam,od,trades}}
+  return {famOS,cg,cgK,F,fs,to,rows,led,V,stO,stC,dBook,dTax,accPrior,regCost,blocks,reg,rev,exp,pbd,np,os,nt,per,cap,sumO,mode,turn,presum,bigL,bigA,biz,sideL,sideA,totL,totA,diff,fam,od,trades}}
 
 // ---- view ----
 const amt=(R,h,which)=>{const r=R.rows[h];if(!r)return "";const v=which==="j"?r.j:which==="m"?r.m:r2(r.j+r.m);if(Math.abs(v)<0.005)return "";
@@ -156,7 +228,7 @@ function vMap(R){const opts=h=>Object.keys(H).map(k=>`<option value="${k}" ${k==
   return `<section class="panel"><h2>Ledger Mapping · ${L.length} Ledgers</h2><p class="hint" style="margin:0 8px 6px">Each ledger's ITR head. The app picks one from the ledger's kind, category and name; ${sa?"change any row and it is saved for every year":"only the Super Admin can change them"}. Family ledgers are kept out.</p><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Ledger</th><th>Division</th><th class="num">This Year / Balance</th><th>ITR Head</th></tr></thead><tbody>
   ${L.map(x=>{const g=H[x.h][0];const v=PL.has(g)?r2(x.mv.dr-x.mv.cr):x.close;return `<tr><td>${J.ledLink(x.a.id,x.a.name,R.fs,R.to)}</td><td>${x.d==="mkj"?"MKJ":"JCGG"}</td><td class="num">${J.bal(v)}</td><td>${sa&&J.ui("itr",{}).edit===x.a.id?`<select data-ach="itrMapSet" data-x="${esc(x.a.id)}" aria-label="ITR head of ${esc(x.a.name)}">${opts(x.h)}</select>`:`${esc(H[x.h][1])}${sa?` <button type="button" class="btn small" data-set="itr.edit=${esc(x.a.id)}">Change</button>`:""}`}${x.own&&x.own!==x.def?` <span class="chip" title="Default: ${esc(H[x.def][1])}">Your choice</span>`:""}</td></tr>`}).join("")}</tbody></table></div></section>`}
 J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ figures, so only the Super Admin or a login given the MKJ division sees it.</p>`;
-  const U=J.ui("itr",{fy:fyOf(today()).start,map:false});const R=compute(U.fy);const fy=R.F,ty=fy.y+"-"+String(fy.y+1).slice(2);
+  const U=J.ui("itr",{fy:fyOf(today()).start,map:false});if(U.who&&famCan()&&people().includes(U.who))return pView(U);const R=compute(U.fy);const fy=R.F,ty=fy.y+"-"+String(fy.y+1).slice(2);
   const cashPct=R.turn?R.mode.cash/R.turn*100:0,limit=cashPct<=5?3e7:2e7,comm=-(R.V("r_comm"));
   const miss=[];if(R.V("e_rev"))miss.push(`To review ledgers hold ${J.bal(R.V("e_rev"))}: map them in Ledger mapping`);if(R.V("a_susp"))miss.push(`Suspense holds ${J.bal(R.V("a_susp"))}: classify before filing`);
   if(!R.stO&&fy.start<=(J.bookFrom?.()||"2026-04")+"-01")miss.push("Opening stock on "+J.fmtDate(fy.start)+" is not in the books: give the CA the counted stock value");
@@ -187,7 +259,7 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
    <tr><td>On credit (customer ledgers)</td><td class="num">${inr(R.mode.credit)}</td><td class="num">8%</td><td class="num">${inr(R.mode.credit*0.08)}</td></tr></tbody><tfoot><tr><td>Total</td><td class="num">${inr(R.turn)}</td><td></td><td class="num">${inr(R.presum)}</td></tr></tfoot></table></div>
    <p class="hint" style="margin:6px 8px">Digital receipts get 6% only if received by the return due date; credit sales paid by UPI later move to 6%.</p></section>`;
   const os=`<section class="panel"><h2>Schedule OS · Other Sources And Non-Income Receipts</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${["os_sb","os_int","os_div","os_oth"].map(h=>hrow(R,h)).join("")||'<tr><td colspan="5" class="muted">None</td></tr>'}${crow("Total other sources",-R.os,"Schedule OS",1)}
-   ${sec("Not taxable / not his income")}${["nt_cash","nt_fam","nt_gift"].map(h=>hrow(R,h)).join("")}</tbody></table></div></section>`;
+   ${R.famOS?crow("Interest credited into family members' accounts",-R.famOS,"Moved below: their income, in their own report"):""}${sec("Not taxable / not his income")}${["nt_cash","nt_fam","nt_gift"].map(h=>hrow(R,h)).join("")}</tbody></table></div></section>`;
   const cgT=`<section class="panel"><h2>Shares · Intraday And Capital Gains</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${R.cgK.map(h=>hrow(R,h)).join("")||'<tr><td colspan="5" class="muted">No share-trading ledgers this year.</td></tr>'}${crow("Net result of share trading",-R.cg,"Capital account",1)}${R.rows.a_tds?crow("TDS credit (tax already paid)",R.V("a_tds"),"Taxes paid · match with 26AS",1):""}</tbody></table></div><p class="hint" style="margin:6px 8px">Intraday (same-day buy and sell) is speculative business; delivery sales held up to 12 months are STCG, over 12 months LTCG. STT is not deductible from capital gains; split it out of the charges from the contract notes.</p></section>`;
   const C=R.cap,ci=(k,l)=>C.inT[k]?`<tr><td>${l}</td><td class="num">${J.bal(-C.inT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"",co=(k,l)=>C.outT[k]?`<tr><td>${l}</td><td class="num">${J.bal(C.outT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"";const oc=J.ownerCap?.();
   const capT=`<section class="panel"><h2>Proprietor's Capital Account</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th><th class="num">Amount</th><th>From</th></tr></thead><tbody>
@@ -202,11 +274,14 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
    ${crow("Proprietor's capital",-C.close,"BS · Proprietor's fund",1)}${R.sideL.map(h=>hrow(R,h)).join("")}${crow("Total sources",-(R.totL+C.close),"",1)}
    ${sec("Application of funds")}${R.sideA.map(h=>hrow(R,h)).join("")}${R.dBook||R.accPrior?crow("Less depreciation to date",-(R.dBook+R.accPrior),"Fixed Assets register"):""}${crow("Total application",R.totA,"",1)}
    ${Math.abs(R.diff)>1?crow("Difference",R.diff,"See Missing Or To Check"):""}</tbody></table></div></section>`;
+  const spec=-R.V("spec"),cst=-R.V("cg_st"),clt=-R.V("cg_lt");let st=cst,lt=clt;if(st<0){lt=lt+st;st=0}const cf=[];if(lt<0){cf.push("Capital loss of ₹"+inr0(-lt)+" is carried forward");lt=0}if(spec<0)cf.push("Intraday (speculative) loss of ₹"+inr0(-spec)+" is carried forward");
+  const pre=r2(R.led.filter(x=>x.h==="a_tds").reduce((s,x)=>s+x.mv.dr,0));const nrm=R.biz+R.os+Math.max(0,spec);if(nrm<0)cf.push("Business loss of ₹"+inr0(-nrm)+" is carried forward");
+  const taxT=taxPanel({normal:Math.max(0,nrm),st,lt,prepaid:pre,std:{},lab:"Business + intraday + other sources",preNote:"TDS ledgers this year (match the 26AS)"},R,cf.concat(["Share charges and margin interest are not deducted here; brokerage on delivery trades reduces the gains once split from the contract notes."]));
   const missT=`<section class="panel"><h2>Missing Or To Check</h2><div class="pb">${miss.length?`<ul style="margin:0;padding-left:18px">${miss.map(m=>`<li>${m}</li>`).join("")}</ul>`:'<p class="muted" style="margin:0">Nothing missing.</p>'}</div></section>`;
-  return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}<span class="hint">${esc(fy.label)} · to ${J.fmtDate(R.to)}${R.to<fy.end?" (year not over)":""}</span>
+  return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}${whoSel(U)}<span class="hint">${esc(fy.label)} · to ${J.fmtDate(R.to)}${R.to<fy.end?" (year not over)":""}</span>
    <button class="btn small" data-set="itr.map=${U.map?"":"1"}" aria-pressed="${!!U.map}">Ledger mapping</button><button class="btn small" data-a="itrCsv">Export CSV</button><button class="btn small" data-a="itrPrint">Print</button><button class="btn small w" data-a="itrDrive" title="Saves a PDF of this report to the private JCGG ITR folder in the app's Google Drive; older copies stay">Save to Drive</button></div>
    <p class="hint" style="margin:0 0 8px"><b>Working summary for the CA, not a filed return.</b> Tax year ${ty} under the Income-tax Act 2025, from the JCGG and MKJ books (one sole proprietorship); Personal (Family) ledgers kept out. Every figure opens its ledger.</p>
-   ${U.map?vMap(R):""}<div class="grid2">${form}${missT}</div>${pl}<div class="grid2">${bp}${s58}</div><div class="grid2">${capT}${os}</div><div class="grid2">${cgT}<div></div></div>${bsT}`};
+   ${U.map?vMap(R):""}<div class="grid2">${form}${missT}</div>${pl}<div class="grid2">${bp}${s58}</div><div class="grid2">${capT}${os}</div><div class="grid2">${cgT}${taxT}</div>${bsT}`};
 
 // ---- actions ----
 J.act("itrMapSet",async el=>{if(J.myRole()!=="Super Admin")return;const id=el.dataset.x,h=el.value;const a=J.get("accounts",id);const m={...mapDoc()};if(a&&h===dflt(a,J.balanceOf(id)))delete m[id];else m[id]=h;
@@ -227,12 +302,12 @@ J.act("itrCsv",()=>{const U=J.ui("itr",{});const R=compute(U.fy||fyOf(today()).s
 J.act("itrPrint",()=>{const h=document.querySelector("#itr-wrap")?.innerHTML||"";J.printDoc("ITR heads",`<h1>${esc(J.settings().business||"JCGG")} — ITR heads</h1>${h}`,true)});
 /* Save to Drive: PDF of the report (A4 landscape, tables drawn with jsPDF autoTable, Dr blue / Cr red) into the private "JCGG ITR" folder of the app's Drive account, named by tax year and date; each press adds a copy */
 const lib=(src,ok)=>ok()?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=()=>ok()?res():rej(new Error("PDF maker did not load"));s.onerror=()=>rej(new Error("PDF maker could not be loaded"));document.head.appendChild(s)});
-J.itrPdfName=(fyStart,d)=>{const F=fyOf(fyStart);const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return "ITR-heads-FY"+F.y+"-"+String(F.y+1).slice(2)+"-"+d.slice(8,10)+"-"+M[+d.slice(5,7)-1]+"-"+d.slice(0,4)+".pdf"};
+J.itrPdfName=(fyStart,d,who)=>{const F=fyOf(fyStart);const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return "ITR-heads-"+(who?TITLE(who).replace(/\s+/g,"-")+"-":"")+"FY"+F.y+"-"+String(F.y+1).slice(2)+"-"+d.slice(8,10)+"-"+M[+d.slice(5,7)-1]+"-"+d.slice(0,4)+".pdf"};
 J.itrPdf=async()=>{const C="https://cdnjs.cloudflare.com/ajax/libs/";await lib(C+"jspdf/2.5.1/jspdf.umd.min.js",()=>window.jspdf?.jsPDF);await lib(C+"jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js",()=>window.jspdf?.jsPDF?.API?.autoTable);
   const src=document.getElementById("itr-wrap");if(!src)throw new Error("Open the ITR heads report first");
   const plain=t=>String(t||"").replace(/₹/g,"Rs ").replace(/[–—]/g,"-").replace(/·/g,"-").replace(/[‘’]/g,"'").replace(/[^\x20-\x7e]/g,"").replace(/\s+/g," ").trim();
   const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape"});const U=J.ui("itr",{});const F=fyOf(U.fy||fyOf(today()).start);
-  pdf.setFontSize(13);pdf.text(plain((J.settings().business||"JCGG")+" - ITR Heads - Tax year "+F.y+"-"+String(F.y+1).slice(2)),10,12);pdf.setFontSize(8);pdf.text(plain("Made "+new Date().toLocaleString("en-IN")+" - Working summary for the CA, not a filed return. JCGG and MKJ books (one sole proprietorship); Family ledgers kept out."),10,17);
+  pdf.setFontSize(13);pdf.text(plain((U.who&&famCan()?TITLE(U.who):(J.settings().business||"JCGG"))+" - ITR Heads - Tax year "+F.y+"-"+String(F.y+1).slice(2)),10,12);pdf.setFontSize(8);pdf.text(plain("Made "+new Date().toLocaleString("en-IN")+" - Working summary for the CA, not a filed return. "+(U.who&&famCan()?"Own income from the Family books.":"JCGG and MKJ books (one sole proprietorship); Family ledgers kept out.")),10,17);
   let y=22;const cellTxt=c=>plain(c.innerText||c.textContent);
   for(const sec of src.querySelectorAll("section.panel")){const h=sec.querySelector("h2");const pre=[...sec.children].find(x=>x.tagName==="DIV"&&x.classList.contains("pb"));
     if(h){if(y>185){pdf.addPage();y=12}pdf.setFontSize(10);pdf.setTextColor(15,76,92);pdf.text(plain(h.textContent),10,y);pdf.setTextColor(0);y+=2}
@@ -241,7 +316,7 @@ J.itrPdf=async()=>{const C="https://cdnjs.cloudflare.com/ajax/libs/";await lib(C
       pdf.autoTable({head,body,startY:y+1,margin:{left:10,right:10},styles:{fontSize:7,cellPadding:1.2},headStyles:{fillColor:[15,76,92]},theme:"grid",
         didParseCell:d=>{const v=String(d.cell.raw?.content??d.cell.raw??"");if(d.section==="body"&&/ Dr$/.test(v))d.cell.styles.textColor=[29,78,216];if(d.section==="body"&&/ Cr$/.test(v))d.cell.styles.textColor=[185,28,28];if(d.section==="body"&&d.column.index>0&&/^-?Rs [\d,.]+( Dr| Cr)?$|^[\d,.%]+$/.test(v))d.cell.styles.halign="right"}});y=pdf.lastAutoTable.finalY+5}}
   return pdf.output("blob")};
-J.act("itrDrive",async()=>{if(!J.itrCan())return;if(!J.driveReady?.()){const ok=await J.driveConnect?.();if(!ok)return}const U=J.ui("itr",{});const name=J.itrPdfName(U.fy||fyOf(today()).start,today());
+J.act("itrDrive",async()=>{if(!J.itrCan())return;if(!J.driveReady?.()){const ok=await J.driveConnect?.();if(!ok)return}const U=J.ui("itr",{});const name=J.itrPdfName(U.fy||fyOf(today()).start,today(),U.who&&famCan()?U.who:"");
   J.busy.start("Saving to Google Drive",3,"steps");try{const blob=await J.itrPdf();J.busy.tick();const id=await J.driveUploadPath(blob,name,"application/pdf",["JCGG ITR"]);J.busy.tick();const fid=await J.driveDirId(["JCGG ITR"]);const f=await J.driveInfo(fid);J.busy.tick();
     const others=(f.permissions||[]).filter(p=>p.role!=="owner");toast(name+" saved to JCGG ITR · "+(others.length||f.shared?"folder is SHARED — check it":"folder shared with nobody"));U.lastDrive={name,id,at:Date.now(),shared:!!(others.length||f.shared)}}
   catch(e){toast("Not saved: "+e.message)}finally{J.busy.end();J.render()}});
@@ -250,14 +325,14 @@ const base=J.itrReport;J.itrReport=()=>`<div id="itr-wrap">${base()}</div>`;
 // ---- one-page guide (Manual) ----
 J.itrGuide=()=>`<h2 style="margin-top:0">How The ITR Report Works</h2><div class="tbl-wrap"><table class="man1"><thead><tr><th style="width:50%">You Do</th><th>The App Does By Itself</th></tr></thead><tbody><tr><td><ul>
  <li>Open Accounts → Reports → Tax → ITR heads and pick the tax year.</li><li>Open Ledger mapping once and correct any head that is wrong; the choice stays for every year.</li>
- <li>Clear the list under Missing Or To Check (Suspense, To review, opening stock, stock valuation, asset register).</li><li>Export CSV, Print, or Save to Drive (a PDF named by tax year and date in the private JCGG ITR folder of the app's Drive; every save adds a copy) and give it to the CA, who files the return.</li></ul></td><td><ul>
+ <li>Clear the list under Missing Or To Check (Suspense, To review, opening stock, stock valuation, asset register).</li><li>Pick a family member under For to see their own report (Family right needed); correct any ledger with Change.</li><li>Give the CA the 26AS / AIS for TDS that is not in the books.</li><li>Export CSV, Print, or Save to Drive (a PDF named by tax year and date in the private JCGG ITR folder of the app's Drive; every save adds a copy) and give it to the CA, who files the return.</li></ul></td><td><ul>
  <li>Reads the JCGG and MKJ books together as one sole proprietorship; Personal (Family) ledgers stay out.</li><li>Puts every ledger under an ITR head from its kind, category and name.</li>
  <li>Builds the P&amp;L, Schedule BP, Schedule DEP (from Fixed Assets), section 58 receipts by mode, Schedule OS, the capital account (Manoj Joshi — Capital types Cash in, Online in, Cash out) and the balance sheet.</li>
- <li>Lists cash payments over ₹10,000 to one person in a day.</li><li>Posts nothing.</li></ul></td></tr></tbody></table></div>
+ <li>Lists cash payments over ₹10,000 to one person in a day.</li><li>Shows a probable tax and refund (new and old regime, to date and full year at the same pace), less TDS in the books.</li><li>Finds each family member from the holder of the Family bank accounts and gives each their own report: commission, pension, savings interest, scheme money, tax refund.</li><li>Posts nothing.</li></ul></td></tr></tbody></table></div>
  <div class="tbl-wrap" style="margin-top:8px"><table class="man1"><thead><tr><th>Head</th><th>Comes From</th></tr></thead><tbody>
  <tr><td>Revenue</td><td>Income ledgers: restaurant sales, commission (AP / LIC), tips</td></tr><tr><td>Expenses</td><td>Expense ledgers by category › sub-category; purchases shown gross with opening and closing stock</td></tr>
  <tr><td>Depreciation</td><td>Fixed Assets register: books SLM, tax WDV block rates</td></tr><tr><td>Other sources</td><td>Interest and dividend ledgers</td></tr><tr><td>Shares</td><td>SSJ S1MU033 ledger and trade book: intraday (speculative), STCG, LTCG, trading charges, margin interest, demat charges</td></tr><tr><td>Commission and TDS</td><td>SSJ S1MY ledger: SSJ Commission (Referrals), TDS Receivable (tax credit), exchange subscriptions and trading licence</td></tr><tr><td>Drawings</td><td>Manoj Joshi — Capital (Cash out) and MKJ personal / household heads</td></tr>
- <tr><td>Balance sheet</td><td>Cash, bank, wallets, cards, vendors, customers, staff, loans, deposits, stock, assets, investments, Suspense</td></tr></tbody></table></div>
- <p class="hint">A working summary for the CA, not a filed return. Who sees it: the Super Admin and logins given the MKJ division.</p>`;
+ <tr><td>Probable tax</td><td>Tax year 2026-27 slabs (new: nil to ₹4 lakh … 30% above ₹24 lakh, rebate to ₹12 lakh; old: nil to ₹2.5 lakh … 30% above ₹10 lakh), STCG 20%, LTCG 12.5% above ₹1.25 lakh, cess 4%</td></tr><tr><td>Family members' reports</td><td>Family bank accounts by holder; income ledgers named for or received into their accounts; interest credited into their accounts</td></tr><tr><td>Balance sheet</td><td>Cash, bank, wallets, cards, vendors, customers, staff, loans, deposits, stock, assets, investments, Suspense</td></tr></tbody></table></div>
+ <p class="hint">A working summary for the CA, not a filed return. Who sees it: the Super Admin and logins given the MKJ division; family members' reports need the Family right.</p>`;
 J._itr={compute,dflt,H};
 })();
