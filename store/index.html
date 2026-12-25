@@ -133,7 +133,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225d";
+const VER="20261225e";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -178,7 +178,7 @@ async function init(){
   $("upd").onclick=async()=>{try{const r=await navigator.serviceWorker?.getRegistration();await r?.update();const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)))}catch(e){}location.reload()};
   if(/Android/.test(navigator.userAgent)&&W())$("apk").classList.remove("hide");
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-  setInterval(checkVer,5*60000);setTimeout(checkVer,8000);
+  setInterval(checkVer,2*60000);setTimeout(checkVer,8000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkVer()});addEventListener("focus",checkVer);
 }
 async function checkVer(){try{const r=await fetch("version.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==VER)$("upd").classList.remove("hide")}catch(e){}}
 function show(w){["login","noacc","app"].forEach(x=>$(x).classList.toggle("hide",x!==w))}
