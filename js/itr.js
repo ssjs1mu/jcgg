@@ -99,13 +99,13 @@ J.itrCan=()=>{try{return J.myRole()==="Super Admin"||J.divsSeen().has("mkj")}cat
 function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=addDays(fs,-1);
   const rows={},led=[],fam={close:0},od=r2(J.allRaw("accounts").reduce((s,a)=>s+(+a.opening||0),0));
   const add=(h,d,id,v)=>{const r=rows[h]??={j:0,m:0,ids:[]};r[d==="mkj"?"m":"j"]=r2(r[d==="mkj"?"m":"j"]+v);if(Math.abs(v)>0.004&&!r.ids.includes(id))r.ids.push(id)};
-  const capRows=[];let capOpen=0;
-  for(const a of J.allRaw("accounts")){const d=J.divOf(a);const close=J.balanceOf(a.id,to);if(d==="fam"){fam.close=r2(fam.close+close);continue}
+  const capRows=[];let capOpen=0,netOpen=0,famMv=0;
+  for(const a of J.allRaw("accounts")){const d=J.divOf(a);const close=J.balanceOf(a.id,to);if(d==="fam"){fam.close=r2(fam.close+close);const fm=J.movement(a.id,fs,to);famMv=r2(famMv+fm.dr-fm.cr);continue}
     const open=J.balanceOf(a.id,prev),mv=J.movement(a.id,fs,to);if(Math.abs(open)<0.005&&Math.abs(close)<0.005&&!mv.dr&&!mv.cr)continue;
     const h=headOf(a,close),g=H[h][0];led.push({a,d,h,open,close,mv,def:dflt(a,close),own:mapDoc()[a.id]});
     if(PL.has(g)){add(h,d,a.id,r2(mv.dr-mv.cr));capOpen=r2(capOpen-open)}
     else if(g==="cap"){capOpen=r2(capOpen-open);capRows.push({a,d,mv})}
-    else add(h,d,a.id,close)}
+    else{add(h,d,a.id,close);netOpen=r2(netOpen+open)}}
   const V=h=>{const r=rows[h];return r?r2(r.j+r.m):0};
   // stock: the month-end valuation journal credits Kitchen Purchases, so purchases are shown gross with opening / closing stock beside them
   const stk=led.filter(x=>x.h==="a_stock");const stO=r2(stk.reduce((s,x)=>s+x.open,0)),stC=r2(stk.reduce((s,x)=>s+x.close,0));
@@ -119,11 +119,12 @@ function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=ad
   const rev=r2(-cr.reduce((s,h)=>s+V(h),0)),exp=r2(dr.reduce((s,h)=>s+V(h),0));
   const pbd=r2(rev-exp),np=r2(pbd-dBook);const os=r2(-["os_sb","os_int","os_div","os_oth"].reduce((s,h)=>s+V(h),0)),nt=r2(-["nt_cash","nt_fam","nt_gift"].reduce((s,h)=>s+V(h),0)),per=V("per");const cgK=["spec","cg_st","cg_lt","cg_chg","inv_exp"],cg=r2(-cgK.reduce((s,h)=>s+V(h),0));
   // capital account: owner-tagged entries split by type
-  const cap={open:r2(capOpen-accPrior),inT:{},outT:{},inO:0,outO:0};
+  /* opening capital = net assets on the first day (assets less liabilities of the JCGG and MKJ books), so opening balances that were never paired with capital still land in capital */
+  const cap={open:r2(netOpen-accPrior),fam:r2(-famMv),inT:{},outT:{},inO:0,outO:0};
   for(const c of capRows){if(c.a.owner&&J.ownTotals){const t=J.ownTotals(c.a.id,fs,to);for(const [k,x] of Object.entries(t)){if(x.cr)cap.inT[k]=r2((cap.inT[k]||0)+x.cr);if(x.dr)cap.outT[k]=r2((cap.outT[k]||0)+x.dr)}}
     else{cap.inO=r2(cap.inO+c.mv.cr);cap.outO=r2(cap.outO+c.mv.dr)}}
   const sumO=o=>r2(Object.values(o).reduce((s,v)=>s+v,0));
-  cap.close=r2(cap.open+sumO(cap.inT)+cap.inO+nt+np+os+cg-sumO(cap.outT)-cap.outO-per);
+  cap.close=r2(cap.open+sumO(cap.inT)+cap.inO+nt+np+os+cg-sumO(cap.outT)-cap.outO-per+cap.fam);
   // section 58: restaurant receipts by mode
   const mode={cash:0,dig:0,credit:0};for(const x of led.filter(l=>l.h==="r_sales"))for(const p of J.D.post?.get(x.a.id)||[]){if(p.date<fs||p.date>to||!p.cr)continue;
     const ls=p.v.lines||[];const K=id=>J.get("accounts",id)?.kind;const tot=ls.reduce((s,l)=>s+(+l.cr||0),0)||p.cr;const sh=p.cr/tot;
@@ -161,7 +162,7 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
   if(!R.stO&&fy.start<=(J.bookFrom?.()||"2026-04")+"-01")miss.push("Opening stock on "+J.fmtDate(fy.start)+" is not in the books: give the CA the counted stock value");
   const invNow=J.D.inv?.total;if(invNow&&Math.abs(invNow-R.stC)>1&&R.to===today())miss.push(`Inventory shows stock of ₹${inr0(invNow)} today, the books last valued ₹${inr0(R.stC)}: post the month-end stock valuation`);
   const faL=R.rows.a_fa?r2(R.rows.a_fa.j+R.rows.a_fa.m):0;if(Math.abs(faL-R.regCost)>1)miss.push(`Asset ledgers ₹${inr0(faL)} vs asset register ₹${inr0(R.regCost)}: depreciation covers only assets in the register`);
-  if(Math.abs(R.diff)>1)miss.push(`Balance sheet differs by ${J.bal(R.diff)}: Family ledgers kept out ${J.bal(R.fam.close)}, opening balances not netting ${J.bal(R.od)}`);
+  if(Math.abs(R.diff)>1)miss.push(`Balance sheet differs by ${J.bal(R.diff)}: an entry points to a deleted ledger, or depreciation is uneven`);
   const rate=k=>R.blocks[k];
   const form=`<section class="panel"><h2>Which Form</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Check</th><th class="num">Books</th><th>Reading</th></tr></thead><tbody>
    <tr><td>Commission / brokerage income</td><td class="num">${J.bal(-comm)}</td><td>${comm>0.5?"Section 58 (presumptive) is not open for commission income, so it points to <b>ITR-3</b> with books":"None this year"}</td></tr>
@@ -190,16 +191,17 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
   const cgT=`<section class="panel"><h2>Shares · Intraday And Capital Gains</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${R.cgK.map(h=>hrow(R,h)).join("")||'<tr><td colspan="5" class="muted">No share-trading ledgers this year.</td></tr>'}${crow("Net result of share trading",-R.cg,"Capital account",1)}${R.rows.a_tds?crow("TDS credit (tax already paid)",R.V("a_tds"),"Taxes paid · match with 26AS",1):""}</tbody></table></div><p class="hint" style="margin:6px 8px">Intraday (same-day buy and sell) is speculative business; delivery sales held up to 12 months are STCG, over 12 months LTCG. STT is not deductible from capital gains; split it out of the charges from the contract notes.</p></section>`;
   const C=R.cap,ci=(k,l)=>C.inT[k]?`<tr><td>${l}</td><td class="num">${J.bal(-C.inT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"",co=(k,l)=>C.outT[k]?`<tr><td>${l}</td><td class="num">${J.bal(C.outT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"";const oc=J.ownerCap?.();
   const capT=`<section class="panel"><h2>Proprietor's Capital Account</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th><th class="num">Amount</th><th>From</th></tr></thead><tbody>
-   <tr><td>Opening balance ${J.fmtDate(R.fs)}</td><td class="num">${J.bal(-C.open)}</td><td class="hint">Capital ledgers before the year${R.accPrior?" less earlier depreciation":""}</td></tr>
+   <tr><td>Opening balance ${J.fmtDate(R.fs)}</td><td class="num">${J.bal(-C.open)}</td><td class="hint">Net assets on the first day${R.accPrior?" less earlier depreciation":""}</td></tr>
    ${ci("Cash in","Capital introduced — cash")}${ci("Online in","Capital introduced — online")}${ci("Other","Capital introduced — other")}${C.inO?`<tr><td>Other capital ledgers — credits</td><td class="num">${J.bal(-C.inO)}</td><td class="hint">Other capital ledgers</td></tr>`:""}
    ${R.nt?`<tr><td>Money received that is not income</td><td class="num">${J.bal(-R.nt)}</td><td class="hint">Cashback, family money, gifts</td></tr>`:""}<tr><td>Add net profit of the business</td><td class="num">${J.bal(-R.np)}</td><td class="hint">P&amp;L</td></tr><tr><td>Add income from other sources</td><td class="num">${J.bal(-R.os)}</td><td class="hint">Schedule OS</td></tr>${R.cg?`<tr><td>Add net result of share trading</td><td class="num">${J.bal(-R.cg)}</td><td class="hint">Intraday and capital gains</td></tr>`:""}
    ${co("Cash out","Drawings — cash")}${co("Online out","Drawings — online")}${co("Other","Drawings — other")}${C.outO?`<tr><td>Other capital ledgers — debits</td><td class="num">${J.bal(C.outO)}</td><td class="hint">Drawings, personal purchases</td></tr>`:""}
    ${R.per?`<tr><td>Personal and household spending</td><td class="num">${amt(R,"per","t")}</td><td class="hint">MKJ personal heads (drawings)</td></tr>`:""}
+   ${C.fam?`<tr><td>Money with Family accounts (net)</td><td class="num">${J.bal(-C.fam)}</td><td class="hint">Family ledgers kept out: paid for family is drawings</td></tr>`:""}
    <tr><td><b>Closing balance ${J.fmtDate(R.to)}</b></td><td class="num"><b>${J.bal(-C.close)}</b></td><td class="hint">Balance sheet · Proprietor's capital</td></tr></tbody></table></div>${oc?`<p class="hint" style="margin:6px 8px">Types come from ${J.ledLink(oc.id,oc.name,R.fs,R.to)} (Cash out, Cash in, Online in).</p>`:""}</section>`;
   const bsT=`<section class="panel"><h2>Balance Sheet · ${J.fmtDate(R.to)}</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${sec("Sources of funds")}
    ${crow("Proprietor's capital",-C.close,"BS · Proprietor's fund",1)}${R.sideL.map(h=>hrow(R,h)).join("")}${crow("Total sources",-(R.totL+C.close),"",1)}
    ${sec("Application of funds")}${R.sideA.map(h=>hrow(R,h)).join("")}${R.dBook||R.accPrior?crow("Less depreciation to date",-(R.dBook+R.accPrior),"Fixed Assets register"):""}${crow("Total application",R.totA,"",1)}
-   ${Math.abs(R.diff)>1?crow("Difference",R.diff,"Family ledgers kept out and opening balances; see Missing"):""}</tbody></table></div></section>`;
+   ${Math.abs(R.diff)>1?crow("Difference",R.diff,"See Missing Or To Check"):""}</tbody></table></div></section>`;
   const missT=`<section class="panel"><h2>Missing Or To Check</h2><div class="pb">${miss.length?`<ul style="margin:0;padding-left:18px">${miss.map(m=>`<li>${m}</li>`).join("")}</ul>`:'<p class="muted" style="margin:0">Nothing missing.</p>'}</div></section>`;
   return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}<span class="hint">${esc(fy.label)} · to ${J.fmtDate(R.to)}${R.to<fy.end?" (year not over)":""}</span>
    <button class="btn small" data-set="itr.map=${U.map?"":"1"}" aria-pressed="${!!U.map}">Ledger mapping</button><button class="btn small" data-a="itrCsv">Export CSV</button><button class="btn small" data-a="itrPrint">Print</button><button class="btn small w" data-a="itrDrive" title="Saves a PDF of this report to the private JCGG ITR folder in the app's Google Drive; older copies stay">Save to Drive</button></div>
@@ -219,7 +221,7 @@ const csvRows=R=>{const out=[["Section","Head","JCGG","MKJ","Total","Goes to"]];
   out.push(["P&L","Depreciation as per books","","",R.dBook,""],["P&L","Net profit (Cr -)","","",-R.np,""],["Schedule BP","Depreciation allowable","","",R.dTax,""],["Schedule BP","Cash payments over 10,000","","",R.bigA,""],["Schedule BP","Profit from business (Cr -)","","",-R.biz,""]);
   out.push(["Section 58","Digital receipts","","",R.mode.dig,"6%"],["Section 58","Cash receipts","","",R.mode.cash,"8%"],["Section 58","Credit sales","","",R.mode.credit,"8%"],["Section 58","Presumed income","","",R.presum,""]);
   S("Other sources (Cr -)",["os_sb","os_int","os_div","os_oth"]);S("Not income (Cr -)",["nt_cash","nt_fam","nt_gift"]);S("Shares (Cr - gain)",R.cgK);S("Taxes paid (Dr +)",["a_tds"]);S("Drawings (Dr +)",["per"]);
-  out.push(["Capital","Opening (Cr -)","","",-R.cap.open,""]);for(const [k,v] of Object.entries(R.cap.inT))out.push(["Capital","Introduced · "+k,"","",-v,""]);for(const [k,v] of Object.entries(R.cap.outT))out.push(["Capital","Drawings · "+k,"","",v,""]);out.push(["Capital","Closing (Cr -)","","",-R.cap.close,""]);
+  out.push(["Capital","Opening (Cr -)","","",-R.cap.open,""]);for(const [k,v] of Object.entries(R.cap.inT))out.push(["Capital","Introduced · "+k,"","",-v,""]);for(const [k,v] of Object.entries(R.cap.outT))out.push(["Capital","Drawings · "+k,"","",v,""]);out.push(["Capital","Family accounts net (Cr -)","","",-R.cap.fam,""]);out.push(["Capital","Closing (Cr -)","","",-R.cap.close,""]);
   S("Balance sheet sources (Cr -)",R.sideL);S("Balance sheet application (Dr +)",R.sideA);out.push(["Balance sheet","Depreciation to date","","",-(R.dBook+R.accPrior),""],["Balance sheet","Difference","","",R.diff,""]);return out};
 J.act("itrCsv",()=>{const U=J.ui("itr",{});const R=compute(U.fy||fyOf(today()).start);J.saveFile("itr-heads-"+R.F.label.replace(/\s+/g,"-")+"-to-"+R.to+".csv",J.toCSV(csvRows(R)))});
 J.act("itrPrint",()=>{const h=document.querySelector("#itr-wrap")?.innerHTML||"";J.printDoc("ITR heads",`<h1>${esc(J.settings().business||"JCGG")} — ITR heads</h1>${h}`,true)});
