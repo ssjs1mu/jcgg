@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7a1f0b">
+<meta name="robots" content="noindex,nofollow">
+<title>JCGG Store</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#1b2430;--mut:#6b7480;--pri:#7a1f0b;--gold:#c9a227;--ok:#1d7a46;--bad:#b3261e;--warn:#9a6700;--ln:#e3ded6;--blue:#1f5fbf;--head:#efe7da}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font:14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:62px}
+button{font:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:8px 8px 8px;display:flex;align-items:center;gap:6px;padding-top:calc(8px + env(safe-area-inset-top))}
+header .tt{flex:1;min-width:0}
+header h1{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{font-size:11px;color:#f3d9c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 9px;font-weight:700;font-size:12.5px;flex:none}
+.ib:disabled{opacity:.35}
+.upd{background:var(--gold);color:#1b1b1b;animation:bl 1s steps(2,start) infinite}
+@keyframes bl{50%{opacity:.35}}
+.dq{background:rgba(255,255,255,.18);border-radius:8px;padding:3px 7px;font-size:10px;line-height:1.15;text-align:center;flex:none}
+.dq b{display:block;font-size:11px}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 10px 0;flex-wrap:wrap}
+.srch{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--ln);border-radius:10px;background:#fff}
+select,input,textarea{font:inherit}
+.sel{font:inherit;font-weight:600;padding:7px 8px;border:1px solid var(--ln);border-radius:9px;background:#fff;max-width:150px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--pri);background:#fff;color:var(--pri);padding:6px 9px;border-radius:9px;font-weight:700;font-size:12.5px}
+.seg button[aria-pressed=true]{background:var(--pri);color:#fff}
+.ban{margin:8px 10px 0;padding:7px 10px;border-radius:9px;background:#e1f3e8;color:var(--ok);font-size:12px}
+.ban b{display:block}
+.ban.warn{background:#fff1d6;color:var(--warn)}.ban.bad{background:#fbe4e2;color:var(--bad)}
+.tw{margin:8px 10px 0;background:#fff;border:1px solid var(--ln);border-radius:10px;overflow:hidden}
+table.t{border-collapse:collapse;width:100%;font-size:12.5px}
+.t th{background:var(--head);text-align:left;padding:6px 6px;font-size:11.5px;position:sticky;top:0}
+.t td{padding:5px 6px;border-top:1px solid var(--ln);vertical-align:middle}
+.t tr.rw:nth-child(even) td{background:#fbf9f5}
+.t td.n,.t th.n{text-align:right;white-space:nowrap}
+.t .nm{font-weight:700;line-height:1.2}.t .ct{font-size:10.5px;color:var(--mut)}
+.pic{width:30px;height:30px;border-radius:6px;background:#e4dccd;object-fit:cover;display:block}
+.q{color:var(--blue);font-weight:800}.q.neg,.q.low{color:var(--bad)}
+.u{font-size:10.5px;color:var(--mut);font-weight:600}
+.chip{display:inline-block;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:700;background:#eee;color:var(--mut);white-space:nowrap}
+.chip.ok{background:#e1f3e8;color:var(--ok)}.chip.bad{background:#fbe4e2;color:var(--bad)}.chip.warn{background:#fff1d6;color:var(--warn)}.chip.new{background:#e1f3e8;color:var(--ok)}
+.card{margin:8px 10px 0;background:#fff;border:1px solid var(--ln);border-radius:12px;padding:10px}
+.card h3{margin:0 0 6px;font-size:14px;color:var(--pri)}
+.ih{display:flex;gap:10px;align-items:flex-start}
+.ih img,.ih .ph{width:78px;height:78px;border-radius:9px;object-fit:cover;background:#e4dccd;flex:none}
+.big{font-size:24px;font-weight:800;color:var(--blue)}
+.mut{color:var(--mut);font-size:11.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mut);font-weight:600}
+label.f input,label.f select{width:100%;padding:9px;border:1px solid var(--ln);border-radius:9px;background:#fbf9f5;color:var(--ink);font-size:15px;font-weight:700;min-height:40px}
+label.f input.hl{border:2px solid var(--gold)}
+.quick{display:flex;gap:5px;margin-top:6px}.quick button{flex:1;padding:8px 0;border:1px solid var(--ln);background:#fff;border-radius:9px;font-weight:700}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-weight:800;width:100%;font-size:14px;margin-top:10px}
+.btn.alt{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+.btn.sm{width:auto;padding:6px 11px;font-size:12.5px;margin:0}
+.btn.amb{background:#c27a00}
+.btn:disabled{opacity:.45}
+.warnbox{margin-top:10px;padding:8px 10px;border-radius:9px;background:#fff1d6;color:var(--warn);font-size:12.5px}
+.warnbox ul{margin:4px 0 0;padding-left:18px}
+.errbox{margin-top:10px;padding:8px 10px;border-radius:9px;background:#fbe4e2;color:var(--bad);font-size:12.5px;font-weight:600}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 10px 0}
+.kp div{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:6px;text-align:center}
+.kp b{display:block;font-size:17px;color:var(--blue)}.kp span{font-size:10.5px;color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:800;color:var(--mut);font-size:13px}
+nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+#login{max-width:380px;margin:10vh auto 0;padding:18px;background:#fff;border-radius:16px;border:1px solid var(--ln)}
+#login h2{margin:0 0 2px;color:var(--pri)}
+#login label{display:block;margin:10px 0 3px;font-size:12.5px;color:var(--mut)}
+#login input{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font-size:15px}
+.err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:20;max-width:92%}
+.hide{display:none!important}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:15;display:flex;align-items:flex-end}
+.sbox{background:#fff;width:100%;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sbox h2{margin:0 0 8px;font-size:16px;color:var(--pri)}
+.man td{font-size:12.5px;vertical-align:top}
+.man ul{margin:0;padding-left:16px}
+.empty{padding:16px;text-align:center;color:var(--mut)}
+</style>
+</head>
+<body>
+<div id="login" class="hide">
+  <h2>JCGG Store</h2>
+  <div class="mut">Joshi's Corner · Store stock in and out</div>
+  <label for="em">Gmail ID</label><input id="em" type="email" autocapitalize="off" autocomplete="username" placeholder="name@gmail.com">
+  <label for="pan">PAN</label><input id="pan" type="password" autocapitalize="characters" autocomplete="current-password" placeholder="ABCDE1234F">
+  <button class="btn" id="go">Sign In</button>
+  <button class="btn alt" id="gg">Sign In With Google</button>
+  <div class="err" id="err"></div>
+  <p class="mut">Use the Gmail ID and PAN of your kitchen login. The owner gives store access in JCGG Suite → Inventory → Usage → Store app.</p>
+</div>
+
+<div id="noacc" class="hide card" style="max-width:420px;margin:12vh auto 0"><h3>No Store Access</h3><p id="nomsg"></p><button class="btn alt" id="so2">Sign Out</button></div>
+
+<div id="app" class="hide">
+  <header>
+    <button class="ib" id="back" aria-label="Back">‹ Back</button>
+    <div class="tt"><h1 id="ttl">JCGG Store</h1><div class="sub" id="sub"></div></div>
+    <button class="ib upd hide" id="upd" title="A new version is ready">⟳ Update</button>
+    <div class="dq" id="dq" title="Database use today (free plan)"><b>Data —</b><span>↻ —</span></div>
+    <button class="ib" id="mb" aria-label="Menu">⋮</button>
+  </header>
+  <div id="menu" class="hide" style="position:absolute;right:8px;top:52px;background:#fff;border:1px solid var(--ln);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:9;min-width:190px">
+    <div class="mut" style="padding:9px 12px;border-bottom:1px solid var(--ln)" id="mwho"></div>
+    <button id="rfb" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px">Reload</button>
+    <a id="apk" class="hide" href="https://github.com/ssjs1mu/jcgg/releases/download/store-apk-latest/JCGG-Store.apk" style="display:block;padding:11px 12px;color:inherit;text-decoration:none">Download Android App</a>
+    <button id="so" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px;color:var(--bad)">Sign Out</button>
+  </div>
+  <main id="view"></main>
+  <nav><button data-t="stock" aria-pressed="true">Stock</button><button data-t="out" aria-pressed="false">Stock Out</button><button data-t="log" aria-pressed="false">Out Log</button><button data-t="man" aria-pressed="false">Manual</button></nav>
+</div>
+<div class="sheet hide" id="sheet"><div class="sbox" id="sbox"></div></div>
+<div class="toast hide" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script>
+/* JCGG Store — store-room phone app (installable web app, also wrapped as an Android APK).
+   Same Firebase project as JCGG Suite. It reads only the masked stock copy that JCGG Suite keeps (storestock: JCGG items only,
+   no purchase rates), so a new bill's items show here within seconds of the upload. A Stock Out is saved as a normal
+   Consumption entry (moves, type consume, src store) and is in the books at once; detail edits and stock counts go to
+   storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
+   carries the warnings (fl) and reaches the Super Admin as a Store alert. */
+(()=>{
+const VER="20261225a";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const arr=x=>Array.isArray(x)?x:[];
+const r3=n=>Math.round((+n||0)*1000)/1000;
+const qf=new Intl.NumberFormat("en-IN",{maximumFractionDigits:3});
+const fq=n=>qf.format(r3(n));
+const IST=()=>new Date(Date.now()+330*60000);
+const today=()=>IST().toISOString().slice(0,10);
+const addDays=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const daysTo=d=>Math.round((Date.parse(d+"T12:00:00Z")-Date.parse(today()+"T12:00:00Z"))/864e5);
+const fd=d=>d?new Date(d+"T12:00:00Z").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"2-digit",timeZone:"UTC"}):"—";
+const ft=ms=>ms?new Date(ms).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",hour12:true}):"";
+const fdt=ms=>ms?new Date(ms).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"numeric",minute:"2-digit",hour12:true}):"";
+const monthId=off=>{const d=IST();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+off);return d.toISOString().slice(0,7)};
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const WHOLE=new Set(["PCS","BOX","PKT","BUNDLE","NOS","PC"]);
+const DEPTS=["Main Kitchen","Bakery","Sweet Section","Banquet","Tandoor","Beverages","Staff Meals","Counter Sell","Housekeeping"];
+const REASONS=["Kitchen usage","Direct Sell","Wastage / spoilage","Expired write-off","Staff meals","Sampling"];
+const short=c=>String(c||"").replace(/^JCGG\s*[-–]\s*/i,"");
+function toast(t){const e=$("toast");e.textContent=t;e.classList.remove("hide");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hide"),3000)}
+
+let db,auth,me=null,NAME="",EMAIL="",subs=[],ITEMS=[],BYID=new Map(),META=null,OUTS=new Map(),EDITS=new Map(),PH=new Map();
+let skipPop=false,V={t:"stock"},stack=[],U={q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
+const W=()=>!/; wv\)/.test(navigator.userAgent);
+
+/* ---------- start ---------- */
+function init(){
+  firebase.initializeApp(window.JCGG_CONFIG.firebase);db=firebase.firestore();auth=firebase.auth();
+  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  if(!W())$("gg").classList.add("hide");
+  auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;show("login");return}me=u;await start()});
+  $("go").onclick=signIn;$("pan").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
+  $("gg").onclick=async()=>{$("err").textContent="";try{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await auth.signInWithPopup(p)}catch(e){if(!/popup-closed/.test(e.code||""))$("err").textContent="Google sign-in failed here. Use Gmail ID and PAN."}};
+  $("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();
+  $("mb").onclick=e=>{e.stopPropagation();$("menu").classList.toggle("hide")};document.addEventListener("click",()=>$("menu").classList.add("hide"));
+  $("back").onclick=()=>history.back();
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go({t:b.dataset.t},true));
+  $("sheet").addEventListener("click",e=>{if(e.target===$("sheet"))closeSheet()});
+  addEventListener("popstate",e=>{if(skipPop){skipPop=false;return}if(!$("sheet").classList.contains("hide")){closeSheet(true);return}const s=stack.pop();if(s){V=s;render()}else{V={t:"stock"};render()}});
+  $("upd").onclick=async()=>{try{const r=await navigator.serviceWorker?.getRegistration();await r?.update();const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)))}catch(e){}location.reload()};
+  if(/Android/.test(navigator.userAgent)&&W())$("apk").classList.remove("hide");
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  setInterval(checkVer,5*60000);setTimeout(checkVer,8000);
+}
+async function checkVer(){try{const r=await fetch("version.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==VER)$("upd").classList.remove("hide")}catch(e){}}
+function show(w){["login","noacc","app"].forEach(x=>$(x).classList.toggle("hide",x!==w))}
+async function signIn(){const email=$("em").value.trim().toLowerCase(),pan=$("pan").value.trim().toUpperCase();$("err").textContent="";
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter your Gmail ID.";return}
+  if(!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){$("err").textContent="Enter your 10-character PAN, e.g. ABCDE1234F.";return}
+  $("go").disabled=true;try{await auth.signInWithEmailAndPassword(email,pan)}catch(e){const c=(e.code||"").replace("auth/","");log("failed",{email,reason:c});
+    $("err").textContent=/invalid|wrong|not-found/.test(c)?"Gmail ID or PAN is not correct, or your kitchen login is not created yet.":c==="too-many-requests"?"Too many tries. Wait a few minutes.":c==="network-request-failed"?"No internet connection.":(e.message||"Sign-in failed.")}finally{$("go").disabled=false}}
+async function out(){try{await log("logout")}catch(e){}subs.forEach(f=>f());subs=[];try{await auth.signOut()}catch(e){}location.reload()}
+async function log(event,extra={}){try{const u=auth.currentUser;const ua=navigator.userAgent;const dev=(/Android/.test(ua)?"Android":/iPhone/.test(ua)?"iPhone":"Other")+(W()?" browser":" app");
+  await db.collection("loginlog").add({event,app:"store",email:String(extra.email||u?.email||"").toLowerCase().slice(0,120),uid:event==="failed"?"":(u?.uid||""),name:event==="failed"?"":NAME,role:event==="failed"?"":"Store",method:u?(u.providerData[0]?.providerId==="google.com"?"google":"password"):"password",reason:extra.reason||"",device:dev,at:Date.now(),srv:firebase.firestore.FieldValue.serverTimestamp()})}catch(e){}}
+
+async function start(){EMAIL=(me.email||"").toLowerCase();
+  let su=null,kit=null,ok=false,why="";
+  try{const d=await db.collection("storeusers").doc(EMAIL).get();su=d.exists?d.data():null}catch(e){}
+  try{const d=await db.collection("kitchenusers").doc(EMAIL).get();kit=d.exists?d.data():null}catch(e){}
+  try{await db.collection("storestock").doc("meta").get();ok=true}catch(e){why=e.code||""}
+  NAME=(su&&su.name)||(kit&&kit.name)||me.displayName||EMAIL.split("@")[0];
+  if(!ok){show("noacc");$("nomsg").innerHTML=su&&su.active===false?"Your store access is switched off. Ask the owner.":!su?"This login has no store access yet. Ask the owner to tick your name in JCGG Suite → Inventory → Usage → Store app.":"Store access is given, but the database rules are not updated yet. Ask the owner.";log("denied",{reason:why||"no-store"});return}
+  show("app");$("mwho").textContent=NAME+" · "+EMAIL;log("open");
+  subs.push(db.collection("storestock").onSnapshot(s=>{const ch=[];let m=null;s.docs.forEach(d=>{const x=d.data();if(d.id==="meta")m=x;else if(/^c\d+$/.test(d.id))ch.push([+d.id.slice(1),arr(x.i)])});
+    ch.sort((a,b)=>a[0]-b[0]);META=m;ITEMS=ch.flatMap(c=>c[1]);if(m&&m.chunks!=null)ITEMS=ch.filter(c=>c[0]<m.chunks).flatMap(c=>c[1]);BYID=new Map(ITEMS.map(i=>[i.id,i]));render(true)},e=>toast("Stock: "+(e.code||e.message))));
+  for(const m of [monthId(0),monthId(-1)])subs.push(db.collection("moves").where("src","==","store").where("m","==",m).onSnapshot(s=>{for(const [k,v] of OUTS)if(v.m===m)OUTS.delete(k);s.docs.forEach(d=>OUTS.set(d.id,{id:d.id,...d.data(),pw:d.metadata.hasPendingWrites}));render(true)},e=>console.warn("outs",e.code)));
+  subs.push(db.collection("storeedits").where("open","==",true).onSnapshot(s=>{EDITS=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));render(true)},e=>console.warn("edits",e.code)));
+  readUsage();setInterval(readUsage,10*60000);render()}
+
+/* ---------- database meter (the free plan's daily limit, shared with JCGG Suite) ---------- */
+const ptDay=t=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(t||Date.now());
+const resetAt=()=>{const d=ptDay();let lo=Date.now(),hi=lo+26*36e5;while(hi-lo>1000){const m=(lo+hi)/2;ptDay(m)===d?lo=m:hi=m}return hi};
+async function readUsage(){const at=new Date(resetAt()).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",hour12:true});
+  try{const d=await db.collection("meta").doc("usage").get();const u=(d.data()?.d||{})[ptDay()]||{};const p=Math.max((+u.r||0)/50000,(+u.w||0)/20000)*100;usage={p,at}}catch(e){usage={p:null,at}}
+  $("dq").innerHTML=`<b>Data ${usage.p==null?"—":Math.round(usage.p)+"%"}</b><span>↻ ${usage.at}</span>`;$("dq").title="Database use today of the free daily limit"+(usage.p==null?" (not shared with this login)":"")+"; it refreshes at "+usage.at}
+
+/* ---------- stock with the store's own unsent / uncounted outs and edits ---------- */
+const counted=o=>{const so=arr(META?.so);if(so.includes(o.id))return true;if(o.date<addDays(today(),-5))return true;return false};
+function avail(it){let q=+it.q||0;for(const o of OUTS.values()){if(counted(o))continue;for(const l of arr(o.lines))if(l.item===it.id)q-=+l.qty||0}return r3(q)}
+function pendEdit(it){const p={};for(const e of EDITS.values()){if(e.item!==it.id||e.applied)continue;Object.assign(p,e.f||{});if(e.batch)p.b={...(p.b||{}),[e.batch.k]:e.batch}}return p}
+const expState=d=>{if(!d)return null;const n=daysTo(d);if(n<0)return ["bad","Expired"];if(n<=3)return ["bad",n+"d"];if(n<=7)return ["warn",n+"d"];return ["",n+"d"]};
+const isNew=it=>it.nb&&Date.now()-it.nb<48*36e5;
+const picTag=(it,cls)=>{const s=it.img||"";if(s.startsWith("sp:")){const id=s.slice(3);const d=PH.get(id);if(d)return `<img class="${cls}" src="${d}" alt="">`;loadPh(id);return `<span class="${cls}" style="display:block"></span>`}
+  return s?`<img class="${cls}" src="${esc(s)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="${cls}" style="display:block"></span>`};
+async function loadPh(id){if(PH.has(id))return;PH.set(id,"");try{const d=await db.collection("storephotos").doc(id).get();if(d.exists){PH.set(id,d.data().data||"");render(true)}}catch(e){}}
+
+/* ---------- routing ---------- */
+function go(v,tab){if(tab){stack=[];history.replaceState({},"");V=v}else{stack.push(V);history.pushState({},"");V=v}window.scrollTo(0,0);render()}
+let rq=false,drawn="";function render(soft){if(soft){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;if(["item","edit","count"].includes(V.t)&&drawn===V.t+"|"+V.id&&BYID.has(V.id))return;draw()});return}draw()}
+function draw(){const t=V.t;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.t===(["item","edit","count"].includes(t)?V.from||"stock":t))));
+  $("back").disabled=!stack.length;
+  const it=V.id?BYID.get(V.id):null;
+  const T={stock:["JCGG Store",NAME+" · JCGG items only"],out:["Stock Out","Pick the item going out"],log:["Out Log","Every stock out, newest first"],man:["Manual","How the store app works"],
+    item:[it?.n||"Item",it?[short(it.c),it.s,it.mi].filter(Boolean).join(" › "):""],edit:["Edit Details",it?.n||""],count:["Stock Count",it?.n||""]}[t]||["JCGG Store",""];
+  $("ttl").textContent=T[0];$("sub").textContent=T[1];
+  const focus=document.activeElement?.id;const pos=focus&&document.activeElement.selectionStart;
+  $("view").innerHTML=t==="stock"||t==="out"?vList():t==="log"?vLog():t==="man"?vMan():t==="item"?vItem(it):t==="edit"?vEdit(it):t==="count"?vCount(it):"";
+  drawn=t+"|"+(V.id||"");bind();if(focus&&$(focus)){$(focus).focus();try{if(pos!=null)$(focus).setSelectionRange(pos,pos)}catch(e){}}}
+
+/* ---------- stock list ---------- */
+function vList(){if(!META&&!ITEMS.length)return `<div class="empty">Loading stock…</div>`;
+  const cats=[...new Set(ITEMS.map(i=>short(i.c)))].sort();const w=U.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const L=ITEMS.map(i=>({...i,av:avail(i)})).filter(i=>(!U.cat||short(i.c)===U.cat)&&w.every(x=>(i.n+" "+i.c+" "+i.s+" "+i.mi+" "+arr(i.b).map(b=>b.bl).join(" ")).toLowerCase().includes(x))
+    &&(U.seg==="all"||(U.seg==="in"&&i.av>0)||(U.seg==="low"&&i.ro>0&&i.av<=i.ro)||(U.seg==="exp"&&i.av>0&&i.ne&&daysTo(i.ne)<=7)||(U.seg==="new"&&isNew(i))));
+  if(U.seg==="exp")L.sort((a,b)=>a.ne<b.ne?-1:1);else if(U.seg==="new")L.sort((a,b)=>b.nb-a.nb);
+  const bills=arr(META?.bills).filter(b=>Date.now()-b.at<24*36e5);const nNew=ITEMS.filter(isNew).length;const nLow=ITEMS.filter(i=>i.ro>0&&avail(i)<=i.ro).length;
+  const seg=[["in","In Stock"],["low","Low "+nLow],["exp","Expiring"],["new","New "+nNew],["all","All"]];
+  return `<div class="bar"><input class="srch" id="q" type="search" placeholder="Search item, brand or bill no…" value="${esc(U.q)}"></div>
+  <div class="bar"><select class="sel" id="cat"><option value="">Category: All</option>${cats.map(c=>`<option ${U.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select><div class="seg" id="seg">${seg.map(([k,l])=>`<button data-s="${k}" aria-pressed="${U.seg===k}">${l}</button>`).join("")}</div></div>
+  ${bills.length?`<div class="ban" id="banNew"><b>New bill${bills.length>1?"s":""} uploaded · ${bills.slice(0,2).map(b=>esc(b.l)+" · "+ft(b.at)).join(" | ")}</b>${bills.reduce((s,b)=>s+b.n,0)} lines added to stock — tap to see the new items</div>`:""}
+  ${V.t==="out"?`<div class="ban warn">Tap the item that is going out. The quantity is asked on the next screen.</div>`:""}
+  <div class="tw"><table class="t"><thead><tr><th style="width:36px">Pic</th><th>Item</th><th class="n">In Hand</th><th>Unit</th><th>Expiry</th></tr></thead><tbody>
+  ${L.slice(0,400).map(i=>{const es=expState(i.ne);const low=i.ro>0&&i.av<=i.ro;return `<tr class="rw" data-id="${esc(i.id)}"><td>${picTag(i,"pic")}</td><td><div class="nm">${esc(i.n)}</div><div class="ct">${esc([short(i.c),i.s].filter(Boolean).join(" › "))}${i.sh?" · Rack "+esc(i.sh):""}</div></td>
+    <td class="n"><span class="q ${i.av<0?"neg":low?"low":""}">${fq(i.av)}</span></td><td><span class="u">${esc(i.u)}</span></td><td>${es?(es[0]?`<span class="chip ${es[0]}">${es[1]}</span>`:es[1]):"—"}${isNew(i)?' <span class="chip new">NEW</span>':""}${low?' <span class="chip bad">LOW</span>':""}</td></tr>`}).join("")||`<tr><td colspan="5" class="empty">Nothing matches.</td></tr>`}
+  </tbody></table></div><p class="mut" style="margin:6px 12px">${L.length} of ${ITEMS.length} items${META?.at?" · stock as of "+fdt(META.at):""}</p>`}
+
+/* ---------- item page with Stock Out ---------- */
+function vItem(it){if(!it)return `<div class="empty">This item is no longer in the store list.</div>`;const av=avail(it);const pe=pendEdit(it);const es=expState(it.ne);
+  const bs=arr(it.b).filter(b=>b.q>0.0005).sort((a,b)=>(a.exp||"9999")<(b.exp||"9999")?-1:1);const day=it.u30/30;
+  const my=[...OUTS.values()].filter(o=>arr(o.lines).some(l=>l.item===it.id)).sort((a,b)=>b.at-a.at).slice(0,5);
+  return `<div class="card"><div class="ih">${picTag(it,"ph")}<div style="flex:1;min-width:0"><div class="mut">In Hand</div><div class="big">${fq(av)} <span style="font-size:14px">${esc(it.u)}</span></div>
+    <div class="mut">Reorder at ${it.ro?fq(pe.reorder??it.ro)+" "+esc(it.u):"—"} · Rack ${esc(pe.shelf??it.sh)||"—"} · Used 30 days ${fq(it.u30)} ${esc(it.u)}${es?" · Nearest expiry "+fd(it.ne):""}</div></div></div>
+    <div class="quick"><button id="bEdit">✎ Edit Details</button><button id="bCount">Count Differs</button></div>
+    ${Object.keys(pe).length?`<div class="ban warn" style="margin:8px 0 0">An edit is waiting for JCGG Suite to apply it.</div>`:""}</div>
+  <div class="card"><h3>Batches (Nearest Expiry Used First)</h3><table class="t"><thead><tr><th>Bill / Date</th><th class="n">Qty</th><th>MFG</th><th>Expiry</th><th class="n">MRP</th></tr></thead><tbody>
+    ${bs.map(b=>{const e=expState(b.exp);return `<tr><td><div style="font-weight:600">${esc(b.bl)}</div><div class="ct">${fd(b.d)}</div></td><td class="n"><span class="q">${fq(b.q)}</span></td><td>${b.mfg?fd(b.mfg):'<span class="chip warn">Missing</span>'}</td><td>${b.exp?(e&&e[0]?`<span class="chip ${e[0]}">${fd(b.exp)}</span>`:fd(b.exp))+(b.a?' <span class="ct">est.</span>':""):'<span class="chip warn">Missing</span>'}</td><td class="n">${b.mrp?"₹"+qf.format(b.mrp):"—"}</td></tr>`}).join("")||`<tr><td colspan="5" class="mut">No batch left in stock.</td></tr>`}
+  </tbody></table><p class="mut" style="margin:6px 0 0">Missing MFG, expiry or MRP: tap Edit Details. "est." means the expiry was counted from the purchase date.</p></div>
+  <div class="card" id="soc"><h3>Stock Out</h3>
+    <div class="grid2"><label class="f">Qty Out (${esc(it.u)})<input id="qty" class="hl" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></label>
+      <div><div class="mut" style="font-weight:600">Quick</div><div class="quick" style="margin-top:3px">${(WHOLE.has(String(it.u).toUpperCase())?[1,2,5]:[0.25,0.5,1]).map(x=>`<button data-qq="${x}">${x}</button>`).join("")}<button data-qq="all">All</button></div></div></div>
+    <div class="grid2" style="margin-top:8px"><label class="f">To<select id="dept">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select></label><label class="f">Reason<select id="rsn">${REASONS.map(d=>`<option>${d}</option>`).join("")}</select></label></div>
+    <div class="mut" style="margin-top:8px">By: <b>${esc(NAME)}</b> · date and time are set by the app</div>
+    <label class="f" style="margin-top:8px">Photo (optional)<input id="pho" type="file" accept="image/*" capture="environment"></label>
+    <div id="sowarn"></div>
+    <button class="btn" id="bOut">Mark Out</button>
+    ${day?`<p class="mut" style="margin:6px 0 0">Usual use: about ${fq(day)} ${esc(it.u)} a day.</p>`:""}</div>
+  ${my.length?`<div class="card"><h3>Recent Outs Of This Item</h3><table class="t"><tbody>${my.map(o=>`<tr><td>${fdt(o.at)}</td><td class="n"><span class="q">${fq(arr(o.lines)[0]?.qty)}</span> ${esc(it.u)}</td><td>${esc(o.dept||"")}</td><td>${esc(o.hand||"")}</td></tr>`).join("")}</tbody></table></div>`:""}`}
+
+/* control checks — hard stops (errors) and warnings shown before saving; a saved warning goes to the Super Admin */
+function outChecks(it,qty,dept,rsn){const E=[],Wn=[];const av=avail(it);const u=String(it.u||"").toUpperCase();
+  if(!(qty>0))E.push("Enter the quantity going out.");
+  if(qty>0&&WHOLE.has(u)&&Math.abs(qty-Math.round(qty))>1e-9)E.push(it.u+" are counted in whole numbers.");
+  if(qty>0&&String(qty).includes(".")&&String(qty).split(".")[1].length>3)E.push("Use at most 3 decimals.");
+  if(E.length)return {E,W:Wn};
+  if(qty>av+1e-9)Wn.push(`More than in hand: only ${fq(av)} ${it.u} in stock.`);
+  if(["KG","LTR"].includes(u)&&qty>=50&&qty>av)Wn.push(`${fq(qty)} ${it.u} looks like ${u==="KG"?"grams":"millilitres"}. Enter ${u==="KG"?"kilograms (500 g = 0.5)":"litres (500 ml = 0.5)"}.`);
+  const day=(+it.u30||0)/30;
+  if(day>0&&qty>Math.max(3*day,day+1e-9)&&qty>0.2*Math.max(av,0))Wn.push(`About ${Math.round(qty/day)}× the usual daily use (${fq(day)} ${it.u}).`);
+  if(!(day>0)&&av>0&&qty>0.5*av&&qty!==av)Wn.push("No use in the last 30 days, and this takes more than half the stock.");
+  const now=Date.now();const rep=[...OUTS.values()].find(o=>now-(o.at||0)<30*60000&&arr(o.lines).some(l=>l.item===it.id&&Math.abs((+l.qty||0)-qty)<1e-9));
+  if(rep)Wn.push(`Same item and quantity marked out ${Math.max(1,Math.round((now-rep.at)/60000))} min ago by ${rep.hand||"another login"}.`);
+  const h=IST().getUTCHours();if(h<5)Wn.push("Entry at an odd hour (before 5 AM).");
+  const first=arr(it.b).filter(b=>b.q>0.0005&&b.exp).sort((a,b)=>a.exp<b.exp?-1:1)[0];
+  if(first&&daysTo(first.exp)<0&&!/Wastage|Expired/.test(rsn))Wn.push(`Nearest batch expired on ${fd(first.exp)}. If it is being thrown away, choose Wastage or Expired write-off.`);
+  if(rsn==="Direct Sell"&&dept!=="Counter Sell")Wn.push("Direct Sell is usually To: Counter Sell.");
+  return {E,W:Wn}}
+async function compress(file){if(!file)return "";const url=URL.createObjectURL(file);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+  const s=Math.min(1,640/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  let q=.72,d=c.toDataURL("image/jpeg",q);while(d.length>240000&&q>.3){q-=.12;d=c.toDataURL("image/jpeg",q)}return d}finally{URL.revokeObjectURL(url)}}
+async function savePhoto(kind,itemId){const f=$("pho")?.files?.[0];if(!f)return "";const data=await compress(f);if(!data)return "";const id=uid("sp-");
+  db.collection("storephotos").doc(id).set({id,data,item:itemId,kind,by:EMAIL,hand:NAME,at:Date.now()}).catch(e=>toast("Photo not saved: "+(e.code||e.message)));PH.set(id,data);return id}
+async function doOut(it,force){const qty=r3(parseFloat($("qty").value));const dept=$("dept").value,rsn=$("rsn").value;const {E,W:Wn}=outChecks(it,qty,dept,rsn);
+  if(E.length){$("sowarn").innerHTML=`<div class="errbox">${E.map(esc).join("<br>")}</div>`;return}
+  const key=it.id+"|"+qty+"|"+dept+"|"+rsn;
+  if(Wn.length&&!(force&&pendingWarn===key)){pendingWarn=key;$("sowarn").innerHTML=`<div class="warnbox"><b>Please check before saving:</b><ul>${Wn.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>If it is right, tap Save Anyway. The owner is told about it.</div><button class="btn amb" id="bForce">Save Anyway</button>`;$("bForce").onclick=()=>doOut(it,true);$("sowarn").scrollIntoView({block:"nearest"});return}
+  $("bOut").disabled=true;const sp=await savePhoto("out",it.id);const id=uid("so-");const now=Date.now();
+  const doc={id,type:"consume",src:"store",date:today(),m:today().slice(0,7),dept,note:rsn,lines:[{item:it.id,qty}],hand:NAME,by:EMAIL,at:now,createdAt:now,u:firebase.firestore.FieldValue.serverTimestamp(),fl:Wn,noPhoto:!sp};if(sp)doc.sp=[sp];
+  pendingWarn=null;db.collection("moves").doc(id).set(doc).catch(e=>toast("Not saved: "+(e.code||e.message)+". Try again."));
+  OUTS.set(id,{...doc,u:null,pw:true});toast(`${fq(qty)} ${it.u} of ${it.n} marked out${Wn.length?" (owner told)":""}`);history.back()}
+
+/* ---------- edit details ---------- */
+function vEdit(it){if(!it)return `<div class="empty">Item not found.</div>`;const bs=arr(it.b).filter(b=>b.q>0.0005);const pe=pendEdit(it);
+  return `<div class="card"><h3>Item Details</h3><div class="grid2"><label class="f">Rack / Shelf<input id="eSh" maxlength="30" value="${esc(pe.shelf??it.sh??"")}"></label><label class="f">Reorder At (${esc(it.u)})<input id="eRo" type="number" inputmode="decimal" step="any" min="0" value="${esc(pe.reorder??(it.ro||""))}"></label></div>
+   <label class="f" style="margin-top:8px">New Picture (optional)<input id="pho" type="file" accept="image/*" capture="environment"></label></div>
+  <div class="card"><h3>Batch MFG / Expiry / MRP</h3>${bs.length?`<label class="f">Batch<select id="eB">${bs.map((b,i)=>`<option value="${i}">${esc(b.bl)} · ${fd(b.d)} · ${fq(b.q)} ${esc(it.u)}</option>`).join("")}</select></label>
+   <div class="grid2" style="margin-top:8px"><label class="f">MFG Date<input id="eMfg" type="date"></label><label class="f">Expiry Date<input id="eExp" type="date"></label></div><label class="f" style="margin-top:8px">MRP (₹)<input id="eMrp" type="number" inputmode="decimal" step="any" min="0"></label>
+   <p class="mut" id="eNow"></p>`:'<p class="mut">No batch in stock.</p>'}</div>
+  <div class="card"><div id="edwarn"></div><button class="btn" id="bSave">Save Details</button><p class="mut">The owner's JCGG Suite applies the change within a minute. A date or MRP printed on the bill is not replaced without the owner.</p></div>`}
+function fillBatch(it){const bs=arr(it.b).filter(b=>b.q>0.0005);const b=bs[+($("eB")?.value||0)];if(!b)return;$("eMfg").value=b.mfg||"";$("eExp").value=b.exp||"";$("eMrp").value=b.mrp||"";
+  $("eNow").textContent=b.p?"MFG / expiry for this batch came from the bill.":b.a?"Expiry was estimated from the purchase date. Enter the real one if printed.":"Not on the bill yet."}
+async function doEdit(it,force){const E=[],Wn=[];const bs=arr(it.b).filter(b=>b.q>0.0005);const b=$("eB")?bs[+$("eB").value]:null;
+  const sh=$("eSh").value.trim(),ro=$("eRo").value===""?null:r3(parseFloat($("eRo").value));const f={};
+  if(sh!==(it.sh||""))f.shelf=sh;if(ro!=null&&ro!==(+it.ro||0)){if(ro<0)E.push("Reorder level cannot be negative.");f.reorder=ro;if(it.ro&&(ro>3*it.ro||ro<it.ro/3))Wn.push(`Reorder level changes a lot: ${fq(it.ro)} → ${fq(ro)} ${it.u}.`)}
+  let batch=null;if(b){const mfg=$("eMfg").value,exp=$("eExp").value,mrp=$("eMrp").value===""?0:r3(parseFloat($("eMrp").value));batch={k:b.k,bl:b.bl};
+    if(mfg&&mfg!==b.mfg)batch.mfg=mfg;if(exp&&exp!==b.exp)batch.exp=exp;if(mrp&&mrp!==b.mrp)batch.mrp=mrp;
+    const M=batch.mfg||b.mfg,X=batch.exp||b.exp;
+    if(batch.mfg&&batch.mfg>today())E.push("MFG date cannot be in the future.");
+    if(M&&X&&X<M)E.push("Expiry is before the MFG date.");
+    if(batch.exp&&daysTo(batch.exp)<0)Wn.push("This expiry date has already passed: the batch is expired.");
+    if(batch.exp&&daysTo(batch.exp)>3*365)Wn.push("Expiry is more than 3 years away. Check the year.");
+    if(batch.mfg&&daysTo(batch.mfg)<-2*365)Wn.push("MFG date is more than 2 years ago. Check the year.");
+    if(batch.mrp&&mrp<=0)E.push("MRP must be more than 0.");
+    const ref=b.mrp||it.lm;if(batch.mrp&&ref&&Math.abs(batch.mrp-ref)/ref>0.3)Wn.push(`MRP ₹${qf.format(batch.mrp)} is far from the last bill's ₹${qf.format(ref)}.`);
+    if(b.p&&((batch.mfg&&b.mfg)||(batch.exp&&b.exp)))Wn.push("The bill already shows a date for this batch. The owner must approve the change.");
+    if(!batch.mfg&&!batch.exp&&!batch.mrp)batch=null}
+  const hasPh=!!$("pho")?.files?.[0];
+  if(!Object.keys(f).length&&!batch&&!hasPh)E.push("Nothing changed.");
+  if(E.length){$("edwarn").innerHTML=`<div class="errbox">${E.map(esc).join("<br>")}</div>`;return}
+  const key=JSON.stringify([f,batch,hasPh]);
+  if(Wn.length&&!(force&&pendingWarn===key)){pendingWarn=key;$("edwarn").innerHTML=`<div class="warnbox"><b>Please check before saving:</b><ul>${Wn.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>If it is right, tap Save Anyway. The owner is told about it.</div><button class="btn amb" id="bForce">Save Anyway</button>`;$("bForce").onclick=()=>doEdit(it,true);return}
+  $("bSave").disabled=true;const sp=hasPh?await savePhoto("item",it.id):"";if(sp)f.sp=sp;const id=uid("se-");
+  const doc={id,item:it.id,kind:"info",f,batch:batch||null,fl:Wn,by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true};
+  db.collection("storeedits").doc(id).set(doc).catch(e=>toast("Not saved: "+(e.code||e.message)));pendingWarn=null;toast("Details sent"+(Wn.length?" (owner told)":""));history.back()}
+
+/* ---------- stock count ---------- */
+function vCount(it){if(!it)return `<div class="empty">Item not found.</div>`;const av=avail(it);
+  return `<div class="card"><h3>What Is On The Shelf?</h3><p class="mut">The app shows <b>${fq(av)} ${esc(it.u)}</b>. Count the item and enter what you find. The owner checks it before the stock is changed.</p>
+  <label class="f">Counted (${esc(it.u)})<input id="cQty" class="hl" type="number" inputmode="decimal" step="any" min="0"></label><label class="f" style="margin-top:8px">Photo (optional)<input id="pho" type="file" accept="image/*" capture="environment"></label>
+  <div id="cwarn"></div><button class="btn" id="bCnt">Send Count</button></div>`}
+async function doCount(it){const c=r3(parseFloat($("cQty").value));const av=avail(it);if(!(c>=0)||$("cQty").value===""){$("cwarn").innerHTML='<div class="errbox">Enter the counted quantity (0 if none).</div>';return}
+  if(WHOLE.has(String(it.u).toUpperCase())&&Math.abs(c-Math.round(c))>1e-9){$("cwarn").innerHTML=`<div class="errbox">${esc(it.u)} are counted in whole numbers.</div>`;return}
+  if(Math.abs(c-av)<0.0005){toast("The count matches the app. Nothing to send.");history.back();return}
+  $("bCnt").disabled=true;const sp=await savePhoto("count",it.id);const id=uid("se-");
+  db.collection("storeedits").doc(id).set({id,item:it.id,kind:"count",counted:c,shown:av,u:it.u,f:sp?{sp}:{},batch:null,fl:[`Count differs by ${c>av?"+":""}${fq(c-av)} ${it.u}`],by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true}).catch(e=>toast("Not saved: "+(e.code||e.message)));
+  toast("Count sent to the owner");history.back()}
+
+/* ---------- out log ---------- */
+function vLog(){const t=today();const from=U.ld==="today"?t:U.ld==="yday"?addDays(t,-1):U.ld==="7"?addDays(t,-6):U.lp||t;const to=U.ld==="yday"?addDays(t,-1):U.ld==="pick"?(U.lp||t):t;
+  const L=[...OUTS.values()].filter(o=>o.date>=from&&o.date<=to).sort((a,b)=>(b.at||0)-(a.at||0));const items=new Set(L.flatMap(o=>arr(o.lines).map(l=>l.item)));const cn=L.filter(o=>counted(o)).length;
+  return `<div class="bar"><div class="seg" id="lseg">${[["today","Today"],["yday","Yesterday"],["7","7 Days"],["pick","Pick Date"]].map(([k,l])=>`<button data-l="${k}" aria-pressed="${U.ld===k}">${l}</button>`).join("")}</div>${U.ld==="pick"?`<input type="date" id="lp" class="sel" value="${esc(U.lp||t)}" max="${t}">`:""}</div>
+  <div class="kp"><div><b>${L.length}</b><span>Outs</span></div><div><b>${items.size}</b><span>Items</span></div><div><b style="color:var(--ok)">${cn}/${L.length}</b><span>Counted In Stock</span></div></div>
+  <div class="tw"><table class="t"><thead><tr><th>Time</th><th>Item</th><th class="n">Qty</th><th>To</th><th>Check</th></tr></thead><tbody>
+  ${L.map(o=>{const l=arr(o.lines)[0]||{};const it=BYID.get(l.item);return `<tr class="rw" data-o="${esc(o.id)}"><td>${U.ld==="today"?ft(o.at):fdt(o.at)}</td><td><div class="nm">${esc(it?.n||"(item)")}</div><div class="ct">${esc(o.hand||"")}</div></td><td class="n"><span class="q">${fq(l.qty)}</span> <span class="u">${esc(it?.u||"")}</span></td><td>${esc(o.dept||"")}</td>
+    <td>${o.pw?'<span class="chip warn">Sending</span>':arr(o.fl).length?'<span class="chip warn">Flagged</span>':counted(o)?'<span class="chip ok">✓ Counted</span>':'<span class="chip">Counting</span>'}</td></tr>`}).join("")||`<tr><td colspan="5" class="empty">No stock outs.</td></tr>`}
+  </tbody></table></div><p class="mut" style="margin:6px 12px">Every stock out is a Consumption entry in JCGG Suite. A wrong entry can only be reversed by the owner or an Admin.</p>`}
+function logSheet(o){const l=arr(o.lines)[0]||{};const it=BYID.get(l.item);const sp=arr(o.sp)[0];if(sp)loadPh(sp);
+  openSheet(`<h2>${esc(it?.n||"Stock out")}</h2><table class="t"><tbody><tr><td>Qty</td><td><b>${fq(l.qty)} ${esc(it?.u||"")}</b></td></tr><tr><td>To</td><td>${esc(o.dept||"")}</td></tr><tr><td>Reason</td><td>${esc(o.note||"")}</td></tr><tr><td>By</td><td>${esc(o.hand||"")}</td></tr><tr><td>When</td><td>${fdt(o.at)}</td></tr>
+   ${arr(o.fl).length?`<tr><td>Warnings</td><td>${arr(o.fl).map(x=>`<div class="chip warn" style="white-space:normal;margin:2px 0">${esc(x)}</div>`).join("")}</td></tr>`:""}</tbody></table>${sp&&PH.get(sp)?`<img src="${PH.get(sp)}" alt="" style="width:100%;border-radius:10px;margin-top:8px">`:""}<button class="btn alt" id="shx">Close</button>`);$("shx").onclick=()=>closeSheet()}
+function openSheet(h){$("sbox").innerHTML=h;$("sheet").classList.remove("hide");history.pushState({sheet:1},"")}
+function closeSheet(fromPop){$("sheet").classList.add("hide");if(!fromPop){skipPop=true;history.back()}}
+
+/* ---------- manual ---------- */
+function vMan(){const T=(h,rows)=>`<div class="tw"><table class="t man"><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?"<b>"+esc(c)+"</b>":esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="card"><h3>How The Store App Works — One Page</h3></div>
+  ${T(["You Do","The App Does By Itself"],[["Mark every item that leaves the store: Stock → tap the item → Qty, To, Reason → Mark Out.","Saves it as a Consumption entry in JCGG Suite with your name, date and time, and takes it from the batch nearest expiry."],["Fill missing MFG, expiry, MRP, rack or reorder level: item → Edit Details.","JCGG Suite applies it within a minute. A date or MRP printed on the bill changes only with the owner's OK."],["If the shelf does not match the app: item → Count Differs.","Sends the count to the owner, who adjusts the stock."],["Nothing to do when a bill is uploaded.","The bill's items show here within seconds, marked NEW."]])}
+  <div class="card"><h3>Checks Before Saving</h3></div>
+  ${T(["Check","What Happens"],[["Quantity empty, zero, or not whole for PCS / BOX / PKT","Stops: fix it first."],["More than in hand","Warning."],["Big quantity in KG / LTR that looks like grams / ml","Warning."],["Far above the usual daily use","Warning."],["Same item and quantity within 30 minutes","Warning (possible double entry)."],["Before 5 AM","Warning."],["Nearest batch already expired","Warning: choose Wastage or Expired write-off if it is thrown away."],["Expiry before MFG, MFG in the future","Stops."],["Expiry passed, year looks wrong, MRP far from the bill","Warning."]])}
+  <div class="card"><p class="mut" style="margin:0">After a warning you can fix the entry, or tap Save Anyway. A saved warning goes to the owner as a Store alert with your name and the time. Version ${VER}.</p></div>`}
+
+/* ---------- events ---------- */
+function bind(){const v=$("view");
+  const q=$("q");if(q)q.oninput=e=>{U.q=e.target.value;render(true)};
+  const c=$("cat");if(c)c.onchange=e=>{U.cat=e.target.value;draw()};
+  v.querySelectorAll("#seg button").forEach(b=>b.onclick=()=>{U.seg=b.dataset.s;draw()});
+  const bn=$("banNew");if(bn)bn.onclick=()=>{U.seg="new";U.q="";U.cat="";draw()};
+  v.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>go({t:"item",id:r.dataset.id,from:V.t==="out"?"out":"stock",focus:V.t==="out"}));
+  v.querySelectorAll("#lseg button").forEach(b=>b.onclick=()=>{U.ld=b.dataset.l;draw()});const lp=$("lp");if(lp)lp.onchange=e=>{U.lp=e.target.value;draw()};
+  v.querySelectorAll("tr[data-o]").forEach(r=>r.onclick=()=>{const o=OUTS.get(r.dataset.o);if(o)logSheet(o)});
+  const it=V.id?BYID.get(V.id):null;
+  if(V.t==="item"&&it){v.querySelectorAll("[data-qq]").forEach(b=>b.onclick=()=>{$("qty").value=b.dataset.qq==="all"?Math.max(0,avail(it)):b.dataset.qq;pendingWarn=null;$("sowarn").innerHTML=""});
+    $("qty").oninput=()=>{pendingWarn=null;$("sowarn").innerHTML=""};$("dept").onchange=e=>{if(e.target.value==="Counter Sell")$("rsn").value="Direct Sell";pendingWarn=null};$("rsn").onchange=()=>{pendingWarn=null};
+    $("bOut").onclick=()=>doOut(it,false);$("bEdit").onclick=()=>go({t:"edit",id:it.id,from:V.from});$("bCount").onclick=()=>go({t:"count",id:it.id,from:V.from});
+    if(V.focus){V.focus=false;setTimeout(()=>{$("soc")?.scrollIntoView({block:"start"});$("qty")?.focus()},60)}}
+  if(V.t==="edit"&&it){if($("eB")){$("eB").onchange=()=>fillBatch(it);fillBatch(it)}$("bSave").onclick=()=>doEdit(it,false);["eSh","eRo","eMfg","eExp","eMrp"].forEach(x=>{if($(x))$(x).oninput=()=>{pendingWarn=null;$("edwarn").innerHTML=""}})}
+  if(V.t==="count"&&it)$("bCnt").onclick=()=>doCount(it)}
+init();
+})();
+</script>
+</body>
+</html>

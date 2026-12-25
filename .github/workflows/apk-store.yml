@@ -1,0 +1,29 @@
+name: Build JCGG Store APK
+# Builds the JCGG Store APK (store-room phone app) and recreates the store-apk-latest tag/release on the current main.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["android-store/**", ".github/workflows/apk-store.yml"]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Build
+        working-directory: android-store
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/android/care.jks
+          KEY_PASS: jcggcare
+        run: gradle --no-daemon assembleRelease -PvCode=${{ github.run_number }}
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp android-store/app/build/outputs/apk/release/app-release.apk JCGG-Store.apk
+          gh release delete store-apk-latest --yes --cleanup-tag || true
+          gh release create store-apk-latest JCGG-Store.apk --title "JCGG Store (Android)" --notes "Install JCGG-Store.apk on the store phone. The app always opens the latest web version."
