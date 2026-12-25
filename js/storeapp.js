@@ -34,7 +34,7 @@ J.onDerive(D=>{const inv=D.inv;if(!inv)return;
 function listen(){if(on||!cloud()||!F())return;on=true;const f=F();const err=n=>e=>console.warn("store "+n,e?.code||e);
   f.collection("storeusers").onSnapshot(s=>{SU=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));J.softRender?.()},err("users"));
   f.collection("storeedits").where("open","==",true).onSnapshot(s=>{SE=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));setTimeout(applyEdits,1500);J.softRender?.()},err("edits"));
-  f.collection("storestock").onSnapshot(s=>{if(s.metadata.fromCache&&!s.size)return;SS=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));ssGot=!s.metadata.fromCache||ssGot;sched()},err("stock"))}
+  f.collection("storestock").onSnapshot({includeMetadataChanges:true},s=>{if(s.metadata.fromCache&&!s.size)return;SS=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));ssGot=!s.metadata.fromCache||ssGot;if(!s.metadata.hasPendingWrites)sched()},err("stock"))}
 
 /* ---------- the masked stock copy ---------- */
 const lineOf=(mv,key)=>{const L=arr(mv?.lines);const i=L.findIndex((l,j)=>(l.batch||mv.id+"-"+j)===key);return i<0?null:L[i]};
