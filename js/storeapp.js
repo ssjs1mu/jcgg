@@ -40,17 +40,17 @@ function listen(){if(on||!cloud()||!F())return;on=true;const f=F();const err=n=>
 const lineOf=(mv,key)=>{const L=arr(mv?.lines);const i=L.findIndex((l,j)=>(l.batch||mv.id+"-"+j)===key);return i<0?null:L[i]};
 const imgOf=it=>it.imgSp?"sp:"+it.imgSp:(/^https?:\/\//.test(it.img||"")?it.img:"");
 const isJ=a=>!a||J.divOf(a)==="jcgg";
-function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const t3=Date.now()-3*864e5;const bills=new Map();
+function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const t3=Date.now()-3*864e5,d7=J.addDays(today(),-7);const bills=new Map();
   for(const it of J.all("items")){if(it.active===false)continue;const I=inv.items[it.id];if(!I||I.off||!I.inInv)continue;
     const L=it.ledger?J.get("accounts",it.ledger):null;if(L&&!isJ(L))continue;
     const bs=[];let pq=0,nb=0,lm=0;
     for(const b of I.batches){const mv=b.move?J.get("moves",b.move):null;const ln=mv?lineOf(mv,b.batch):null;if(ln&&(ln.grp||ln.personal)){pq+=b.qty;continue}
       const V=b.vendor?J.get("accounts",b.vendor):null;const vn=V&&isJ(V)?J.accName(b.vendor):"";
       bs.push({k:b.batch,q:r3(b.qty),d:b.date||"",mfg:b.mfg||"",exp:b.exp||"",mrp:+b.mrp||0,a:b.auto?1:0,p:b.auto?0:(ln&&(ln.exp||ln.mfg)?1:0),bl:((vn||"Bill")+(mv?.inv?" "+mv.inv:"")).slice(0,40)});
-      if(+b.mrp)lm=+b.mrp;const ca=+mv?.createdAt||0;if(ca>nb)nb=ca;
+      if(+b.mrp)lm=+b.mrp;const ca=mv&&mv.date>=d7?(+mv.createdAt||0):0;if(ca>nb)nb=ca;
       if(mv&&ca>t3&&vn){const k=mv.id;const x=bills.get(k)||{at:ca,l:(vn+(mv.inv?" · "+mv.inv:"")).slice(0,50),n:0,d:mv.date};x.n++;bills.set(k,x)}}
     const ne=bs.filter(b=>b.exp&&b.q>0).map(b=>b.exp).sort()[0]||"";
-    out.push({id:it.id,n:it.name||"",c:(L?J.expCatOf(L):"")||it.cat||"Other",s:(L?L.name:it.sub)||"",mi:it.svc||"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,b:bs.slice(-8)})}
+    out.push({id:it.id,n:it.name||"",c:(L?L.name:"")||it.cat||"Other",s:it.svc||it.sub||"",mi:"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,b:bs.slice(-8)})}
   out.sort((a,b)=>a.n.localeCompare(b.n));
   const t5=J.addDays(today(),-5);const so=J.all("moves").filter(m=>m.src==="store"&&m.date>=t5).map(m=>m.id);
   return {items:out,bills:[...bills.values()].sort((a,b)=>b.at-a.at).slice(0,6),so}}
