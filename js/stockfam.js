@@ -183,10 +183,24 @@ function units(amt,b,item,fam,est){const o=fam?.[5]||{},d=o.d||1,u=String(item.u
   const p=pack(item.name);if(p){const x=p.base==="g"?g:ml;return x==null?null:x/p.amt}
   if(pc!=null)return pc;if(est>0&&g!=null&&!/^(lemon|coconut)/i.test(item.name))return g/est;return o.pc&&g!=null&&/^(lemon|coconut)/i.test(item.name)?g/o.pc:null}
 const factor=(fam,name)=>{for(const [re,k] of fam?.[5]?.k||[])if(re.test(String(name).toLowerCase()))return k;return 1};
-/* running stock of each item by day, never below nil: free(id,day) = what can still go out on that day without any later day going negative */
-function ledger(moves,skip,moved){const net={};for(const m of moves){if(skip(m))continue;for(const l of m.lines||[]){const q=+l.qty||0;if(!q)continue;if(moved&&moved(m,l))continue;const s=m.type==="purchase"||(m.type==="adjust"&&q>0)?q:-Math.abs(q);const x=net[l.item]??={};x[m.date]=(x[m.date]||0)+s}}
-  const L={};for(const [id,x] of Object.entries(net)){const d=Object.keys(x).sort();let c=0;const cum=d.map(k=>c+=x[k]);for(let i=cum.length-2;i>=0;i--)cum[i]=Math.min(cum[i],cum[i+1]);L[id]={d,cum,used:0}}
-  return {free(id,day){const x=L[id];if(!x)return 0;let i=-1;for(let k=0;k<x.d.length&&x.d[k]<=day;k++)i=k;return i<0?0:Math.max(0,x.cum[i]-x.used)},use(id,q){if(L[id])L[id].used+=q},first(id){return L[id]?.d[0]||""}}}
+/* running stock of each item by day, never below nil: free(id,day) = what can still go out on that day without any later day going negative.
+   A physical count (anchors[id] = [{d,q}], sorted) closes everything up to its day: the days after it start again from the counted quantity,
+   so nothing that happens to older entries later can disturb a counted stock. Count adjustments themselves are left out (skip them). */
+function ledger(moves,skip,moved,anchors){const net={};for(const m of moves){if(m.cnt||skip(m))continue;for(const l of m.lines||[]){const q=+l.qty||0;if(!q)continue;if(moved&&moved(m,l))continue;const s=m.type==="purchase"||(m.type==="adjust"&&q>0)?q:-Math.abs(q);const x=net[l.item]??={};x[m.date]=(x[m.date]||0)+s}}
+  const L={};for(const id of new Set([...Object.keys(net),...Object.keys(anchors||{})])){const x=net[id]||{},A=anchors?.[id]||[];const segs=[];const days=Object.keys(x).sort();
+    for(let k=0;k<=A.length;k++){const lo=k?A[k-1].d:"",hi=k<A.length?A[k].d:"9999";const d=days.filter(v=>v>lo&&v<=hi);let c=k?A[k-1].q:0;const op=c;const cum=d.map(v=>c+=x[v]);for(let i=cum.length-2;i>=0;i--)cum[i]=Math.min(cum[i],cum[i+1]);segs.push({lo,hi,d,cum,op:k?Math.max(0,cum.length?Math.min(op,cum[0]):op):0,used:0})}
+    L[id]=segs}
+  const seg=(id,day)=>L[id]?.find(s=>day>s.lo&&day<=s.hi);
+  return {free(id,day){const s=seg(id,day);if(!s)return 0;let i=-1;for(let k=0;k<s.d.length&&s.d[k]<=day;k++)i=k;return Math.max(0,(i<0?s.op:s.cum[i])-s.used)},use(id,q,day){const s=day?seg(id,day):L[id]?.[0];if(s)s.used+=q},first(id){return L[id]?.[0]?.d[0]||""}}}
+/* what each approved count changes: counted quantity − stock by the entries up to that day. counts = [{id,d,lines:[{i,q}]}] → {sheetId:[{item,qty,sys}]} */
+function countDiffs(moves,counts,moved){const net={};for(const m of moves){if(m.cnt)continue;for(const l of m.lines||[]){const q=+l.qty||0;if(!q||(moved&&moved(m,l)))continue;const s=m.type==="purchase"||(m.type==="adjust"&&q>0)?q:-Math.abs(q);(net[l.item]??=[]).push([m.date,s])}}
+  const by={};for(const c of counts)for(const l of c.lines)(by[l.i]??=[]).push({d:c.d,q:+l.q||0,s:c.id,at:c.at||0});const out={};
+  for(const [id,A] of Object.entries(by)){A.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.at-b.at);let pd="",pq=0;A.forEach((a,k)=>{if(A[k+1]?.d===a.d)return;/* a second count of the same day replaces the first */let sys=pq;for(const [d,s] of net[id]||[])if(d>pd&&d<=a.d)sys+=s;sys=Math.round(sys*1000)/1000;const diff=Math.round((a.q-sys)*1000)/1000;(out[a.s]??=[]).push({item:id,qty:diff,sys});pd=a.d;pq=a.q})}
+  return out}
+const anchorsOf=counts=>{const A={};for(const c of counts.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.at||0)-(b.at||0)))for(const l of c.lines){const L=A[l.i]??=[];if(L.at(-1)?.d===c.d)L.at(-1).q=+l.q||0;else L.push({d:c.d,q:+l.q||0})}return A};
+/* real use against recipe use between two counts (or from the start to the first count): in = bought and added, out = sold drinks, wastage, other issues */
+function usage(moves,id,A,moved,from){const res=[];const a=[{d:from||"",q:0,start:1},...A];for(let k=1;k<a.length;k++){const p=a[k-1],c=a[k];let inn=0,oth=0,rec=0;for(const m of moves){if(m.cnt||!(m.date<=c.d)||!(p.start||m.date>p.d))continue;for(const l of m.lines||[]){if(l.item!==id||(moved&&moved(m,l)))continue;const q=+l.qty||0;if(m.type==="purchase"||(m.type==="adjust"&&q>0))inn+=q;else if(m.rcp)rec+=Math.abs(q);else oth+=Math.abs(q)}}
+    res.push({from:p.start?"":p.d,to:c.d,first:!!p.start,actual:p.q+inn-oth-c.q,recipe:rec})}return res}
 /* bill lines "Plain Puri*4|Masala Tea*2" */
 const packBill=rows=>rows.map(r=>String(r[0]).replace(/[|*]/g," ").trim()+"*"+(Math.round(r[1]*1000)/1000)).join("|");
 const readBill=s=>String(s||"").split("|").filter(Boolean).map(x=>{const i=x.lastIndexOf("*");return [x.slice(0,i),+x.slice(i+1)||1]});
@@ -196,6 +210,6 @@ function parseReport(rows){const hi=rows.findIndex(r=>r.some(c=>/^invoice\s*no/i
   for(const r of rows.slice(hi+1)){let d=String(r[iD]||"").trim();const no=String(r[iN]??"").trim(),q=parseFloat(String(r[iQ]).replace(/,/g,"")),it=String(r[iI]||"").trim();const m=d.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)d=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;d=d.slice(0,10);
     if(!/^\d{4}-\d\d-\d\d$/.test(d)||!no||!it||!(q>0))continue;const v=iV>=0?String(r[iV]||"").trim():"";const k=((by[d.slice(0,7)]??={})[no]??=[]);const nm=v?it+" ["+v+"]":it;const e=k.find(x=>x[0]===nm);if(e)e[1]+=q;else k.push([nm,q]);n++;qty+=q}
   if(!n)return null;for(const m of Object.values(by))for(const k of Object.keys(m))m[k]=packBill(m[k]);return {by,n,qty}}
-const api={guess,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
+const api={guess,countDiffs,anchorsOf,usage,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
 if(typeof window==="undefined")module.exports=api;else window.STOCKFAM=api;
 })();

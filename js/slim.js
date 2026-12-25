@@ -96,7 +96,7 @@ function apply(){
   group("inventory",[
     ["stock","Stock",["stock","reuse","expiry","trail"]],
     ["bills","Purchases",["bills","purchases","returns","retag","best"]],
-    ["consumption","Usage",["consumption","salesstock","recipestock","adjust","audit","storeapp"]],
+    ["consumption","Usage",["consumption","salesstock","recipestock","stockcount","adjust","audit","storeapp"]],
     ["items","Items",["items","etree","masterlists","pics"]],
     ["recipes","Costing",["recipes"]]]);
 }

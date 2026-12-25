@@ -40,17 +40,17 @@ function listen(){if(on||!cloud()||!F())return;on=true;const f=F();const err=n=>
 const lineOf=(mv,key)=>{const L=arr(mv?.lines);const i=L.findIndex((l,j)=>(l.batch||mv.id+"-"+j)===key);return i<0?null:L[i]};
 const imgOf=it=>it.imgSp?"sp:"+it.imgSp:(/^https?:\/\//.test(it.img||"")?it.img:"");
 const isJ=a=>!a||J.divOf(a)==="jcgg";
-function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const t3=Date.now()-3*864e5,d7=J.addDays(today(),-7);const bills=new Map();
+function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const CI=J.countInfo?.();const t3=Date.now()-3*864e5,d7=J.addDays(today(),-7);const bills=new Map();
   for(const it of J.all("items")){if(it.active===false)continue;const I=inv.items[it.id];if(!I||I.off||!I.inInv)continue;
     const L=it.ledger?J.get("accounts",it.ledger):null;if(L&&!isJ(L))continue;
     const bs=[];let pq=0,nb=0,lm=0;
     for(const b of I.batches){const mv=b.move?J.get("moves",b.move):null;const ln=mv?lineOf(mv,b.batch):null;if(ln&&(ln.grp||ln.personal)){pq+=b.qty;continue}
       const V=b.vendor?J.get("accounts",b.vendor):null;const vn=V&&isJ(V)?J.accName(b.vendor):"";
       bs.push({k:b.batch,q:r3(b.qty),d:b.date||"",mfg:b.mfg||"",exp:b.exp||"",mrp:+b.mrp||0,a:b.auto?1:0,p:b.auto?0:(ln&&(ln.exp||ln.mfg)?1:0),bl:((vn||"Bill")+(mv?.inv?" "+mv.inv:"")).slice(0,40)});
-      if(+b.mrp)lm=+b.mrp;const ca=mv&&mv.date>=d7?(+mv.createdAt||0):0;if(ca>nb)nb=ca;
+      if(+b.mrp)lm=+b.mrp;const ca=mv&&mv.type==="purchase"&&mv.date>=d7?(+mv.createdAt||0):0;if(ca>nb)nb=ca;
       if(mv&&ca>t3&&vn){const k=mv.id;const x=bills.get(k)||{at:ca,l:(vn+(mv.inv?" · "+mv.inv:"")).slice(0,50),n:0,d:mv.date};x.n++;bills.set(k,x)}}
     const ne=bs.filter(b=>b.exp&&b.q>0).map(b=>b.exp).sort()[0]||"";
-    out.push({id:it.id,n:it.name||"",c:(L?L.name:"")||it.cat||"Other",s:(L&&it.svc?(arr(L.svc).find(x=>x.id===it.svc)?.name||""):"")||it.sub||"",mi:"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,b:bs.slice(-8)})}
+    out.push({id:it.id,n:it.name||"",c:(L?L.name:"")||it.cat||"Other",s:(L&&it.svc?(arr(L.svc).find(x=>x.id===it.svc)?.name||""):"")||it.sub||"",mi:"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,lc:CI?.lc(it.id)||"",ci:CI?.ci(it.id)||30,b:bs.slice(-8)})}
   out.sort((a,b)=>a.n.localeCompare(b.n));
   const t5=J.addDays(today(),-5);const so=J.all("moves").filter(m=>m.src==="store"&&m.date>=t5).map(m=>m.id);
   return {items:out,bills:[...bills.values()].sort((a,b)=>b.at-a.at).slice(0,6),so}}
@@ -75,7 +75,8 @@ let abusy=false;
 async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
   try{if(!(await J.whenSynced?.(["items","moves"],60000)))return;
   for(const e of SE.values()){if(e.applied)continue;const it=J.get("items",e.item);const ref=f.collection("storeedits").doc(e.id);
-    if(!it){await ref.set({applied:true,st:"gone",open:true},{merge:true});continue}
+    if(!it&&!(e.kind==="count"&&e.f?.v===2)){await ref.set({applied:true,st:"gone",open:true},{merge:true});continue}
+    if(e.kind==="count"&&e.f?.v===2){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});J.softRender?.();continue}
     if(e.kind==="count"){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});continue}
     const prev={},patch={},held=[];const x=e.f||{};
     if("shelf" in x){prev.shelf=it.shelf||"";patch.shelf=String(x.shelf||"").slice(0,30)}
@@ -93,16 +94,17 @@ async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
 
 /* ---------- alerts ---------- */
 const flagged=()=>J.all("moves").filter(m=>m.src==="store"&&arr(m.fl).length&&!m.rv).sort((a,b)=>(b.at||0)-(a.at||0));
-const edits=()=>[...SE.values()].filter(e=>e.applied).sort((a,b)=>(b.at||0)-(a.at||0));
-J.storeAlertCount=()=>flagged().length+edits().length;
+const isSheet=e=>e.kind==="count"&&e.f?.v===2;J.storeEdits=()=>[...SE.values()];J.storeEditSet=(id,p)=>F().collection("storeedits").doc(id).set(p,{merge:true});
+const edits=()=>[...SE.values()].filter(e=>e.applied&&!isSheet(e)).sort((a,b)=>(b.at||0)-(a.at||0));
+J.storeAlertCount=()=>flagged().length+edits().length+(J.countWaiting?.()||0);
 const iname=id=>J.get("items",id)?.name||"(item removed)";
 const when=ms=>ms?new Date(ms).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}):"";
 const btn=(a,l,x,c)=>`<button class="btn small ${c||""}" data-a="${a}" data-x="${esc(x)}">${l}</button>`;
 function editText(e){const x=e.f||{};const p=[];if("shelf" in x)p.push("Rack → "+esc(x.shelf||"—"));if("reorder" in x)p.push("Reorder at → "+qf.format(+x.reorder||0));if(x.sp)p.push("New picture");
   if(e.batch){for(const k of ["mfg","exp","mrp"])if(e.batch[k])p.push(k.toUpperCase()+" → "+esc(k==="mrp"?"₹"+e.batch[k]:fmtDate(e.batch[k])));p.push('<span class="hint">batch '+esc(e.batch.bl||e.batch.k)+"</span>")}
   if(e.kind==="count")p.push("Counted "+qf.format(+e.counted||0)+" "+esc(e.u||"")+" (app showed "+qf.format(+e.shown||0)+")");return p.join("<br>")}
-function vAlerts(){const A=flagged(),E=edits();
-  if(!A.length&&!E.length)return `<p class="hint" style="margin:6px 0">No store alerts. Wrong-looking entries from the store phone show here.</p>`;
+function vAlerts(){const A=flagged(),E=edits(),n=J.countWaiting?.()||0;const cs=n?`<p style="margin:6px 0"><button class="btn small primary" data-go="inventory" data-tab="stockcount">${n} count sheet${n===1?"":"s"} waiting → Stock Count</button></p>`:"";return cs+vAl2(A,E,n)}
+function vAl2(A,E,n){if(!A.length&&!E.length)return n?"": `<p class="hint" style="margin:6px 0">No store alerts. Wrong-looking entries from the store phone show here.</p>`;
   return `<div class="tbl-wrap"><table class="fit"><thead><tr><th>When</th><th>By</th><th>Item</th><th>Entry</th><th>Why Flagged</th><th>Action</th></tr></thead><tbody>
   ${A.map(m=>{const l=arr(m.lines)[0]||{};return `<tr><td style="white-space:nowrap">${when(m.at||m.createdAt)}</td><td>${esc(m.hand||m.by||"")}</td><td>${esc(iname(l.item))}</td><td>Stock out ${qf.format(+l.qty||0)} ${esc(J.get("items",l.item)?.unit||"")} · ${esc(m.dept||"")} · ${esc(m.note||"")}</td><td>${arr(m.fl).map(x=>`<span class="chip warn">${esc(x)}</span>`).join(" ")}</td><td><div class="row" style="gap:4px;flex-wrap:wrap">${btn("stOk","OK",m.id,"")}${sa()?btn("stUndo","Undo (delete)",m.id,"danger"):""}</div></td></tr>`}).join("")}
   ${E.map(e=>`<tr><td style="white-space:nowrap">${when(e.at)}</td><td>${esc(e.hand||e.by||"")}</td><td>${esc(iname(e.item))}</td><td>${e.kind==="count"?"Stock count":"Detail edit"}<br>${editText(e)}</td><td>${arr(e.fl).map(x=>`<span class="chip warn">${esc(x)}</span>`).join(" ")}${arr(e.held).length?`<span class="chip bad">${e.kind==="count"?"Needs your OK to adjust stock":"Bill shows other "+e.held.map(h=>h.toUpperCase()).join(", ")+" — not applied"}</span>`:""}${e.st==="gone"?'<span class="chip">Item removed</span>':""}</td>
@@ -155,6 +157,6 @@ function badge(){const old=[...document.querySelectorAll(".st-badge")];const n=S
   for(const [host,after,cls] of [[document.querySelector(".rail"),".brand","sc-badge st-badge"],[document.querySelector(".mtop"),"","sc-badge sc-m st-badge"]]){if(!host)continue;let b=host.querySelector(".st-badge");
     if(!b){b=document.createElement("button");b.type="button";b.className=cls;b.dataset.a="stOpen";const a=after&&host.querySelector(after);a?a.after(b):host.appendChild(b)}
     if(b._h!==h){b.innerHTML=h;b._h=h}b.title=n+" store entr"+(n===1?"y":"ies")+" to check"}}
-J.act("stOpen",()=>J.go("inventory","storeapp"));
+J.act("stOpen",()=>J.go("inventory",!flagged().length&&!edits().length&&J.countWaiting?.()?"stockcount":"storeapp"));
 J.afterRender.push(badge);
 })();

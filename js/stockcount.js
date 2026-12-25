@@ -1,0 +1,87 @@
+/* Inventory → Stock Count: physical counts from the JCGG Store phone app, reconciled with the books.
+   A count sheet (storeedits, kind count, f.v 2) holds, per item, what is In Store and In Kitchen, counted before opening or after closing.
+   It is compared with the stock by the entries up to that day, once that day's Petpooja sales are in. The Super Admin approves line by line;
+   approved counts live in meta/cnt-YYYY-MM and close everything up to their day: js/stockfam.js starts the next day from the counted quantity.
+   The difference is one adjustment entry per sheet (moves cntadj-…, type adjust, quantity only, no voucher), worked out again by itself when an
+   older bill or recipe changes, so a counted stock always stays as counted. The Learning list compares real use with recipe use between two
+   counts and offers the factor that makes the daily deduction match the kitchen (meta/rcStock fac, from the day after the count). */
+(()=>{
+const J=window.J,{S,esc,toast,fmtDate}=J,FAM=window.STOCKFAM;
+const arr=x=>Array.isArray(x)?x:[];const r3=n=>Math.round(n*1000)/1000;
+const sa=()=>!!S.me&&(S.me.owner||J.myRole()==="Super Admin");
+const money=n=>(n<0?"−":"")+"₹"+Math.abs(Math.round(n)).toLocaleString("en-IN");
+const counts=()=>J.all("meta").filter(m=>/^cnt-\d{4}-\d\d$/.test(m.id)).flatMap(m=>Object.values(m.s||{}));
+J.countAnchors=()=>FAM.anchorsOf(counts());
+const itemOf=id=>J.get("items",id);const rate=id=>{const I=J.D?.inv?.items[id];return I?(I.last||I.avg||0):0};
+const dayBefore=d=>J.addDays(d,-1);
+
+/* one adjustment entry per approved sheet, always equal to counted − booked up to that day */
+let busy=null;
+J.countSync=()=>busy||(busy=run().finally(()=>{busy=null}));
+async function run(){try{void J.all("moves");if(!J.loaded("moves")||!J.D?.inv)return null;const C=counts();const have=new Map(J.all("moves").filter(m=>m.cnt).map(m=>[m.id,m]));if(!C.length&&!have.size)return {put:0,del:0};
+  const D=FAM.countDiffs(J.all("moves"),C,J.kitMoved);let put=0,del=0;
+  for(const c of C){const id="cntadj-"+c.id;const lines=arr(D[c.id]).filter(l=>Math.abs(l.qty)>=0.001).map(l=>({item:l.item,qty:l.qty})).sort((a,b)=>a.item<b.item?-1:1);const old=have.get(id);if(!lines.length)continue;have.delete(id);
+    const sig=L=>JSON.stringify(arr(L).map(l=>[l.item,l.qty]).sort((a,b)=>a[0]<b[0]?-1:1));if(old&&sig(old.lines)===sig(lines)&&old.date===c.d)continue;
+    const last=Math.max(0,...J.all("moves").filter(m=>m.date===c.d&&!m.cnt).map(m=>+m.createdAt||0));
+    await J.store.put("moves",{id,type:"adjust",date:c.d,m:c.d.slice(0,7),note:"Physical count by "+(c.by||"")+(c.area?" · "+c.area:""),lines:lines.map(l=>({...l,rate:l.qty>0?r3(rate(l.item)):0})),hand:c.by||"",noPhoto:true,src:"storecount",cnt:1,createdAt:last+1});put++}
+  for(const id of have.keys()){await J.store.del("moves",id);del++}
+  return {put,del}}catch(e){console.error("stock count",e);return null}}
+
+/* when to count again: the items that carry most of the use value weekly, the next group every 2 weeks, the rest monthly */
+J.countInfo=()=>{const from=J.addDays(J.today(),-60),v={};for(const m of J.all("moves"))if(m.type==="consume"&&!m.auto&&m.date>=from&&!m.cnt)for(const l of arr(m.lines)){if(J.kitMoved?.(m,l))continue;v[l.item]=(v[l.item]||0)+(+l.qty||0)*rate(l.item)}
+  const L=Object.entries(v).sort((a,b)=>b[1]-a[1]),tot=L.reduce((s,x)=>s+x[1],0)||1;const ci={};let c=0;for(const [id,x] of L){ci[id]=c<tot*0.7?7:c<tot*0.9?14:30;c+=x}const A=J.countAnchors();return {lc:id=>A[id]?.at(-1)?.d||"",ci:id=>ci[id]||30}};
+
+const sheets=()=>arr(J.storeEdits?.()).filter(e=>e.kind==="count"&&e.f?.v===2&&e.open).sort((a,b)=>b.at-a.at);
+J.countWaiting=()=>sheets().length;
+/* the day's sales are complete when a later day has sales, or that day was uploaded again after it ended */
+const ready=d=>{const pp=J.all("ppday");if(!J.loaded("ppday"))return false;if(d>=J.today())return false;const x=J.get("ppday",d);return pp.some(p=>p.id>d)||(+x?.at||0)>Date.parse(d+"T23:59:00+05:30")};
+function analyse(e){const C=counts(),A=FAM.anchorsOf(C);const cand={id:e.id,d:e.f.d,at:e.at,lines:arr(e.f.lines).filter(l=>itemOf(l.i)).map(l=>({i:l.i,q:r3((+l.s||0)+(+l.k||0))}))};
+  const D=arr(FAM.countDiffs(J.all("moves"),[...C.filter(c=>c.id!==e.id),cand],J.kitMoved)[e.id]);const by=new Map(D.map(x=>[x.item,x]));const over=J._it?.tolOf;const fam={};
+  const rows=arr(e.f.lines).map(l=>{const it=itemOf(l.i),x=by.get(l.i);if(!it||!x)return null;const f=FAM.F.find(f=>FAM.isItem(f,it.name));const g=f?FAM.units(1,"g",it,f):null;const w=g>0?1/g:null;if(f&&w){const z=fam[f[0]]??={net:0,gross:0,n:0};z.net+=x.qty*w;z.gross+=Math.abs(x.qty*w);z.n++}
+    const prev=arr(A[l.i]).filter(a=>a.d<e.f.d).at(-1);let use=0;for(const m of J.all("moves"))if((m.rcp||m.ppc)&&m.date<=e.f.d&&(!prev||m.date>prev.d))for(const y of arr(m.lines))if(y.item===l.i)use+=+y.qty||0;
+    return {l,it,f,w,sys:x.sys,phys:r3(x.sys+x.qty),diff:x.qty,val:x.qty*rate(l.i),first:!prev,use,tol:over?over((it.cat||"")+" "+it.name,{}):5}}).filter(Boolean);
+  for(const r of rows){const z=r.f&&fam[r.f[0]];const base=Math.max(r.sys,r.phys,r.use);
+    r.ok=Math.abs(r.diff)<=Math.max(0.001,base*r.tol/100);
+    r.why=r.ok?"Matches":z&&z.n>1&&z.gross>0&&Math.abs(z.net)<=z.gross*0.15?"Brand mix: all "+r.f[1]+" together matches":r.first?"First count: sets the base":r.diff<0?(r.use>0?"Real use is more than the recipe, or wastage not entered":"Used but not recorded (no recipe takes it)"):(r.use>0?"Recipe takes more than real use, or a bill is missing":"A purchase bill is missing, or counted twice")}
+  return rows}
+
+const ui=()=>J.ui("cnt",{v:"wait",q:""});
+const chip=(t,c)=>`<span class="chip ${c||""}">${t}</span>`;
+function vCount(){const U=ui(),W=sheets(),C=counts().sort((a,b)=>b.at-a.at),A=FAM.anchorsOf(C);const D=J.D?.inv?.items||{};const inS=J.all("items").filter(i=>i.active!==false&&D[i.id]&&D[i.id].inInv&&!D[i.id].off&&D[i.id].qty>0.0005&&(!i.ledger||J.divOf(J.get("accounts",i.ledger))==="jcgg"));
+  const never=inS.filter(i=>!A[i.id]).length;const tab=(v,l)=>`<button class="btn small" data-set="cnt.v=${v}" aria-pressed="${U.v===v}">${l}</button>`;const q=x=>!U.q||String(x).toLowerCase().includes(U.q.toLowerCase());
+  const head=`<div class="kpis">${J.kpi("To Approve",String(W.length),"count sheets from the phone")}${J.kpi("Items Counted",(inS.length-never)+" of "+inS.length,"in stock now")}${J.kpi("Counts Approved",String(C.length),"")}</div><div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0">${tab("wait","To Approve ("+W.length+")")}${tab("hist","Approved Counts")}${tab("learn","Learning")}${tab("items","Item Status")}<input data-ui="cnt.q" value="${esc(U.q)}" placeholder="Search" style="max-width:170px"></div>`;
+  let b="";
+  if(U.v==="wait")b=`<div class="panel"><div class="tbl-wrap"><table class="grid-x fit"><thead><tr><th>Stock As Of</th><th>Area</th><th>Counted By</th><th class="num">Items</th><th class="num">Match</th><th class="num">Short</th><th class="num">Excess</th><th>Status</th></tr></thead><tbody>${W.filter(e=>q(e.f.area+" "+e.hand)).map(e=>{const R=analyse(e),ok=ready(e.f.d);return `<tr><td><button class="linkbtn" data-a="cntOpen" data-x="${esc(e.id)}">${fmtDate(e.f.d)} closing</button></td><td>${esc(e.f.area||"")}</td><td>${esc(e.hand||e.by||"")}</td><td class="num">${R.length}</td><td class="num">${R.filter(r=>r.ok).length}</td><td class="num">${money(R.filter(r=>!r.ok&&r.diff<0).reduce((s,r)=>s+r.val,0))}</td><td class="num">${money(R.filter(r=>!r.ok&&r.diff>0).reduce((s,r)=>s+r.val,0))}</td><td>${ok?chip("Ready To Approve","ok"):chip("Waiting For Sales Of "+fmtDate(e.f.d),"warn")}</td></tr>`}).join("")||`<tr><td colspan="8" class="muted">No count sheets waiting. Staff count in the Store app → Count.</td></tr>`}</tbody></table></div></div>`;
+  else if(U.v==="hist")b=`<div class="panel"><div class="tbl-wrap"><table class="grid-x fit"><thead><tr><th>Stock As Of</th><th>Area</th><th>Counted By</th><th class="num">Items</th><th class="num">Short</th><th class="num">Excess</th><th>Approved</th></tr></thead><tbody>${C.filter(c=>q(c.area+" "+c.by)).map(c=>{const m=J.get("moves","cntadj-"+c.id);const s=k=>arr(m?.lines).filter(l=>k*l.qty>0).reduce((t,l)=>t+l.qty*rate(l.item),0);return `<tr><td><button class="linkbtn" data-a="cntSee" data-x="${esc(c.id)}">${fmtDate(c.d)} closing</button></td><td>${esc(c.area||"")}</td><td>${esc(c.by||"")}</td><td class="num">${c.lines.length}</td><td class="num">${money(s(-1))}</td><td class="num">${money(s(1))}</td><td>${fmtDate(new Date((c.okAt||c.at)+330*60000).toISOString().slice(0,10))}</td></tr>`}).join("")||'<tr><td colspan="7" class="muted">No count approved yet.</td></tr>'}</tbody></table></div></div>`;
+  else if(U.v==="learn")b=vLearn(A,q);
+  else{const I=J.countInfo();const t=J.today();b=`<div class="panel"><div class="tbl-wrap"><table class="grid-x fit"><thead><tr><th>Item</th><th class="num">In Stock</th><th>Unit</th><th>Last Count</th><th>Count Every</th><th>Status</th></tr></thead><tbody>${inS.filter(i=>q(i.name)).map(i=>{const lc=I.lc(i.id),ci=I.ci(i.id);const due=!lc||J.addDays(lc,ci)<=t;return {i,lc,ci,due}}).sort((a,b)=>(b.due-a.due)||a.ci-b.ci||a.i.name.localeCompare(b.i.name)).slice(0,300).map(({i,lc,ci,due})=>`<tr><td>${esc(i.name)}</td><td class="num">${r3(D[i.id].qty)}</td><td>${esc(i.unit||"")}</td><td>${lc?fmtDate(lc):"—"}</td><td>${ci} days</td><td>${!lc?chip("Never Counted","warn"):due?chip("Due","warn"):chip("Fine","ok")}</td></tr>`).join("")}</tbody></table></div></div>`}
+  return head+b}
+
+/* ---------- learning: real use against recipe use ---------- */
+function learn(A){const P=J.rcPlan?.();if(!P)return [];const mv=J.all("moves"),D=J.D.inv.items,c=J.get("meta","rcStock")||{};const out=[];
+  for(const g of Object.values(P.ings)){if(!g.ids.length||g.base!=="g")continue;const cnt=g.ids.filter(id=>A[id]);if(!cnt.length)continue;const left=g.ids.filter(id=>!A[id]&&D[id]?.qty>0.001).length;let sec={a:0,r:0,to:"",fr:"9999"},fst={a:0,r:0,to:""};
+    for(const id of cnt){const u=FAM.units(1,"g",itemOf(id),g.fam,P.est?.[id]);if(!(u>0))continue;for(const x of FAM.usage(mv,id,A[id],J.kitMoved,"")){const z=x.first?fst:sec;z.a+=x.actual/u;z.r+=x.recipe/u;if(x.to>z.to)z.to=x.to;if(!x.first&&x.from<z.fr)z.fr=x.from}}
+    const use=sec.to?sec:fst;if(!(use.r>0||use.a>0))continue;const fac=arr(c.fac?.[g.key]).at(-1);out.push({g,left,first:!sec.to,...use,ratio:use.r>0?use.a/use.r:null,fac})}
+  return out.sort((a,b)=>Math.abs(b.a-b.r)-Math.abs(a.a-a.r))}
+const kg=v=>Math.abs(v)>=1000?r3(v/1000)+" kg":Math.round(v)+" g";
+function vLearn(A,q){const L=learn(A);return `<div class="panel"><div class="tbl-wrap"><table class="grid-x fit"><thead><tr><th>Ingredient</th><th>Period</th><th class="num">Recipe Use</th><th class="num">Real Use</th><th class="num">Real ÷ Recipe</th><th>What To Do</th><th></th></tr></thead><tbody>${L.filter(x=>q(x.g.label)).map(x=>{const p=x.ratio;const near=p!=null&&Math.abs(p-1)<=0.08;const days=x.first?0:Math.round((Date.parse(x.to)-Date.parse(x.fr))/864e5);const good=!x.first&&!x.left&&p>=0.3&&p<=3&&days>=5&&x.r>=200;
+    const say=x.left?`Count the other ${x.left} pack${x.left===1?"":"s"} of it too`:x.first?(near?"Recipe looks right":"A hint only: count once more to be sure"):near?"Recipe is right":p==null||p<0.3||p>3?"Too far: check bills, wastage and the recipe":days<5||x.r<200?"Too little use yet: count again later":"Recipe should be "+Math.round(p*100)+"% of now";
+    return `<tr><td>${esc(x.g.label)}</td><td>${x.first?"April to "+fmtDate(x.to):fmtDate(x.fr)+" to "+fmtDate(x.to)}</td><td class="num">${kg(x.r)}</td><td class="num">${kg(x.a)}</td><td class="num">${p==null?"":Math.round(p*100)+"%"}</td><td>${near&&!x.left?chip(say,"ok"):esc(say)}${x.fac?` <span class="hint">factor ${x.fac.k} from ${fmtDate(x.fac.f)}</span>`:""}</td><td>${good&&!near&&sa()&&!(x.fac&&x.fac.f>x.to)?`<button class="btn small primary" data-a="cntUse" data-x="${esc(x.g.key)}">Use Real Quantity</button>`:""}</td></tr>`}).join("")||'<tr><td colspan="7" class="muted">Learning starts after the first approved count, and suggests corrections after the second.</td></tr>'}</tbody></table></div></div>`}
+J.act("cntUse",el=>{const x=learn(J.countAnchors()).find(z=>z.g.key===el.dataset.x);if(!x||!sa())return;const from=J.addDays(x.to,1);const k=r3((x.fac?.k||1)*x.ratio);
+  J.drawer({title:"Use the real quantity · "+x.g.label,submit:"Use From "+fmtDate(from),body:`<table class="grid-x fit"><tbody><tr><td>Recipes took</td><td class="num">${kg(x.r)}</td></tr><tr><td>Really used</td><td class="num">${kg(x.a)}</td></tr><tr><td>New factor on every recipe</td><td class="num"><b>${k}</b></td></tr></tbody></table><p class="hint">Only the daily stock deduction changes, from ${fmtDate(from)}. Recipes, menu prices and counted days stay as they are.</p>`,
+    onSubmit:async()=>{const c=J.get("meta","rcStock")||{id:"rcStock"};await J.store.put("meta",{...c,id:"rcStock",fac:{...(c.fac||{}),[x.g.key]:[...arr(c.fac?.[x.g.key]).filter(f=>f.f<from),{f:from,k}]}});await J.stockFromSales();toast("The daily deduction now follows the real use")}})});
+
+/* ---------- one sheet: compare and approve ---------- */
+const table=(R,tick)=>`<div class="tbl-wrap"><table class="grid-x fit"><thead><tr>${tick?'<th title="Ticked lines are approved">✓</th>':""}<th>Item</th><th>Unit</th><th class="num">System</th><th class="num">Store</th><th class="num">Kitchen</th><th class="num">Physical</th><th class="num">Difference</th><th class="num">Value</th><th>Likely Reason</th></tr></thead><tbody>${R.map(r=>`<tr>${tick?`<td><input type="checkbox" class="cnt-t" value="${esc(r.l.i)}" checked aria-label="Approve ${esc(r.it.name)}"></td>`:""}<td>${esc(r.it.name)}${r.l.r?' <span class="hint">counted twice</span>':""}</td><td>${esc(r.it.unit||"")}</td><td class="num">${r3(r.sys)}</td><td class="num">${r3(+r.l.s||0)}</td><td class="num">${r3(+r.l.k||0)}</td><td class="num"><b>${r3(r.phys)}</b></td><td class="num" style="color:${r.ok?"inherit":r.diff<0?"var(--bad)":"var(--info,#1f5fbf)"}">${r.diff>0?"+":""}${r3(r.diff)}</td><td class="num">${money(r.val)}</td><td>${r.ok?chip(r.why,"ok"):esc(r.why)}</td></tr>`).join("")}</tbody></table></div>`;
+J.act("cntOpen",el=>{const e=sheets().find(x=>x.id===el.dataset.x);if(!e)return;const R=analyse(e).sort((a,b)=>(a.ok-b.ok)||Math.abs(b.val)-Math.abs(a.val)),ok=ready(e.f.d);
+  J.drawer({title:"Stock Count · "+(e.f.area||"")+" · "+fmtDate(e.f.d),wide:true,submit:sa()?(ok?"Approve Ticked Lines":"Approve Without Waiting"):"",danger:sa()?`<button type="button" class="btn danger" data-a="cntReject" data-x="${esc(e.id)}">Reject Sheet</button>`:"",
+    body:`<p class="hint" style="margin:0 0 6px">Counted by ${esc(e.hand||e.by||"")} ${e.f.when==="open"?"before opening":"after closing"}${e.f.note?" · "+esc(e.f.note):""}. Untick a line to have it counted again.</p>${ok?"":`<div class="note">The sales of ${fmtDate(e.f.d)} are not uploaded yet, so System still includes what was sold that day. It becomes ready after the next Petpooja upload.</div>`}${table(R,sa())}`,
+    onSubmit:sa()?async(fd,f)=>{const on=new Set([...f.querySelectorAll(".cnt-t:checked")].map(x=>x.value));const lines=R.filter(r=>on.has(r.l.i)).map(r=>({i:r.l.i,q:r3(r.phys),s:r3(+r.l.s||0),k:r3(+r.l.k||0),y:r3(r.sys)}));if(!lines.length)return "Tick at least one line, or reject the sheet.";
+      const id="cnt-"+e.f.d.slice(0,7),old=J.get("meta",id)||{id,s:{}};await J.store.put("meta",{...old,id,s:{...(old.s||{}),[e.id]:{id:e.id,d:e.f.d,at:e.at,by:e.hand||e.by||"",area:e.f.area||"",when:e.f.when||"close",lines,ok:S.me.email,okAt:Date.now()}}});
+      await J.storeEditSet(e.id,{open:false,st:"approved",rv:{by:S.me.email,at:Date.now(),n:lines.length}});await J.stockFromSales();toast(lines.length+" items set to the physical count")}:undefined})});
+J.act("cntReject",el=>{const id=el.dataset.x;J.drawer({title:"Reject this count sheet",submit:"Reject",body:"<p>Nothing changes in stock. The items stay due and can be counted again on the phone.</p>",onSubmit:async()=>{await J.storeEditSet(id,{open:false,st:"rejected",rv:{by:S.me.email,at:Date.now()}});toast("Count sheet rejected")}})});
+J.act("cntSee",el=>{const c=counts().find(x=>x.id===el.dataset.x);if(!c)return;const m=J.get("moves","cntadj-"+c.id);const d=new Map(arr(m?.lines).map(l=>[l.item,l.qty]));const R=c.lines.map(l=>({l,it:itemOf(l.i)||{name:"(item removed)"},phys:l.q,diff:d.get(l.i)||0,sys:r3(l.q-(d.get(l.i)||0)),val:(d.get(l.i)||0)*rate(l.i),ok:!d.get(l.i),why:d.get(l.i)?"Adjusted":"Matches"}));
+  J.drawer({title:"Approved Count · "+(c.area||"")+" · "+fmtDate(c.d),wide:true,danger:sa()?`<button type="button" class="btn danger" data-a="cntDel" data-x="${esc(c.id)}">Cancel This Count</button>`:"",body:table(R,false)})});
+J.act("cntDel",el=>{const id=el.dataset.x;J.drawer({title:"Cancel this approved count",submit:"Cancel Count",body:"<p>Its adjustment is removed and the stock goes back to what the entries say.</p>",onSubmit:async()=>{const m=J.all("meta").find(x=>/^cnt-/.test(x.id)&&x.s?.[id]);if(!m||!sa())return "Not found.";const s={...m.s};delete s[id];await J.store.put("meta",{...m,s});await J.stockFromSales();toast("Count cancelled")}})});
+const inv=J.MODS.find(m=>m.id==="inventory");if(inv&&!inv.tabs.some(t=>t[0]==="stockcount")){const i=inv.tabs.findIndex(t=>t[0]==="recipestock");inv.tabs.splice(i<0?inv.tabs.length:i+1,0,["stockcount","Stock Count",vCount])}
+})();

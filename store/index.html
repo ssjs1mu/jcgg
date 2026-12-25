@@ -70,7 +70,9 @@ label.f input.hl{border:2px solid var(--gold)}
 .kp div{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:6px;text-align:center}
 .kp b{display:block;font-size:17px;color:var(--blue)}.kp span{font-size:10.5px;color:var(--mut)}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
-nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:800;color:var(--mut);font-size:13px}
+nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:800;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.fq{display:flex;gap:5px;margin-top:5px}.fq button{flex:1;padding:7px 0;border:1px solid var(--ln);background:#fff;border-radius:8px;font-weight:700;font-size:12.5px}
+.sbar{position:sticky;bottom:52px;background:var(--bg);padding:8px 10px;z-index:4}.sbar .btn{margin:0}
 nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
 #login{max-width:380px;margin:10vh auto 0;padding:18px;background:#fff;border-radius:16px;border:1px solid var(--ln)}
 #login h2{margin:0 0 2px;color:var(--pri)}
@@ -116,7 +118,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
     <button id="so" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px;color:var(--bad)">Sign Out</button>
   </div>
   <main id="view"></main>
-  <nav><button data-t="stock" aria-pressed="true">Stock</button><button data-t="out" aria-pressed="false">Stock Out</button><button data-t="log" aria-pressed="false">Out Log</button><button data-t="man" aria-pressed="false">Manual</button></nav>
+  <nav><button data-t="stock" aria-pressed="true">Stock</button><button data-t="out" aria-pressed="false">Stock Out</button><button data-t="cnt" aria-pressed="false">Count</button><button data-t="log" aria-pressed="false">Out Log</button><button data-t="man" aria-pressed="false">Manual</button></nav>
 </div>
 <div class="sheet hide" id="sheet"><div class="sbox" id="sbox"></div></div>
 <div class="toast hide" id="toast"></div>
@@ -133,7 +135,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225e";
+const VER="20261225f";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -156,7 +158,7 @@ const short=c=>String(c||"").replace(/^JCGG\s*[-–]\s*/i,"");
 function toast(t){const e=$("toast");e.textContent=t;e.classList.remove("hide");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hide"),3000)}
 
 let db,auth,me=null,NAME="",EMAIL="",subs=[],ITEMS=[],BYID=new Map(),META=null,OUTS=new Map(),EDITS=new Map(),PH=new Map();
-let skipPop=false,V={t:"stock"},stack=[],U={q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
+let skipPop=false,V={t:"stock"},stack=[],U={cq:"",ca:false,q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
 const W=()=>!/; wv\)/.test(navigator.userAgent);
 
 /* ---------- start ---------- */
@@ -224,15 +226,15 @@ async function loadPh(id){if(PH.has(id))return;PH.set(id,"");try{const d=await d
 
 /* ---------- routing ---------- */
 function go(v,tab){if(tab){stack=[];history.replaceState({},"");V=v}else{stack.push(V);history.pushState({},"");V=v}window.scrollTo(0,0);render()}
-let rq=false,drawn="";function render(soft){if(soft){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;if(["item","edit","count"].includes(V.t)&&drawn===V.t+"|"+V.id&&BYID.has(V.id))return;draw()});return}draw()}
-function draw(){const t=V.t;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.t===(["item","edit","count"].includes(t)?V.from||"stock":t))));
+let rq=false,drawn="";function render(soft){if(soft){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;if(["item","edit"].includes(V.t)&&drawn===V.t+"|"+V.id&&BYID.has(V.id))return;draw()});return}draw()}
+function draw(){const t=V.t;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.t===(["item","edit"].includes(t)?V.from||"stock":t==="cs"?"cnt":t))));
   $("back").disabled=!stack.length;
   const it=V.id?BYID.get(V.id):null;
   const T={stock:["JCGG Store",NAME+" · JCGG items only"],out:["Stock Out","Pick the item going out"],log:["Out Log","Every stock out, newest first"],man:["Manual","How the store app works"],
-    item:[it?.n||"Item",it?[short(it.c),it.s,it.mi].filter(Boolean).join(" › "):""],edit:["Edit Details",it?.n||""],count:["Stock Count",it?.n||""]}[t]||["JCGG Store",""];
+    item:[it?.n||"Item",it?[short(it.c),it.s,it.mi].filter(Boolean).join(" › "):""],edit:["Edit Details",it?.n||""],cnt:["Stock Count","Count the shelf, store and kitchen"],cs:["Count · "+(V.area||""),"Tap an item, enter what you find"]}[t]||["JCGG Store",""];
   $("ttl").textContent=T[0];$("sub").textContent=T[1];
   const focus=document.activeElement?.id;const pos=focus&&document.activeElement.selectionStart;
-  $("view").innerHTML=t==="stock"||t==="out"?vList():t==="log"?vLog():t==="man"?vMan():t==="item"?vItem(it):t==="edit"?vEdit(it):t==="count"?vCount(it):"";
+  $("view").innerHTML=t==="stock"||t==="out"?vList():t==="log"?vLog():t==="man"?vMan():t==="item"?vItem(it):t==="edit"?vEdit(it):t==="cnt"?vCntHome():t==="cs"?vCntSheet():"";
   drawn=t+"|"+(V.id||"");bind();if(focus&&$(focus)){$(focus).focus();try{if(pos!=null)$(focus).setSelectionRange(pos,pos)}catch(e){}}}
 
 /* ---------- stock list ---------- */
@@ -258,7 +260,7 @@ function vItem(it){if(!it)return `<div class="empty">This item is no longer in t
   const my=[...OUTS.values()].filter(o=>arr(o.lines).some(l=>l.item===it.id)).sort((a,b)=>b.at-a.at).slice(0,5);
   return `<div class="card"><div class="ih">${picTag(it,"ph")}<div style="flex:1;min-width:0"><div class="mut">In Hand</div><div class="big">${fq(av)} <span style="font-size:14px">${esc(it.u)}</span></div>
     <div class="mut">Reorder at ${it.ro?fq(pe.reorder??it.ro)+" "+esc(it.u):"—"} · Rack ${esc(pe.shelf??it.sh)||"—"} · Used 30 days ${fq(it.u30)} ${esc(it.u)}${es?" · Nearest expiry "+fd(it.ne):""}</div></div></div>
-    <div class="quick"><button id="bEdit">✎ Edit Details</button><button id="bCount">Count Differs</button></div>
+    <div class="quick"><button id="bEdit">✎ Edit Details</button><button id="bCount">Count This Item</button></div>
     ${Object.keys(pe).length?`<div class="ban warn" style="margin:8px 0 0">An edit is waiting for JCGG Suite to apply it.</div>`:""}</div>
   <div class="card"><h3>Batches (Nearest Expiry Used First)</h3><table class="t"><thead><tr><th>Bill / Date</th><th class="n">Qty</th><th>MFG</th><th>Expiry</th><th class="n">MRP</th></tr></thead><tbody>
     ${bs.map(b=>{const e=expState(b.exp);return `<tr><td><div style="font-weight:600">${esc(b.bl)}</div><div class="ct">${fd(b.d)}</div></td><td class="n"><span class="q">${fq(b.q)}</span></td><td>${b.mfg?fd(b.mfg):'<span class="chip warn">Missing</span>'}</td><td>${b.exp?(e&&e[0]?`<span class="chip ${e[0]}">${fd(b.exp)}</span>`:fd(b.exp))+(b.a?' <span class="ct">est.</span>':""):'<span class="chip warn">Missing</span>'}</td><td class="n">${b.mrp?"₹"+qf.format(b.mrp):"—"}</td></tr>`}).join("")||`<tr><td colspan="5" class="mut">No batch left in stock.</td></tr>`}
@@ -340,17 +342,56 @@ async function doEdit(it,force){const E=[],Wn=[];const bs=arr(it.b).filter(b=>b.
   const doc={id,item:it.id,kind:"info",f,batch:batch||null,fl:Wn,by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true};
   db.collection("storeedits").doc(id).set(doc).catch(e=>toast("Not saved: "+(e.code||e.message)));pendingWarn=null;toast("Details sent"+(Wn.length?" (owner told)":""));history.back()}
 
-/* ---------- stock count ---------- */
-function vCount(it){if(!it)return `<div class="empty">Item not found.</div>`;const av=avail(it);
-  return `<div class="card"><h3>What Is On The Shelf?</h3><p class="mut">The app shows <b>${fq(av)} ${esc(it.u)}</b>. Count the item and enter what you find. The owner checks it before the stock is changed.</p>
-  <label class="f">Counted (${esc(it.u)})<input id="cQty" class="hl" type="number" inputmode="decimal" step="any" min="0"></label><label class="f" style="margin-top:8px">Photo (optional)<input id="pho" type="file" accept="image/*" capture="environment"></label>
-  <div id="cwarn"></div><button class="btn" id="bCnt">Send Count</button></div>`}
-async function doCount(it){const c=r3(parseFloat($("cQty").value));const av=avail(it);if(!(c>=0)||$("cQty").value===""){$("cwarn").innerHTML='<div class="errbox">Enter the counted quantity (0 if none).</div>';return}
-  if(WHOLE.has(String(it.u).toUpperCase())&&Math.abs(c-Math.round(c))>1e-9){$("cwarn").innerHTML=`<div class="errbox">${esc(it.u)} are counted in whole numbers.</div>`;return}
-  if(Math.abs(c-av)<0.0005){toast("The count matches the app. Nothing to send.");history.back();return}
-  $("bCnt").disabled=true;const sp=await savePhoto("count",it.id);const id=uid("se-");
-  db.collection("storeedits").doc(id).set({id,item:it.id,kind:"count",counted:c,shown:av,u:it.u,f:sp?{sp}:{},batch:null,fl:[`Count differs by ${c>av?"+":""}${fq(c-av)} ${it.u}`],by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true}).catch(e=>toast("Not saved: "+(e.code||e.message)));
-  toast("Count sent to the owner");history.back()}
+/* ---------- stock count ----------
+   One sheet per area. Each item is counted In Store and In Kitchen; the app's own figure stays hidden, so the count is honest. The sheet is kept
+   on this phone until it is sent (storeedits, kind count, f.v 2); JCGG Suite compares it with the stock after that day's sales and the owner approves. */
+const TODAY="Due Today",ONE="One Item";
+const loadC=()=>{try{return JSON.parse(localStorage.getItem("jcgg-count")||"{}")}catch(e){return CM}};let CM={};
+const saveC=x=>{CM=x;try{localStorage.setItem("jcgg-count",JSON.stringify(x))}catch(e){}};
+const draft=a=>{const d=loadC()[a];return d&&d.day===today()?d.l:{}};
+const setLine=(a,id,v)=>{const x=loadC();const d=x[a]&&x[a].day===today()?x[a]:{day:today(),l:{}};if(v)d.l[id]=v;else delete d.l[id];x[a]=d;saveC(x)};
+const dropSheet=a=>{const x=loadC();delete x[a];saveC(x)};
+const sentC=()=>[...EDITS.values()].filter(e=>e.kind==="count"&&e.f&&e.f.v===2);
+const waiting=()=>new Set(sentC().flatMap(e=>arr(e.f.lines).map(l=>l.i)));
+const live=i=>avail(i)>0.0005||(+i.u30||0)>0;
+const due=i=>live(i)&&(!i.lc||addDays(i.lc,+i.ci||30)<=today());
+/* due today: weekly items first, then the never counted; at most 30 a day so that it gets done */
+const dueList=()=>{const w=waiting(),mine=draft(TODAY);const L=ITEMS.filter(i=>mine[i.id]||(due(i)&&!w.has(i.id)));L.sort((a,b)=>(mine[b.id]?1:0)-(mine[a.id]?1:0)||(+a.ci||30)-(+b.ci||30)||(a.lc||"").localeCompare(b.lc||"")||(+b.u30||0)-(+a.u30||0));return L.slice(0,30)};
+const areaItems=a=>a===TODAY?dueList():a===ONE?ITEMS.filter(i=>i.id===V.one||draft(ONE)[i.id]):ITEMS.filter(i=>short(i.c)===a&&(live(i)||U.ca||draft(a)[i.id]));
+function vCntHome(){if(!META)return '<div class="empty">Loading stock…</div>';const w=waiting();const A=[...new Set(ITEMS.filter(live).map(i=>short(i.c)))].sort();const L=ITEMS.filter(live),nev=L.filter(i=>!i.lc).length;
+  const row=(a,n,c,lc)=>{const d=Object.keys(draft(a)).length;return `<tr class="rw" data-ar="${esc(a)}"><td><div class="nm">${esc(a)}</div>${a===TODAY?'<div class="ct">fast-moving and never-counted items first</div>':""}</td><td class="n"><span class="q">${n}</span></td><td>${lc?fd(lc):"—"}</td><td>${d?`<span class="chip warn">${d} Counted, Not Sent</span>`:c&&c>=n?'<span class="chip ok">Sent</span>':c?`<span class="chip ok">${c} Sent</span>`:""}</td></tr>`};
+  return `<div class="kp"><div><b>${L.length-nev}/${L.length}</b><span>Items Counted</span></div><div><b>${ITEMS.filter(i=>due(i)&&!w.has(i.id)).length}</b><span>Due</span></div><div><b>${sentC().length}</b><span>With The Owner</span></div></div>
+  <div class="ban">Count before opening or after closing, when nothing is moving. Count the store <b style="display:inline">and</b> the kitchen.</div>
+  <div class="tw"><table class="t"><thead><tr><th>Area</th><th class="n">Items</th><th>Last Count</th><th>Status</th></tr></thead><tbody>${row(TODAY,dueList().length,0,"")}${Object.keys(draft(ONE)).length?row(ONE,Object.keys(draft(ONE)).length,0,""):""}${A.map(a=>{const I=L.filter(i=>short(i.c)===a);const lc=I.every(i=>i.lc)?I.map(i=>i.lc).sort()[0]:"";return row(a,I.length,I.filter(i=>w.has(i.id)).length,lc)}).join("")}</tbody></table></div>
+  ${sentC().length?`<div class="card"><h3>Sent, Waiting For The Owner</h3><table class="t"><tbody>${sentC().sort((a,b)=>b.at-a.at).map(e=>`<tr><td>${fdt(e.at)}</td><td>${esc(e.f.area||"")}</td><td class="n">${arr(e.f.lines).length} items</td><td>${esc(e.hand||"")}</td></tr>`).join("")}</tbody></table></div>`:""}`}
+const lineTxt=(l,it)=>`<span class="q">${fq((+l.s||0)+(+l.k||0))}</span> <span class="u">${esc(it.u)}</span><div class="ct">Store ${fq(l.s||0)} · Kitchen ${fq(l.k||0)}</div>`;
+function vCntSheet(){const a=V.area,D=draft(a),w=waiting();const q=U.cq.toLowerCase();const L=areaItems(a).filter(i=>!q||(i.n+" "+i.s).toLowerCase().includes(q)).sort((x,y)=>a===TODAY?0:(x.sh||"~").localeCompare(y.sh||"~")||x.n.localeCompare(y.n));const n=Object.keys(D).length;
+  return `<div class="bar"><input class="srch" id="cq" type="search" placeholder="Search item…" value="${esc(U.cq)}"></div>
+  <div class="bar"><span class="mut">${n} of ${L.length} counted</span>${a===TODAY||a===ONE?"":`<div class="seg"><button id="call" aria-pressed="${!!U.ca}">Show Items At Zero</button></div>`}</div>
+  <div class="tw"><table class="t"><thead><tr><th style="width:36px">Pic</th><th>Item</th><th class="n">Counted</th></tr></thead><tbody>${L.map(i=>`<tr class="rw" data-ci="${esc(i.id)}"><td>${picTag(i,"pic")}</td><td><div class="nm">${esc(i.n)}</div><div class="ct">${esc(i.u)}${i.sh?" · Rack "+esc(i.sh):""}${i.lc?" · last "+fd(i.lc):" · never counted"}</div></td><td class="n">${D[i.id]?lineTxt(D[i.id],i):w.has(i.id)?'<span class="chip ok">Sent</span>':'<span class="chip">Tap To Count</span>'}</td></tr>`).join("")||'<tr><td colspan="3" class="empty">Nothing to count here.</td></tr>'}</tbody></table></div>
+  <div class="sbar"><button class="btn" id="bSend" ${n?"":"disabled"}>Send ${n||""} Count${n===1?"":"s"} To The Owner</button></div>`}
+/* entry: opens over the list; Save & Next walks down the list without going back */
+function entry(id){const it=BYID.get(id);if(!it)return;const L=draft(V.area)[id]||{};const pc=WHOLE.has(String(it.u).toUpperCase());let rc=0,cf="";const st=pc?[["¼",.25],["½",.5],["¾",.75]]:["LTR","KG"].includes(String(it.u).toUpperCase())?[["+100 "+(it.u==="KG"?"g":"ml"),.1],["+250",.25],["+500",.5],["+1",1]]:[["+1",1]];
+  const box=(k,l,v)=>`<label class="f">${l} (${esc(it.u)})<input id="${k}" class="hl" type="number" inputmode="decimal" step="any" min="0" value="${v??""}" placeholder="0"></label><div class="fq">${st.map(x=>`<button type="button" data-ad="${k}|${x[1]}">${pc?"+ "+x[0]+" pack":x[0]}</button>`).join("")}</div>`;
+  const h=`<h2>${esc(it.n)}</h2><div class="ih" style="margin-bottom:8px">${picTag(it,"ph")}<div class="mut">Count everything you can see, opened packs too.${pc?" For an opened pack add ¼, ½ or ¾.":" 500 "+(it.u==="KG"?"g":"ml")+" = 0.5."}</div></div>${box("cS","In Store",L.s)}<div style="height:8px"></div>${box("cK","In Kitchen",L.k)}<div id="cwarn"></div><button class="btn" id="cNx">Save &amp; Next</button><button class="btn alt" id="cOk">Save</button>${L.s!=null?'<button class="btn alt" id="cCl">Clear This Count</button>':""}`;
+  if($("sheet").classList.contains("hide"))openSheet(h);else $("sbox").innerHTML=h;$("sbox").scrollTop=0;setTimeout(()=>$("cS")?.focus(),60);
+  $("sbox").querySelectorAll("[data-ad]").forEach(b=>b.onclick=()=>{const [k,x]=b.dataset.ad.split("|");$(k).value=r3((parseFloat($(k).value)||0)+ +x);$("cwarn").innerHTML=""});
+  ["cS","cK"].forEach(k=>$(k).oninput=()=>{$("cwarn").innerHTML=""});
+  const save=next=>{const a=$("cS").value,b=$("cK").value;const E=m=>{$("cwarn").innerHTML=`<div class="errbox">${m}</div>`};
+    if(a===""&&b==="")return E("Enter what you find. If there is none, enter 0.");const x=a===""?0:parseFloat(a),y=b===""?0:parseFloat(b);if(!(x>=0)||!(y>=0))return E("A count cannot be negative.");
+    const key=x+"|"+y,sure=cf===key;
+    if(!sure&&["KG","LTR"].includes(String(it.u).toUpperCase())&&Math.max(x,y)>=50&&x+y>2*Math.max(avail(it),1)){cf=key;return E(`${fq(Math.max(x,y))} ${it.u} looks like ${it.u==="KG"?"grams":"millilitres"}. Enter ${it.u==="KG"?"kilograms (500 g = 0.5)":"litres (500 ml = 0.5)"}. If it is right, tap Save again.`)}
+    const c=r3(x+y),av=avail(it);if(!sure&&Math.abs(c-av)>Math.max(0.5*Math.max(av,c),pc?1:0.2)){cf=key;rc=1;$("cwarn").innerHTML='<div class="warnbox"><b>Please count once more.</b><br>This is far from what is expected. Check the other rack, the fridge and the kitchen. If the count is right, tap Save again.</div>';$("cwarn").scrollIntoView({block:"nearest"});return}
+    setLine(V.area,id,{s:r3(x),k:r3(y),r:rc?1:0});
+    if(next){const L=areaItems(V.area).filter(i=>!draft(V.area)[i.id]&&!waiting().has(i.id)).sort((x,y)=>V.area===TODAY?0:(x.sh||"~").localeCompare(y.sh||"~")||x.n.localeCompare(y.n));if(L.length){draw();return entry(L[0].id)}toast("All items here are counted. Now send.")}
+    closeSheet();draw()};
+  $("cNx").onclick=()=>save(true);$("cOk").onclick=()=>save(false);if($("cCl"))$("cCl").onclick=()=>{setLine(V.area,id,null);closeSheet();draw()}}
+function sendSheet(){const a=V.area,D=draft(a),ids=Object.keys(D).filter(i=>BYID.has(i));if(!ids.length)return;const op=IST().getUTCHours()<12;const left=areaItems(a).filter(i=>!D[i.id]&&!waiting().has(i.id)).length;
+  openSheet(`<h2>Send ${ids.length} Count${ids.length===1?"":"s"}</h2><label class="f">When Did You Count?<select id="cW"><option value="open" ${op?"selected":""}>Before opening (nothing used today yet)</option><option value="close" ${op?"":"selected"}>After closing (today's work is over)</option></select></label>
+  <label class="f" style="margin-top:8px">Note (item not in the list, damage, anything odd)<input id="cN" maxlength="200"></label>${left?`<div class="warnbox">${left} item${left===1?" is":"s are"} not counted yet. ${left===1?"It stays":"They stay"} as in the app.</div>`:""}<button class="btn" id="cGo">Send To The Owner</button><button class="btn alt" id="cX">Not Yet</button>`);
+  $("cX").onclick=()=>closeSheet();$("cGo").onclick=()=>{const when=$("cW").value,d=when==="open"?addDays(today(),-1):today();$("cGo").disabled=true;const id=uid("se-");
+    const doc={id,item:"",kind:"count",counted:ids.length,shown:0,u:"",f:{v:2,area:a===ONE?(BYID.get(ids[0])?.n||a):a,when,d,note:$("cN").value.trim(),lines:ids.map(i=>({i,s:D[i].s,k:D[i].k,r:D[i].r||0}))},batch:null,fl:[],by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true};
+    db.collection("storeedits").doc(id).set(doc).catch(e=>toast("Not sent: "+(e.code||e.message)+". Try again."));EDITS.set(id,doc);dropSheet(a);toast(ids.length+" counts sent to the owner");closeSheet();setTimeout(()=>go({t:"cnt"},true),80)}}
 
 /* ---------- out log ---------- */
 function vLog(){const t=today();const from=U.ld==="today"?t:U.ld==="yday"?addDays(t,-1):U.ld==="7"?addDays(t,-6):U.lp||t;const to=U.ld==="yday"?addDays(t,-1):U.ld==="pick"?(U.lp||t):t;
@@ -370,7 +411,7 @@ function closeSheet(fromPop){$("sheet").classList.add("hide");if(!fromPop){skipP
 /* ---------- manual ---------- */
 function vMan(){const T=(h,rows)=>`<div class="tw"><table class="t man"><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?"<b>"+esc(c)+"</b>":esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   return `<div class="card"><h3>How The Store App Works — One Page</h3></div>
-  ${T(["You Do","The App Does By Itself"],[["Mark every item that leaves the store: Stock → tap the item → Qty, To, Reason → Mark Out.","Saves it as a Consumption entry in JCGG Suite with your name, date and time, and takes it from the batch nearest expiry."],["Fill missing MFG, expiry, MRP, rack or reorder level: item → Edit Details.","JCGG Suite applies it within a minute. A date or MRP printed on the bill changes only with the owner's OK."],["If the shelf does not match the app: item → Count Differs.","Sends the count to the owner, who adjusts the stock."],["Nothing to do when a bill is uploaded.","The bill's items show here within seconds, marked NEW."]])}
+  ${T(["You Do","The App Does By Itself"],[["Mark every item that leaves the store: Stock → tap the item → Qty, To, Reason → Mark Out.","Saves it as a Consumption entry in JCGG Suite with your name, date and time, and takes it from the batch nearest expiry."],["Fill missing MFG, expiry, MRP, rack or reorder level: item → Edit Details.","JCGG Suite applies it within a minute. A date or MRP printed on the bill changes only with the owner's OK."],["Count: open Count → Due Today (or an area) → tap each item → In Store and In Kitchen → Save & Next → Send.","Hides its own figure so the count is honest, asks for a second count when it is far off, and lists what is due: fast items every week, others every 2 weeks or a month."],["Count before opening or after closing, and count opened packs too.","JCGG Suite waits for that day\u2019s sales, compares, and the owner approves. Only then the stock changes."],["Nothing to do when a bill is uploaded.","The bill's items show here within seconds, marked NEW."]])}
   <div class="card"><h3>Checks Before Saving</h3></div>
   ${T(["Check","What Happens"],[["Quantity empty, zero, or not whole for PCS / BOX / PKT","Stops: fix it first."],["More than in hand","Warning."],["Big quantity in KG / LTR that looks like grams / ml","Warning."],["Far above the usual daily use","Warning."],["Same item and quantity within 30 minutes","Warning (possible double entry)."],["Before 5 AM","Warning."],["Nearest batch already expired","Warning: choose Wastage or Expired write-off if it is thrown away."],["Expiry before MFG, MFG in the future","Stops."],["Expiry passed, year looks wrong, MRP far from the bill","Warning."]])}
   <div class="card"><p class="mut" style="margin:0">After a warning you can fix the entry, or tap Save Anyway. A saved warning goes to the owner as a Store alert with your name and the time. Version ${VER}.</p></div>`}
@@ -387,10 +428,12 @@ function bind(){const v=$("view");
   const it=V.id?BYID.get(V.id):null;
   if(V.t==="item"&&it){v.querySelectorAll("[data-qq]").forEach(b=>b.onclick=()=>{$("qty").value=b.dataset.qq==="all"?Math.max(0,avail(it)):b.dataset.qq;pendingWarn=null;$("sowarn").innerHTML=""});
     $("qty").oninput=()=>{pendingWarn=null;$("sowarn").innerHTML=""};$("dept").onchange=e=>{if(e.target.value==="Counter Sell")$("rsn").value="Direct Sell";pendingWarn=null};$("rsn").onchange=()=>{pendingWarn=null};
-    $("bOut").onclick=()=>doOut(it,false);$("bEdit").onclick=()=>go({t:"edit",id:it.id,from:V.from});$("bCount").onclick=()=>go({t:"count",id:it.id,from:V.from});
+    $("bOut").onclick=()=>doOut(it,false);$("bEdit").onclick=()=>go({t:"edit",id:it.id,from:V.from});$("bCount").onclick=()=>{U.cq="";go({t:"cs",area:ONE,one:it.id});setTimeout(()=>entry(it.id),80)};
     if(V.focus){V.focus=false;setTimeout(()=>{$("soc")?.scrollIntoView({block:"start"});$("qty")?.focus()},60)}}
   if(V.t==="edit"&&it){if($("eB")){$("eB").onchange=()=>fillBatch(it);fillBatch(it)}$("bSave").onclick=()=>doEdit(it,false);["eSh","eRo","eMfg","eExp","eMrp"].forEach(x=>{if($(x))$(x).oninput=()=>{pendingWarn=null;$("edwarn").innerHTML=""}})}
-  if(V.t==="count"&&it)$("bCnt").onclick=()=>doCount(it)}
+  v.querySelectorAll("tr[data-ar]").forEach(r=>r.onclick=()=>{U.cq="";U.ca=false;go({t:"cs",area:r.dataset.ar})});
+  v.querySelectorAll("tr[data-ci]").forEach(r=>r.onclick=()=>entry(r.dataset.ci));
+  if($("cq"))$("cq").oninput=e=>{U.cq=e.target.value;render(true)};if($("call"))$("call").onclick=()=>{U.ca=!U.ca;draw()};if($("bSend"))$("bSend").onclick=sendSheet}
 init();
 })();
 </script>
