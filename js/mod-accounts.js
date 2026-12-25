@@ -379,7 +379,7 @@ J.act("saveRec",async()=>{const U=ui().recon,a=J.get("accounts",U.acc),book=bala
   await J.safe(()=>J.store.put("accounts",{...a,lastRec:{date:U.date,bal:ent,diff:r2(ent-exp)}}),"Reconciliation saved")});
 
 // ----- Reports -----
-function vReports(){const U=ui().report;if(!U.asOf)U.asOf=today();const tabs=[["sum","Summary"],["tb","Trial balance"],["pl","Profit & loss"],["exp","Expenses by month"],["cat","Expenses by category"],["svc","Bills by connection"],["mic","Micro-categories & budget"],["gst","GST summary"],["age","Payables ageing"]];let body="";
+function vReports(){const U=ui().report;if(!U.asOf)U.asOf=today();const tabs=[["sum","Summary"],["tb","Trial balance"],["pl","Profit & loss"],["exp","Expenses by month"],["cat","Expenses by category"],["svc","Bills by connection"],["mic","Micro-categories & budget"],["gst","GST summary"],["age","Payables ageing"]];if(J.itrReport&&J.itrCan?.())tabs.push(["itr","ITR heads"]);let body="";
   const gh=g=>`<tr><td colspan="9" style="font-weight:700;color:var(--bahi);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase">${esc(g)}</td></tr>`;
   if(U.tab==="sum"){const t=today(),fy=J.fyOf(t);const tot=(kinds,from,to,sign)=>r2(accsOf(kinds).reduce((x,a)=>{const m=movement(a.id,from,to);return x+sign*(m.cr-m.dr)},0));
     const ms=[];for(let i=5;i>=0;i--){const d=new Date(+t.slice(0,4),+t.slice(5,7)-1-i,1);const m=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");ms.push(m)}
@@ -414,7 +414,10 @@ function vReports(){const U=ui().report;if(!U.asOf)U.asOf=today();const tabs=[["
     </tbody><tfoot><tr><td>Total</td>${mt.map(v=>`<td class="num">${inr0.format(v)}</td>`).join("")}<td class="num">${inr0.format(mt.reduce((s,v)=>s+v,0))}</td></tr></tfoot></table></div></div>`}
   if(U.tab==="gst")body=gstReport();
   if(U.tab==="age")body=ageing();
-  return `<div class="seg" role="tablist">${tabs.map(([k,l])=>`<button data-set="acc.report.tab=${k}" aria-pressed="${U.tab===k}">${l}</button>`).join("")}</div>${body}`}
+  if(U.tab==="itr"&&J.itrReport)body=J.itrReport();
+  // tax returns sit together in one dropdown (GST summary, ITR heads); the other reports stay as buttons
+  const TAX=["gst","itr"],tx=tabs.filter(([k])=>TAX.includes(k)),onTax=TAX.includes(U.tab);
+  return `<div class="seg" role="tablist">${tabs.filter(([k])=>!TAX.includes(k)).map(([k,l])=>`<button data-set="acc.report.tab=${k}" aria-pressed="${U.tab===k}">${l}</button>`).join("")}<select data-ui="acc.report.tab" aria-label="Tax reports" class="seg-dd" style="${onTax?"font-weight:700;border-color:var(--bahi)":""}">${onTax?"":'<option value="" selected disabled hidden>Tax ▾</option>'}${tx.map(([k,l])=>`<option value="${k}" ${U.tab===k?"selected":""}>Tax · ${l}</option>`).join("")}</select></div>${body}`}
 function gstReport(){const fy=fyOf(today()),ms=monthsBetween(fy.start.slice(0,7),today().slice(0,7));const igst=sysAcc("igst")?.id,ogst=sysAcc("ogst")?.id;
   const rows=ms.map(m=>{const from=m+"-01",to=J.monthEnd(m);const out={},inp={};let outTax=0,itc=0;
     for(const v of J.D.vs||[]){if(v.date<from||v.date>to)continue;for(const l of v.lines){if(l.a===ogst)outTax+=l.cr-l.dr;if(l.a===igst)itc+=l.dr-l.cr}

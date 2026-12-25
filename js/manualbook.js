@@ -25,6 +25,7 @@ const tabLabel=(mid,k)=>{const m=modOf(mid);const t=m?.tabs.find(t=>t[0]===k);re
 function chapters(){const out=[];const t=T();
   out.push({id:"rules",g:t.start,title:t.rules,kind:"rules"},{id:"onepage",g:t.start,title:t.onepage,kind:"onepage"});
   if(J.canSee("staff"))out.push({id:"payroll",g:t.start,title:t.payroll,kind:"payroll"});
+  if(J.itrCan?.()&&J.itrGuide)out.push({id:"itr",g:t.start,title:"How The ITR Report Works",kind:"itr"});
   if(!S.me.kitchen&&!S.me.cc)out.push({id:"books",g:t.start,title:t.books,kind:"books"});
   for(const m of J.MODS){if(!J.canSee(m.id)||!M()[m.id])continue;const x=mergeMod(M()[m.id],tr("mods",m.id));out.push({id:m.id,g:m.group||"Modules",title:x.t,kind:"mod",x,en:M()[m.id],mod:m.id});
     if(m.id==="inventory"&&M().bills)out.push({id:"bills",g:m.group||"Modules",title:mergeMod(M().bills,tr("mods","bills")).t,kind:"mod",x:mergeMod(M().bills,tr("mods","bills")),en:M().bills,mod:"inventory",sub:true})}
@@ -40,6 +41,7 @@ function special(c,sec){const t=T(),P=J._manParts||{};
   if(c.kind==="rules")return `<h2 style="margin-top:0">${esc(t.rules)}</h2><ol>${t.r.map(v=>`<li>${esc(v)}</li>`).join("")}</ol><p class="hint">${esc(t.dup)}</p>`;
   if(c.kind==="onepage"){const mods=chapters().filter(x=>x.kind==="mod"&&!x.sub&&G()[x.id]);return `<h2 style="margin-top:0">${esc(t.onepage)}</h2><div class="tbl-wrap"><table class="man1"><thead><tr><th>${esc(t.module)}</th><th>${esc(t.you)}</th><th>${esc(t.auto)}</th></tr></thead><tbody>${mods.map(x=>{const g={...G()[x.id],...(tr("guide",x.id)||{})};return `<tr><td><button class="linkbtn" data-a="mbGo" data-x="${esc(x.id)}|"><b>${esc(x.title)}</b></button></td><td>${ul(g.you)}</td><td>${ul(g.auto)}</td></tr>`}).join("")}</tbody></table></div><p class="hint">${esc(t.dup)}</p>`}
   if(c.kind==="payroll")return P.payrollGuide?P.payrollGuide():"";
+  if(c.kind==="itr")return J.itrGuide?J.itrGuide():"";
   if(c.kind==="books")return P.booksMap?P.booksMap():"";
   if(c.kind==="ledgers"){const ids=Object.keys(A());return `<h2 style="margin-top:0">${esc(t.ledgers)}</h2>${ids.map(k=>{const x=mergeMod(A()[k],tr("acc",k));return `<details id="mb-top-${esc(k)}" ${sec===k?"open":""} class="mb-top"><summary><b>${esc(x.t)}</b></summary><div class="man">${x.p?`<p><b>${esc(x.p)}</b></p>`:""}${x.i?`<h4>${esc(t.impact)}</h4><p>${esc(x.i)}</p>`:""}${x.d?.length?`<h4 class="ok">${esc(t.do)}</h4>${ul(x.d)}`:""}${x.n?.length?`<h4 class="bad">${esc(t.dont)}</h4>${ul(x.n)}`:""}</div></details>`}).join("")}`}
   return ""}
