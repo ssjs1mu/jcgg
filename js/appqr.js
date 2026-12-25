@@ -1,4 +1,4 @@
-/* Home screen: QR codes to download the two Android apps (APKs from GitHub releases).
+/* QR codes to download the two Android apps: JCGG Care on the Home screen, JCGG Store on the Kitchen screen only (APKs from GitHub releases).
    - JCGG Care app (release "apk-latest"): staff attendance + Customer Care.
    - JCGG Store app (release "store-apk-latest"): store stock list, stock out, counts and edits (store logins ticked in Inventory → Usage → Store app).
    Scan with the phone camera → the APK downloads; install it (Allow "Install unknown apps" once).
@@ -20,7 +20,9 @@ function build(){
   if(window.qrcode)return done();
   const s=document.createElement("script");s.src=window.FAMART_QR||"https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";s.onload=done;s.onerror=()=>{loading=false};document.head.appendChild(s);
 }
-// compact tiles: QR + app name + what it is for; the full explanation is a hover balloon
-J.appQR=()=>{build();
-  return `<span class="appqrs" style="display:inline-flex;gap:8px;flex-wrap:wrap">${APPS.map(a=>`<a class="appqr" data-app="${a.k}" href="${a.url}" target="_blank" rel="noopener" title="${a.tip}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:4px 8px;text-decoration:none;color:inherit;background:var(--card,#fff)">${svg[a.k]||'<span class="hint">QR…</span>'}<span style="font-size:12px;line-height:1.25"><b>${a.t}</b><br>${a.s}<br><span class="muted">Scan To Download (Android)</span></span></a>`).join("")}</span>`};
+// compact tile: QR + app name + what it is for; the full explanation is a hover balloon
+const tile=a=>`<a class="appqr" data-app="${a.k}" href="${a.url}" target="_blank" rel="noopener" title="${a.tip}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:4px 8px;text-decoration:none;color:inherit;background:var(--card,#fff)">${svg[a.k]||'<span class="hint">QR…</span>'}<span style="font-size:12px;line-height:1.25;text-align:left"><b>${a.t}</b><br>${a.s}<br><span class="muted">Scan To Download (Android)</span></span></a>`;
+// Home screen: JCGG Care app. Kitchen screen (where kitchen logins work): JCGG Store app — his rule, the store app QR sits with the kitchen only.
+J.appQR=()=>{build();return tile(APPS[0])};
+J.storeQR=()=>{build();return tile(APPS[1])};
 })();
