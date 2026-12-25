@@ -133,7 +133,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225c";
+const VER="20261225d";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -245,7 +245,7 @@ function vList(){if(!META&&!ITEMS.length)return `<div class="empty">Loading stoc
   const seg=[["in","In Stock"],["low","Low "+nLow],["exp","Expiring"],["new","New "+nNew],["all","All"]];
   return `<div class="bar"><input class="srch" id="q" type="search" placeholder="Search item, brand or bill no…" value="${esc(U.q)}"></div>
   <div class="bar"><select class="sel" id="cat"><option value="">Category: All</option>${cats.map(c=>`<option ${U.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select><div class="seg" id="seg">${seg.map(([k,l])=>`<button data-s="${k}" aria-pressed="${U.seg===k}">${l}</button>`).join("")}</div></div>
-  ${bills.length?`<div class="ban" id="banNew"><b>New bill${bills.length>1?"s":""} uploaded · ${bills.slice(0,2).map(b=>esc(b.l)+" · "+ft(b.at)).join(" | ")}</b>${bills.reduce((s,b)=>s+b.n,0)} lines added to stock — tap to see the new items</div>`:""}
+  ${bills.length?`<div class="ban" id="banNew"><b>New bill${bills.length>1?"s":""} uploaded · ${[...new Map(bills.map(b=>[b.l,b])).values()].slice(0,2).map(b=>esc(b.l)+" · "+ft(b.at)).join(" | ")}</b>${bills.reduce((s,b)=>s+b.n,0)} lines added to stock — tap to see the new items</div>`:""}
   ${V.t==="out"?`<div class="ban warn">Tap the item that is going out. The quantity is asked on the next screen.</div>`:""}
   <div class="tw"><table class="t"><thead><tr><th style="width:36px">Pic</th><th>Item</th><th class="n">In Hand</th><th>Unit</th><th>Expiry</th></tr></thead><tbody>
   ${L.slice(0,400).map(i=>{const es=expState(i.ne);const low=i.ro>0&&i.av<=i.ro;return `<tr class="rw" data-id="${esc(i.id)}"><td>${picTag(i,"pic")}</td><td><div class="nm">${esc(i.n)}</div><div class="ct">${esc([short(i.c),i.s].filter(Boolean).join(" › "))}${i.sh?" · Rack "+esc(i.sh):""}</div></td>
