@@ -192,7 +192,7 @@ service cloud.firestore {
         && request.resource.data.until > request.time.toMillis()
         && request.resource.data.until <= request.time.toMillis() + 1800000
         && exists(/databases/$(database)/documents/hrsecret/key)
-        && hashing.sha256(string(request.resource.data.proof)).toHexString() == get(/databases/$(database)/documents/hrsecret/key).data.h;
+        && hashing.sha256(string(request.resource.data.proof)).toHexString().lower() == string(get(/databases/$(database)/documents/hrsecret/key).data.h).lower();
     }
     // the password check value: set once by the owner, readable by nobody, changed only in the Firebase console
     match /hrsecret/{id} {
