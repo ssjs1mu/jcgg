@@ -133,7 +133,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225a";
+const VER="20261225b";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -160,9 +160,10 @@ let skipPop=false,V={t:"stock"},stack=[],U={q:"",cat:"",seg:"in",lq:"",ld:"today
 const W=()=>!/; wv\)/.test(navigator.userAgent);
 
 /* ---------- start ---------- */
-function init(){
-  firebase.initializeApp(window.JCGG_CONFIG.firebase);db=firebase.firestore();auth=firebase.auth();
-  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+async function init(){
+  /* an app of its own: its own offline copy and sign-in, so it never waits on a JCGG Suite tab open on the same phone */
+  const fa=firebase.initializeApp(window.JCGG_CONFIG.firebase,"store");db=fa.firestore();auth=fa.auth();
+  try{await db.enablePersistence({synchronizeTabs:true})}catch(e){}
   if(!W())$("gg").classList.add("hide");
   auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;show("login");return}me=u;await start()});
   $("go").onclick=signIn;$("pan").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
