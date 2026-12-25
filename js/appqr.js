@@ -21,7 +21,7 @@ function build(){
   const s=document.createElement("script");s.src=window.FAMART_QR||"https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";s.onload=done;s.onerror=()=>{loading=false};document.head.appendChild(s);
 }
 // compact tile: QR + app name + what it is for; the full explanation is a hover balloon
-const tile=a=>`<a class="appqr" data-app="${a.k}" href="${a.url}" target="_blank" rel="noopener" title="${a.tip}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:4px 8px;text-decoration:none;color:inherit;background:var(--card,#fff)">${svg[a.k]||'<span class="hint">QR…</span>'}<span style="font-size:12px;line-height:1.25;text-align:left"><b>${a.t}</b><br>${a.s}<br><span class="muted">Scan To Download (Android)</span></span></a>`;
+const tile=a=>`<a class="appqr" data-app="${a.k}" href="${a.url}" target="_blank" rel="noopener" title="${a.tip}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:4px 8px;text-decoration:none;color:#17202a;background:#fff">${svg[a.k]||'<span class="hint">QR…</span>'}<span style="font-size:12px;line-height:1.25;text-align:left"><b>${a.t}</b><br>${a.s}<br><span class="muted">Scan To Download (Android)</span></span></a>`;
 // Home screen: JCGG Care app. Kitchen screen (where kitchen logins work): JCGG Store app — his rule, the store app QR sits with the kitchen only.
 J.appQR=()=>{build();return tile(APPS[0])};
 J.storeQR=()=>{build();return tile(APPS[1])};
