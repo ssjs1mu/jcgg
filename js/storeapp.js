@@ -50,7 +50,7 @@ function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const CI=J.
       if(+b.mrp)lm=+b.mrp;const ca=mv&&mv.type==="purchase"&&mv.date>=d7?(+mv.createdAt||0):0;if(ca>nb)nb=ca;
       if(mv&&ca>t3&&vn){const k=mv.id;const x=bills.get(k)||{at:ca,l:(vn+(mv.inv?" · "+mv.inv:"")).slice(0,50),n:0,d:mv.date};x.n++;bills.set(k,x)}}
     const ne=bs.filter(b=>b.exp&&b.q>0).map(b=>b.exp).sort()[0]||"";
-    out.push({id:it.id,n:it.name||"",c:(L?L.name:"")||it.cat||"Other",s:(L&&it.svc?(arr(L.svc).find(x=>x.id===it.svc)?.name||""):"")||it.sub||"",mi:"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,lc:CI?.lc(it.id)||"",ci:CI?.ci(it.id)||30,b:bs.slice(-8)})}
+    out.push({id:it.id,n:it.name||"",c:(L?L.name:"")||it.cat||"Other",s:(L&&it.svc?(arr(L.svc).find(x=>x.id===it.svc)?.name||""):"")||it.sub||"",mi:"",u:it.unit||"",q:r3((I.qty||0)-pq),ro:+it.reorder||0,ne,sh:it.shelf||"",u30:r3(I.used30||0),img:imgOf(it),nb,lm,g:(window.STOCKFAM?.F.find(f=>window.STOCKFAM.isItem(f,it.name))||[])[1]||"",lc:CI?.lc(it.id)||"",ci:CI?.ci(it.id)||30,b:bs.slice(-8)})}
   out.sort((a,b)=>a.n.localeCompare(b.n));
   const t5=J.addDays(today(),-5);const so=J.all("moves").filter(m=>m.src==="store"&&m.date>=t5).map(m=>m.id);
   return {items:out,bills:[...bills.values()].sort((a,b)=>b.at-a.at).slice(0,6),so}}
