@@ -47,7 +47,7 @@ J.act("bvAdd",async()=>{const name=(document.getElementById("bvNew").value||"").
 J.act("bvTick",el=>{el.checked?TICK.add(el.dataset.x):TICK.delete(el.dataset.x);J.render()});J.act("bvAll",()=>{rows().filter(r=>r.changes).forEach(r=>TICK.add(r.m.id));J.render()});J.act("bvNone",()=>{TICK.clear();J.render()});
 J.act("bvBase",async el=>{const m=J.get("menu",el.dataset.x);await J.safe(()=>patchWith(m,{serveMl:+el.value||0}),"Saved");J.render()});
 J.act("bvSize",async el=>{const m=J.get("menu",el.dataset.x);await J.safe(()=>patchWith(m,{size:el.value}),"Saved");J.render()});
-J.act("bvRefresh",async()=>{const r=await J.recipeToStock?.();toast(r?`Stock refreshed from recipes: ${r.put} day${r.put===1?"":"s"} updated, ${r.del} removed`:"Turn on Recipe → stock (Inventory) and choose its from date first, or wait for sales to load");J.render()});
+J.act("bvRefresh",async()=>{const r=await J.recipeToStock?.();toast(r?`Stock refreshed from recipes: ${r.put} day${r.put===1?"":"s"} updated, ${r.del} removed`:"Turn on Daily Stock Out (Inventory) and choose its from date first, or wait for sales to load");J.render()});
 J.act("bvApply",async()=>{const L=rows().filter(r=>TICK.has(r.m.id)&&r.changes);if(!L.length)return;
   await J.safe(async()=>{for(const r of L){const m=r.m;const patch={recipe:{...m.recipe,en:{...m.recipe.en,ing:r.nu.join("\n")}}};if(!m.serveMl&&r.sug)patch.serveMl=r.sug;await patchWith(m,patch)}},L.length+" drink recipes rewritten in ml");L.forEach(r=>TICK.delete(r.m.id));J.render()});
 {let k=0;const add=()=>{const m=J.MODS.find(x=>x.id==="kitchen");if(m){if(!m.tabs.some(t=>t[0]==="drinks"))m.tabs.splice(Math.min(2,m.tabs.length),0,["drinks","Drinks in ml",vDrinks,null,()=>!J.limited()]);return}if(k++<50)setTimeout(add,200)};add()}

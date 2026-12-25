@@ -1,0 +1,194 @@
+/* Ingredient families: one kitchen ingredient ("medium onions, sliced") ↔ every stock item that is that ingredient (all brands and pack sizes).
+   Generic kitchen words only. Pure functions, node-tested (tests/stockfam.test.js); used by Inventory → Daily Stock Out (js/recipestock.js). */
+(()=>{
+/* id, label, ingredient pattern, stock item pattern, item exclusions, {pc: grams of one piece, d: grams in one ml, k: stock grams used per gram in the recipe [[pattern,factor]]}. First match wins, so narrow ones stand first. */
+const F=[
+ ["springonion","Spring Onion",/spring onion|scallion/,/spring onion/],
+ ["sambaronion","Sambar Onion",/shallot|sambar onion/,/sambar onion/],
+ ["onion","Onion",/\bonions?\b/,/\bonions?\b/,/spring|sambar|chip|powder|flake|\bcream\b|paste/,{pc:100}],
+ ["gingergarlic","Ginger-Garlic Paste",/ginger.?garlic/,/ginger.?garlic/],
+ ["ginger","Ginger",/\bginger\b|adrak/,/\bginger\b|adrak/,/garlic|cordial|powder|lime|tea/],
+ ["garlic","Garlic",/garlic|lasun|clove cloves/,/garlic|lasun/,/powder|bread|chutney|mayo|ginger/,{pc:4}],
+ ["sweetpotato","Sweet Potato",/sweet potato/,/sweet potato/],
+ ["fries","French Fries",/french fries|\bfries\b/,/french fries|\bfries\b/],
+ ["tikki","Aloo Tikki",/frozen.*tikki|ready.*tikki/,/aloo tikki/],
+ ["potato","Potato",/potato(es)?\b|\baloo\b/,/potato|\baloo\b|\baalu\b/,/chip|ball|tikki|sweet|starch|bukhara|wedge|smil/,{pc:100}],
+ ["ketchup","Tomato Ketchup",/ketchup|tomato sauce/,/ketchup|tomato (sweet )?sauce/],
+ ["tomatopuree","Tomato Puree",/tomato (puree|paste)/,/tomato (puree|paste)/],
+ ["tomato","Tomato",/tomato(es)?\b/,/tomato/,/ketchup|sauce|puree|paste|soup|sweet|chatpata|powder/,{pc:80}],
+ ["redcapsicum","Red Capsicum",/red (capsicum|bell)/,/red capsicum/],
+ ["yellowcapsicum","Yellow Capsicum",/yellow (capsicum|bell)/,/yellow capsicum/],
+ ["capsicum","Green Capsicum",/capsicum|bell pepper|shimla/,/capsicum/,/red |yellow/,{pc:100}],
+ ["kashmiri","Kashmiri Chilli Powder",/kashmiri/,/kashmiri/],
+ ["chilliflakes","Chilli Flakes",/chill?i(es)? flakes|red pepper flakes/,/chill?i flakes/],
+ ["sweetchilli","Sweet Chilli Sauce",/sweet chill?i/,/sweet chill?i/],
+ ["chillisauce","Red Chilli Sauce",/(red )?chill?i sauce|hot sauce/,/red chill?i sauce/],
+ ["schezwan","Schezwan Sauce",/schezwan|szechuan/,/schezwan|szechuan/],
+ ["greenchilli","Green Chilli",/green chill?(i|ie|y)s?\b|green chillies/,/green chill?i/,/sauce|pickle/,{pc:4}],
+ ["dryredchilli","Whole Red Chilli",/(dry|dried|whole) red chill?i|red chillies|dried chill?i/,/chilli whole|whole (red )?chill?i|dry red chill?i|winn red chill?i/,/kashmiri/,{pc:1}],
+ ["redchillipowder","Red Chilli Powder",/red chill?i( powder)?|chill?i powder/,/red chill?i powder/],
+ ["corianderpowder","Coriander Powder / Seeds",/coriander (powder|seeds?)|dhania powder|dhaniya powder/,/coriander (powder|seeds?)|dhaniya seeds/],
+ ["corianderchutney","Green Chutney",/coriander chutney|green chutney|mint chutney/,/coriander base chutney/],
+ ["coriander","Coriander Leaves",/coriander|cilantro|dhone ?pata|dhania/,/coriander|dhone ?pata/,/powder|seed|chutney/],
+ ["curryleaves","Curry Leaves",/curry lea(f|ves)|kari ?patta/,/curry leaves/,null,{pc:0.1}],
+ ["mintpowder","Mint Powder",/mint powder|pudina powder/,/mint.*powder|pudina.*powder/],
+ ["mint","Mint Leaves",/\bmint\b|pudina/,/mint leaves|pudina|organic mint/,/powder|syrup/,{pc:0.2}],
+ ["basil","Basil Leaves",/basil/,/basil/],
+ ["parsley","Parsley",/parsley/,/parsley/],
+ ["celery","Celery",/celery/,/celery/],
+ ["leek","Leeks",/\bleeks?\b/,/\bleeks?\b/],
+ ["babycorn","Baby Corn",/baby ?corn/,/baby corn/,null,{pc:10}],
+ ["cornflour","Corn Flour",/corn ?(flour|starch)/,/corn ?(flour|starch)/],
+ ["sweetcorn","Sweet Corn",/sweet ?corn|corn kernels|\bcorn\b/,/sweet corn/],
+ ["mixveg","Mixed Vegetables",/mix(ed)? veg|chopped vegetables|\bvegetables\b/,/mix(ed)? vegetables/,null],
+ ["redcabbage","Red Cabbage",/red cabbage/,/red cabbage/],
+ ["cabbage","Cabbage",/cabbage/,/cabbage/,/red cabbage/,{pc:900}],
+ ["carrot","Carrot",/carrots?\b|gajar/,/carrot/,/juice/,{pc:70}],
+ ["broccoli","Broccoli",/broccoli/,/broccoli/],
+ ["cauliflower","Cauliflower",/cauliflower|\bgobi\b/,/cauliflower/,null,{pc:450}],
+ ["peas","Green Peas",/\bpeas\b|matar/,/green peas/],
+ ["beans","French Beans",/french beans|green beans|\bbeans\b/,/french beans|frozen beans|farsi/,/baked|long|broad/],
+ ["bakedbeans","Baked Beans",/baked beans/,/baked beans/],
+ ["mushroom","Mushroom",/mushrooms?/,/mushroom/,/soup/,{pc:15}],
+ ["cucumber","Cucumber",/cucumber/,/cucumber/,null,{pc:200}],
+ ["brinjal","Brinjal",/brinjal|eggplant|aubergine|baingan/,/brinjal/,null,{pc:250}],
+ ["okra","Lady Finger",/okra|bhindi|lady'?s? finger/,/lady'?s? finger|bhindi/],
+ ["karela","Bitter Gourd",/bitter gourd|karela/,/bitter gourd|karela/],
+ ["lauki","Bottle Gourd",/bottle gourd|lauki/,/bottle gourd|lauki/,null,{pc:800}],
+ ["pumpkin","Pumpkin",/pumpkin|kumro/,/pumpkin|kumro/],
+ ["palak","Palak",/spinach|palak/,/palak|spinach/],
+ ["parwal","Parwal",/parwal|potol|pointed gourd/,/parwal/],
+ ["drumstick","Drumstick",/drumsticks?/,/drumstick/],
+ ["coconutchutney","Coconut Chutney",/coconut chutney/,/coconut chutney/],
+ ["desiccated","Desiccated Coconut",/desiccated coconut|coconut powder/,/desiccated coconut/],
+ ["coconut","Coconut",/coconut/,/^coconut/,/chutney|powder|oil|milk/,{pc:220}],
+ ["lemon","Lemon",/lemons?\b|\blimes?\b|nimbu/,/^lemon|lemon \(/,/cordial|tea|drink|sprite|soda|concentrate/,{pc:50,k:[[/juice/,1.7]]}],
+ ["kasuri","Kasuri Methi",/kasuri|dried fenugreek/,/kasuri/],
+ ["methiseed","Fenugreek Seeds",/fenugreek seeds?|methi seeds?|methi dana/,/fenugreek seeds?|methi (seeds?|dana)/],
+ ["methi","Fresh Methi",/methi|fenugreek/,/fresh methi/],
+ ["hungcurd","Curd",/hung curd/,/\bcurd\b|\bdahi\b/,null,{k:[[/hung/,2]]}],
+ ["curd","Curd",/\bcurd\b|yogh?urt|\bdahi\b/,/\bcurd\b|\bdahi\b/,/mishti|amrit/],
+ ["paneer","Paneer",/paneer/,/paneer/,/masala/,{pc:15}],
+ ["cheese","Cheese",/cheese|mozzarella/,/cheese/,/ball|cheese cream|spread/,{pc:20}],
+ ["condensed","Condensed Milk",/condensed milk|milkmaid/,/condensed|milkmaid/],
+ ["milkpowder","Milk Powder",/milk powder/,/milk powder/],
+ ["whipcream","Whipping Cream",/whip(ped|ping) cream/,/whip(ping)? cream/],
+ ["cream","Fresh / Cooking Cream",/\bcream\b/,/fresh cream|cooking cream|cooking rich|dairy cream/,/ice cream|whip|chip/],
+ ["mustardoil","Mustard Oil",/mustard oil/,/mustard oil|kachi ghani|premium kachi/,null,{d:0.92}],
+ ["sesameoil","Sesame Oil",/sesame oil/,/sesame oil/],
+ ["ghee","Ghee",/\bghee\b/,/\bghee\b/,null,{d:0.91}],
+ ["butter","Butter / Fat Spread",/\bbutter\b|margarine/,/butter|fat spread|margarine|creamylicious/,/peanut|milk|masala|biscuit|cookie/,{pc:10}],
+ ["oil","Refined Oil",/\boil\b/,/refined soyabean oil|soyabean oil|refined oil|sunflower oil/,null,{d:0.92}],
+ ["milk","Milk",/\bmilk\b/,/\bmilk\b/,/powder|condensed|coconut|lactose|contains|curd|shake/],
+ ["maida","Maida",/maida|all.?purpose flour|refined flour|plain flour/,/maida/],
+ ["atta","Atta",/\batta\b|whole ?wheat|wheat flour/,/\batta\b/,/chawal|rice/],
+ ["besan","Besan",/besan|gram flour/,/besan|gram flour/],
+ ["sattu","Sattu",/sattu/,/sattu/],
+ ["riceflour","Rice Flour",/rice flour/,/rice flour|chawal atta/],
+ ["suji","Suji",/sooji|\bsuji\b|semolina|\brava\b/,/sooji|suji|rava/],
+ ["poha","Poha",/poha|flattened rice|chire/,/poha/],
+ ["puffed","Puffed Rice",/puffed rice|\bmuri\b|murmura|pop rice/,/pop rice|puffed rice|\bmuri\b/],
+ ["vermicelli","Vermicelli",/vermicelli|semiya/,/vermicelli/],
+ ["cookedrice","Rice",/(cooked|boiled|steamed) (basmati )?rice/,/basmati|staff rice/,/flour|vermicelli/,{k:[[/cooked|boiled|steamed/,0.38]]}],
+ ["rice","Rice",/\brice\b/,/basmati|staff rice/,/flour|vermicelli/],
+ ["maggi","Maggi Noodles",/maggi/,/maggi.*noodles|maggie.*noodles/,/magic/,{pc:70}],
+ ["noodles","Noodles",/noodles?/,/noodles/,/magg|vermicelli/],
+ ["pasta","Pasta",/pasta|penne|macaroni/,/pasta|penne/,/sauce/],
+ ["bread","Bread",/bread|\bpav\b/,/bread/,/crumb/,{pc:28}],
+ ["toor","Arhar Dal",/toor|arhar|\btur\b/,/arhar|toor/],
+ ["masoor","Masoor Dal",/masoor/,/masoor/],
+ ["moongwhole","Green Moong Whole",/green moong|whole moong/,/green moong/],
+ ["moong","Moong Dal",/moong/,/moong/,/green moong/],
+ ["uraddal","Urad Dal",/urad/,/urad/,/papad/],
+ ["roastedchana","Roasted Chana Dal",/roasted chana|roasted gram|fried gram|pottukadalai/,/roasted.*gram|chana dal roasted/],
+ ["chanadal","Chana Dal",/chana dal|bengal gram/,/chana dal/,/besan|roasted/],
+ ["kabuli","Kabuli Chana",/kabuli|chickpea|chole\b|chhole\b/,/kabuli|chick peas/,/masala/],
+ ["soya","Soya Chunks",/soya ?(bean|chunk|bodi|bari)|soyabean|nutri/,/soya chunks|soya bodi/],
+ ["soysauce","Soy Sauce",/soy(a)? sauce/,/soy(a)? sauce/],
+ ["vinegar","Vinegar",/vinegar/,/vinegar/],
+ ["mayo","Mayonnaise",/mayo/,/mayo/],
+ ["imli","Tamarind",/tamarind|imli/,/tamarind|tettul|^imli/,/sauce/],
+ ["cashew","Cashew",/cashews?|\bkaju\b/,/cashew/,/cookie|biscuit/,{pc:1.5}],
+ ["badam","Badam",/almonds?|badam/,/badam|almond/,/milk|drink/,{pc:1.2}],
+ ["raisin","Raisins",/raisins?|kishmish/,/raisin/,null,{pc:0.5}],
+ ["magaz","Magaz",/magaz|melon seeds?/,/magaz/],
+ ["sesame","Sesame Seeds",/sesame|\btil\b/,/sesame/,/oil/],
+ ["turmeric","Turmeric Powder",/turmeric|haldi/,/turmeric|haldi/],
+ ["garammasala","Garam Masala",/garam masala/,/garam masala/],
+ ["chaat","Chat Masala",/cha+t masala/,/cha+t masala/],
+ ["sambharmasala","Sambhar Masala",/samb(h)?ar (masala|powder)/,/samb(h)?ar masala/],
+ ["biryanimasala","Biryani Masala",/bir[iy]yani masala/,/bir[iy]+yani masala|biriyani masala/],
+ ["cholemasala","Chhole Masala",/chh?ole masala/,/chh?ole masala/],
+ ["kitchenking","Kitchen King Masala",/kitchen king/,/kitchen king/],
+ ["magicmasala","Masala Magic",/masala.?ae.?magic|magic masala|masala magic/,/masala magic/],
+ ["blackcardamom","Black Cardamom",/black cardamom|badi elaichi/,/black cardamom/],
+ ["cardamom","Green Cardamom",/cardamom|elaichi/,/cardamom|elaichi/,/black/,{pc:0.3}],
+ ["cumin","Jeera",/cumin|jeera/,/cumin|jeera/],
+ ["fennel","Saunf",/fennel|saunf/,/saunf|fennel/],
+ ["mustardseed","Mustard Seeds",/mustard seeds?|\brai\b|mustard/,/mustard/,/oil|sauce/],
+ ["kalonji","Kalonji",/kalonji|nigella/,/kalonji/],
+ ["panch","Panch Phoron",/panch ?phoron|panchforan/,/panch ?phoron|panchforan/],
+ ["amchur","Amchoor Powder",/amch(u|oo)r|dry mango/,/amch(u|oo)r/],
+ ["hing","Hing",/\bhing\b|asafoetida/,/\bhing\b/],
+ ["javitri","Javitri",/javitri|\bmace\b/,/javitri/],
+ ["oregano","Oregano",/oregano|italian (herbs|seasoning)/,/oregano/],
+ ["whitepepper","White Pepper",/white pepper/,/white pepper/],
+ ["pepper","Black Pepper",/pepper|kali mirch/,/black pepper/,null,{pc:0.05}],
+ ["blacksalt","Black Salt",/black salt|kala namak/,/black salt/],
+ ["salt","Salt",/\bsalt\b|\bnamak\b/,/\bsalt\b/,/black/],
+ ["msg","MSG (Ajinomoto)",/ajinomoto|\bmsg\b/,/\bmsg\b|ajinomot/],
+ ["sugar","Sugar",/\bsugar\b/,/\bsugar\b/,/free/],
+ ["jaggery","Jaggery",/jaggery|\bgur\b/,/jaggery/],
+ ["honey","Honey",/\bhoney\b/,/\bhoney\b/,null,{d:1.4}],
+ ["bakingsoda","Baking Soda",/baking soda|soda bicarb/,/baking soda/],
+ ["bakingpowder","Baking Powder",/baking powder/,/baking powder/],
+ ["eno","Eno",/\beno\b|fruit salt/,/^eno/],
+ ["teagreen","Green Tea",/green tea/,/green tea/,null,{pc:1.5}],
+ ["coffeedecoction","Coffee",/filter coffee|decoction|coffee|espresso/,/filter coffee|coffee/,/maker|cup|mug/,{pc:2}],
+ ["tea","Tea Leaves",/tea (leaves|powder|dust)|\btea\b|chai patti/,/\btea\b/,/green|iced|maker|cup|towel/],
+ ["bluecuracao","Blue Curacao Syrup",/blue cura/,/blue cura/,null,{d:1.3}],
+ ["rosesyrup","Rose Syrup",/rose (syrup|sherbet)|rooh ?afza/,/rose syrup|rose-e-khas/,null,{d:1.3}],
+ ["mintsyrup","Mint Syrup",/mint syrup|mojito syrup/,/mint mocktail syrup/,null,{d:1.3}],
+ ["mangocrush","Mango Crush",/mango (crush|pulp|syrup)/,/mango crush/,null,{d:1.3}],
+ ["chocsyrup","Chocolate Syrup",/chocolate (syrup|sauce)/,/chocolate syrup/,null,{d:1.3}],
+ ["soda","Soda Water",/soda water|club soda|chilled soda|\bsoda\b/,/kinley.*soda|soda \(kinley|bisleri - soda/,null,{pc:300}],
+ ["kewra","Kewra Water",/kewra/,/kewra/],
+ ["papad","Papad",/papad/,/papad/,null,{pc:15}],
+ ["bhujiya","Bhujiya / Sev",/bhujiya|\bsev\b/,/bhujiya/],
+ ["boondi","Boondi",/boondi/,/boondi/],
+ ["pickle","Pickle",/pickle|achar/,/pickle/]
+];
+const NOT=/^(?:(?:hot|cold|warm|lukewarm|boiling|ice|crushed|chilled|water for\w*)\s+)*(?:water|ice)\b|^ice( cubes?)?$/i; /* tap water and ice are never stock */
+/* an ingredient names its family by the word that comes last when two families fit ("cornflour in 1 cup water" is corn flour) — order of F decides */
+const ingFam=name=>{const s=String(name||"").toLowerCase().replace(/\s+/g," ").trim();if(!s||NOT.test(s))return null;return F.find(f=>f[2].test(s))||null};
+const isItem=(f,name)=>{const s=String(name||"").toLowerCase();return f[3].test(s)&&!(f[4]&&f[4].test(s))};
+const W="(\\d+(?:\\.\\d+)?)\\s*(kg|gms?|g|ltr|litres?|ml|l)\\b";
+const base=(q,u)=>{u=u.toLowerCase();return u==="kg"?[q*1000,"g"]:u[0]==="g"?[q,"g"]:u==="ml"?[q,"ml"]:[q*1000,"ml"]};
+/* weight / volume of one stock piece from its name: "750 gm Pouch (Pack of 12)" = 9000 g, "2.8 - 3.2 Kg" = 3000 g, "700 gm - 1.25 Kg" = 975 g */
+function pack(name){const s=String(name||"").replace(/@\s*rs.*$/i,"");let m,r=null;
+  if((m=s.match(new RegExp(W+"\\s*[-–]\\s*"+W,"i")))){const a=base(+m[1],m[2]),b=base(+m[3],m[4]);r=a[1]===b[1]?[(a[0]+b[0])/2,a[1]]:null}
+  else if((m=s.match(new RegExp("(\\d+(?:\\.\\d+)?)\\s*[-–]\\s*"+W,"i")))){r=base((+m[1]+ +m[2])/2,m[3])}
+  else if((m=s.match(new RegExp(W,"i"))))r=base(+m[1],m[2]);
+  if(!r||!(r[0]>0))return null;const n=s.match(/pack of (\d+)/i);if(n&&+n[1]>1)r=[r[0]*+n[1],r[1]];return {amt:r[0],base:r[1]}}
+/* how many stock units of `item` hold `amt` of `b` (g / ml / pc) of an ingredient; null when the size of the pack is not known */
+function units(amt,b,item,fam){const o=fam?.[5]||{},d=o.d||1,u=String(item.unit||"").toUpperCase();let g=null,ml=null,pc=null;if(b==="g"){g=amt;ml=amt/d}else if(b==="ml"){ml=amt;g=amt*d}else{pc=amt;if(o.pc){g=amt*o.pc;ml=g/d}}
+  if(u==="KG")return g==null?null:g/1000;if(u==="GM"||u==="G")return g;if(u==="LTR"||u==="L")return ml==null?null:ml/1000;if(u==="ML")return ml;
+  const p=pack(item.name);if(p){const x=p.base==="g"?g:ml;return x==null?null:x/p.amt}
+  if(pc!=null)return pc;return o.pc&&g!=null&&/^(lemon|coconut)/i.test(item.name)?g/o.pc:null}
+const factor=(fam,name)=>{for(const [re,k] of fam?.[5]?.k||[])if(re.test(String(name).toLowerCase()))return k;return 1};
+/* running stock of each item by day, never below nil: free(id,day) = what can still go out on that day without any later day going negative */
+function ledger(moves,skip,moved){const net={};for(const m of moves){if(skip(m))continue;for(const l of m.lines||[]){const q=+l.qty||0;if(!q)continue;if(moved&&moved(m,l))continue;const s=m.type==="purchase"||(m.type==="adjust"&&q>0)?q:-Math.abs(q);const x=net[l.item]??={};x[m.date]=(x[m.date]||0)+s}}
+  const L={};for(const [id,x] of Object.entries(net)){const d=Object.keys(x).sort();let c=0;const cum=d.map(k=>c+=x[k]);for(let i=cum.length-2;i>=0;i--)cum[i]=Math.min(cum[i],cum[i+1]);L[id]={d,cum,used:0}}
+  return {free(id,day){const x=L[id];if(!x)return 0;let i=-1;for(let k=0;k<x.d.length&&x.d[k]<=day;k++)i=k;return i<0?0:Math.max(0,x.cum[i]-x.used)},use(id,q){if(L[id])L[id].used+=q},first(id){return L[id]?.d[0]||""}}}
+/* bill lines "Plain Puri*4|Masala Tea*2" */
+const packBill=rows=>rows.map(r=>String(r[0]).replace(/[|*]/g," ").trim()+"*"+(Math.round(r[1]*1000)/1000)).join("|");
+const readBill=s=>String(s||"").split("|").filter(Boolean).map(x=>{const i=x.lastIndexOf("*");return [x.slice(0,i),+x.slice(i+1)||1]});
+/* Petpooja "Item Wise Report With Bill No." → {month: {bill: "item*qty|…"}}; null when it is another file */
+function parseReport(rows){const hi=rows.findIndex(r=>r.some(c=>/^invoice\s*no/i.test(String(c||"").trim()))&&r.some(c=>/^qty/i.test(String(c||"").trim()))&&r.some(c=>/^item/i.test(String(c||"").trim())));if(hi<0)return null;
+  const h=rows[hi].map(c=>String(c||"").trim());const ix=re=>h.findIndex(c=>re.test(c));const iD=ix(/^date/i),iN=ix(/^invoice/i),iI=ix(/^item/i),iQ=ix(/^qty/i),iV=ix(/^variation/i);const by={};let n=0,qty=0;
+  for(const r of rows.slice(hi+1)){let d=String(r[iD]||"").trim();const no=String(r[iN]??"").trim(),q=parseFloat(String(r[iQ]).replace(/,/g,"")),it=String(r[iI]||"").trim();const m=d.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)d=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;d=d.slice(0,10);
+    if(!/^\d{4}-\d\d-\d\d$/.test(d)||!no||!it||!(q>0))continue;const v=iV>=0?String(r[iV]||"").trim():"";const k=((by[d.slice(0,7)]??={})[no]??=[]);const nm=v?it+" ["+v+"]":it;const e=k.find(x=>x[0]===nm);if(e)e[1]+=q;else k.push([nm,q]);n++;qty+=q}
+  if(!n)return null;for(const m of Object.values(by))for(const k of Object.keys(m))m[k]=packBill(m[k]);return {by,n,qty}}
+const api={F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
+if(typeof window==="undefined")module.exports=api;else window.STOCKFAM=api;
+})();

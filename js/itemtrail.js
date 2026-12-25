@@ -3,18 +3,19 @@
 const r3=n=>Math.round((n+Number.EPSILON)*1000)/1000,r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 const isCount=mv=>/count/i.test(mv.note||"");
 /* what happened to one line of one move: [bucket, signed quantity in stock] */
+let moved=null; /* store-app outs to the kitchen that recipes already take out: shown, never deducted again */
 function kindOf(mv,l){const q=+l.qty||0;
   if(mv.type==="purchase")return ["in",q];
   if(mv.type==="adjust")return q>=0?[isCount(mv)?"countIn":"adjIn",q]:[isCount(mv)?"countOut":"waste",q];
   if(mv.type==="return")return ["ret",-Math.abs(q)];
-  if(mv.type==="consume"){const a=mv.auto;if(a==="asset"||a==="personal"||a==="expense")return [a,-Math.abs(q)];if(mv.rcp||mv.ppc)return ["sales",-Math.abs(q)];return ["issue",-Math.abs(q)]}
+  if(mv.type==="consume"){const a=mv.auto;if(a==="asset"||a==="personal"||a==="expense")return [a,-Math.abs(q)];if(mv.rcp||mv.ppc)return ["sales",-Math.abs(q)];if(moved&&moved(mv,l))return ["moved",-Math.abs(q)];return ["issue",-Math.abs(q)]}
   return null}
 const OUT=["sales","issue","waste","countOut","ret","asset","personal","expense"],IN=["in","adjIn","countIn"];
 /* Per item, for from..to (inclusive): opening, every inflow and end-of-life bucket, closing. open + inflows − outflows = close, always. */
 function trail(moves,itemIds,from,to){const want=new Set(itemIds),R={};
-  const row=id=>R[id]||(R[id]={item:id,open:0,close:0,in:0,adjIn:0,countIn:0,sales:0,issue:0,waste:0,countOut:0,ret:0,asset:0,personal:0,expense:0,issueBy:{},depts:{},buys:[],lastCount:"",by:{}});
+  const row=id=>R[id]||(R[id]={item:id,open:0,close:0,in:0,adjIn:0,countIn:0,sales:0,issue:0,moved:0,waste:0,countOut:0,ret:0,asset:0,personal:0,expense:0,issueBy:{},depts:{},buys:[],lastCount:"",by:{}});
   for(const id of want)row(id);
-  for(const mv of moves){if(mv.date>to)continue;for(const l of mv.lines||[]){if(!want.has(l.item))continue;const k=kindOf(mv,l);if(!k)continue;const [b,q]=k,x=row(l.item);
+  for(const mv of moves){if(mv.date>to)continue;for(const l of mv.lines||[]){if(!want.has(l.item))continue;const k=kindOf(mv,l);if(!k)continue;const [b,q]=k,x=row(l.item);if(b==="moved"){if(mv.date>=from){x.moved=r3(x.moved-q);const d="Moved To Kitchen";x.depts[d]=r3((x.depts[d]||0)-q)}continue}
     if(mv.date<from){x.open+=q;continue}
     x.close+=0;if(b==="in"||b==="adjIn"||b==="countIn")x[b]+=q;else x[b]+=-q;
     if(b==="issue"||b==="sales"||b==="waste"||b==="countOut"){const d=mv.dept||"Other";x.depts[d]=r3((x.depts[d]||0)-q)}
@@ -27,16 +28,16 @@ function trail(moves,itemIds,from,to){const want=new Set(itemIds),R={};
 function tolOf(label,over){const s=String(label||"").toLowerCase();for(const [k,v] of Object.entries(over||{}))if(s.includes(k.toLowerCase()))return +v;
   if(/oil|ghee|butter|fat/.test(s))return 3;if(/rice|dal|pulse|atta|flour|sugar|salt|grain|staple/.test(s))return 2;if(/veg|fruit|onion|potato|tomato|fresh|herb|greens/.test(s))return 8;return 5}
 /* Usage audit of one item's trail row: actual (from stock movement) against expected (what sales' recipes should have taken) and reported (what staff logged). */
-function audit(x,{rate=0,tol=5,hasRecipe=true}={}){const expected=x.sales,reported=r3(x.issue+x.waste),actual=r3(x.open+IN.reduce((t,k)=>t+x[k],0)-x.ret-x.asset-x.personal-x.expense-x.close);
+function audit(x,{rate=0,tol=5,hasRecipe=true}={}){const expected=x.sales,reported=r3(x.issue+x.waste+(x.moved||0)),actual=r3(x.open+IN.reduce((t,k)=>t+x[k],0)-x.ret-x.asset-x.personal-x.expense-x.close);
   const flags=[];if(!hasRecipe&&!expected)flags.push("cannot");
   const vA=r3(actual-expected),vR=r3(reported-expected),base=expected||Math.max(actual,reported)||1;
   const pA=expected?r2(vA/base*100):null,pR=expected&&reported?r2(vR/base*100):null;
   const lvl=p=>p==null?"":Math.abs(p)>2*tol?"red":Math.abs(p)>tol?"amber":"";
   if(!flags.includes("cannot")){const a=lvl(pA),b=lvl(pR);if(a)flags.push("actual-"+a);if(b)flags.push("reported-"+b);if(x.countOut>0)flags.push("count-short");if(expected>0&&!reported)flags.push("unreported")}
   return {expected,reported,actual,vA,vR,pA,pR,vAval:r2(vA*rate),vRval:r2(vR*rate),flags}}
-const api={kindOf,trail,tolOf,audit};
+const api={setMoved:f=>{moved=f},kindOf,trail,tolOf,audit};
 if(typeof window==="undefined"){module.exports={_it:api};return}
-const J=window.J,{S,esc,toast}=J;if(J._itOn)return;J._itOn=true;J._it=api;
+const J=window.J,{S,esc,toast}=J;if(J._itOn)return;J._itOn=true;J._it=api;api.setMoved((m,l)=>!!J.kitMoved?.(m,l));
 /* who entered it: every hand-entered stock movement carries by / at (auto ones from sales do not) */
 {const put=J.store.put;J.store.put=async function(col,rec,...r){if(col==="moves"&&rec&&!rec.by&&!rec.auto&&!rec.rcp&&!rec.ppc&&!rec.imp&&S.me?.email)rec={...rec,by:S.me.email,at:Date.now()};return put.call(this,col,rec,...r)}}
 const money=n=>J.money?J.money(n):"₹"+n;const U=()=>J.ui("trail",{from:new Date(Date.now()-29*864e5).toISOString().slice(0,10),to:new Date().toISOString().slice(0,10),q:"",pick:""});
