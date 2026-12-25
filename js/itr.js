@@ -113,10 +113,10 @@ function taxPanel(I,R,notes){const days=(a,b)=>Math.round((new Date(b)-new Date(
   const best=C[0].res>=C[1].res?"New":"Old";
   return `<section class="panel"><h2>Probable Tax And Refund · Estimate</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th>${hd.map(h=>`<th class="num">${h}</th>`).join("")}<th>Note</th></tr></thead><tbody>
    ${row("Income at slab rates",c=>n(c.normal),0,I.lab||"")}${I.st||I.lt?row("Share gains at special rates (STCG 20%, LTCG 12.5%)",c=>n(c.st+c.lt),0,"After set-off of losses"):""}
-   ${row("Tax at slab rates",c=>n(c.tN))}${I.st||I.lt?row("Tax on share gains",c=>n(c.tG)):""}${row("Less rebate",c=>c.reb?"-"+n(c.reb):"0","New up to ₹12 lakh, old up to ₹5 lakh")}${row("Add cess 4%",c=>n(c.cess))}
+   ${row("Tax at slab rates",c=>n(c.tN))}${I.st||I.lt?row("Tax on share gains",c=>n(c.tG)):""}${row("Less rebate",c=>c.reb?"-"+n(c.reb):"0",0,"New up to ₹12 lakh, old up to ₹5 lakh")}${row("Add cess 4%",c=>n(c.cess))}
    ${row("Probable tax",c=>n(c.due),1)}${row("Less tax already paid (TDS, advance tax)",c=>"-"+n(c.pre),0,I.preNote||"")}
    ${row("Probable refund (Dr) / tax to pay (Cr)",c=>J.bal(c.res),1,"")}</tbody></table></div>
-   <p class="hint" style="margin:6px 8px"><b>Estimate for the CA, not a computation of tax.</b> ${k>1?"Full year = figures to date spread over the whole year at the same pace. ":""}${best} regime leaves more to you on these figures. ${(notes||[]).map(esc).join(" ")} Age taken as under 60; surcharge and interest are not counted.</p></section>`}
+   <p class="hint" style="margin:6px 8px"><b>Estimate for the CA, not a computation of tax.</b> ${k>1?"Full year = figures to date spread over the whole year at the same pace. ":""}${best} regime leaves more to you on these figures. ${(notes||[]).map(x=>esc(x.replace(/\.?$/,"."))).join(" ")} Age taken as under 60; surcharge and interest are not counted.</p></section>`}
 J._itrTax={taxCalc,slabTax};
 
 // ---- family members: each account holder gets their own report ----
