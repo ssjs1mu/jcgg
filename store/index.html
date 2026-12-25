@@ -133,7 +133,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225b";
+const VER="20261225c";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -161,11 +161,12 @@ const W=()=>!/; wv\)/.test(navigator.userAgent);
 
 /* ---------- start ---------- */
 async function init(){
-  /* an app of its own: its own offline copy and sign-in, so it never waits on a JCGG Suite tab open on the same phone */
-  const fa=firebase.initializeApp(window.JCGG_CONFIG.firebase,"store");db=fa.firestore();auth=fa.auth();
-  try{await db.enablePersistence({synchronizeTabs:true})}catch(e){}
+  firebase.initializeApp(window.JCGG_CONFIG.firebase);db=firebase.firestore();auth=firebase.auth();
+  /* the same sign-in as JCGG Suite. The offline copy is switched on only for kitchen logins (the store phone); a Google session
+     (owner / admin, usually with JCGG Suite open in another tab) reads live, so it never waits on that tab. */
+  let pers=null;const persist=async u=>{if(pers)return pers;pers=(async()=>{const google=u&&u.providerData.some(p=>p.providerId==="google.com");if(!google){try{await db.enablePersistence({synchronizeTabs:true})}catch(e){}}})();return pers};
   if(!W())$("gg").classList.add("hide");
-  auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;show("login");return}me=u;await start()});
+  auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;show("login");return}me=u;await persist(u);await start()});
   $("go").onclick=signIn;$("pan").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
   $("gg").onclick=async()=>{$("err").textContent="";try{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await auth.signInWithPopup(p)}catch(e){if(!/popup-closed/.test(e.code||""))$("err").textContent="Google sign-in failed here. Use Gmail ID and PAN."}};
   $("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();
