@@ -127,8 +127,8 @@ const OWNER=()=>NORM(J.ownerCap?.()?.name?.split(/[—-]/)[0]||"MANOJ JOSHI");
 const people=()=>{const o=OWNER(),s=new Set();for(const a of J.allRaw("accounts")){if(!["bank","wallet"].includes(a.kind)||!a.holder)continue;const n=NORM(a.holder);if(n&&n!==o&&J.divOf(a)==="fam")s.add(n)}return [...s].sort()};
 const PH={p_bus:["Commission (insurance agency)","Schedule BP (ITR-3): commission is outside section 58"],p_exp:["Less commission repaid / agency costs","Schedule BP: against the commission"],
  p_pen:["Pension","Salaries: pension, less standard deduction"],p_int:["Savings bank interest","Schedule OS"],p_os:["Other income","Schedule OS"],
- p_ex:["Government scheme / gift (not taxable)","Exempt income"],p_ref:["Income-tax refund of an earlier year","Not income (interest on it is)"]};
-const pDflt=a=>{const n=(a.name||"").toLowerCase();if(/refund/.test(n))return "p_ref";if(/pension/.test(n))return "p_pen";if(/bhandar|scheme|grant|gift/.test(n))return "p_ex";if(/repaid/.test(n))return "p_exp";if(/commission/.test(n))return "p_bus";if(/interest/.test(n))return "p_int";return "p_os"};
+ p_ex:["Government scheme / gift (not taxable)","Exempt income"],p_nt:["Cashback / own money back (not income)","Not in the return"],p_ref:["Income-tax refund of an earlier year","Not income (interest on it is)"]};
+const pDflt=a=>{const n=(a.name||"").toLowerCase();if(/refund/.test(n))return "p_ref";if(/pension/.test(n))return "p_pen";if(/bhandar|scheme|grant|gift/.test(n))return "p_ex";if(/cash ?back|reward|refund of/.test(n))return "p_nt";if(/repaid/.test(n))return "p_exp";if(/commission/.test(n))return "p_bus";if(/interest/.test(n))return "p_int";return "p_os"};
 const pMap=()=>J.get("meta","itrmap")?.p||{};
 /* the share of each ledger's entries that went into or out of a given set of bank ledgers in the period */
 const shareVia=(id,banks,fs,to)=>{let inn=0,out=0;for(const p of J.D.post?.get(id)||[]){if(p.date<fs||p.date>to)continue;const ls=p.v.lines||[];
@@ -141,7 +141,7 @@ function pCompute(P,fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T;cons
   for(const a of all){if(!["income","expense"].includes(a.kind))continue;const o=pm[a.id];const v=shareVia(a.id,banks,fs,to);const mv=J.movement(a.id,fs,to);let amt=0,how="";
     if(o){if(o.who!==P)continue;amt=a.kind==="income"?r2(mv.cr-mv.dr):r2(mv.dr-mv.cr);how="Your choice"}
     else if(a.kind==="income"){const nm=named(a);if(nm){if(nm!==P)continue;amt=r2(mv.cr-mv.dr);how="Named for "+TITLE(P)}
-      else if(J.divOf(a)==="fam"||(H[headOf(a,0)]||[])[0]==="nt"){const rec=ppl.map(q=>[q,shareVia(a.id,new Set(all.filter(b=>NORM(b.holder)===q).map(b=>b.id)),fs,to).inn]).sort((x,y)=>y[1]-x[1]);if(!rec.length||rec[0][0]!==P||rec[0][1]<0.005)continue;amt=r2(mv.cr-mv.dr);how="Received in "+TITLE(P)+"'s accounts"}
+      else if(J.divOf(a)==="fam"){const rec=ppl.map(q=>[q,shareVia(a.id,new Set(all.filter(b=>NORM(b.holder)===q).map(b=>b.id)),fs,to).inn]).sort((x,y)=>y[1]-x[1]);if(!rec.length||rec[0][0]!==P||rec[0][1]<0.005)continue;amt=r2(mv.cr-mv.dr);how="Received in "+TITLE(P)+"'s accounts"}
       else{if(v.inn<0.005)continue;amt=v.inn;how="Part credited into "+TITLE(P)+"'s accounts"}}
     else{if(!/repaid/i.test(a.name)||v.out<0.005)continue;amt=v.out;how="Paid from "+TITLE(P)+"'s accounts"}
     if(Math.abs(amt)<0.005)continue;const h=PH[o?.h]?o.h:pDflt(a);rows.push({a,h,amt,how})}
