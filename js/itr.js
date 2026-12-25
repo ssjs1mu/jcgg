@@ -4,7 +4,7 @@
    Reads only. Each ledger has an ITR head: a default from its kind, category and name, which the Super Admin can change
    in the Ledger mapping table (saved in meta/itrmap). Seen only by the Super Admin and logins given the MKJ division. */
 (()=>{
-const J=window.J,{esc,today,fyOf,addDays}=J;
+const J=window.J,{esc,today,fyOf,addDays}=J;const toast=m=>J.toast(m);
 const r2=x=>Math.round((+x||0)*100)/100;
 const inr=x=>Number(x||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const inr0=x=>Number(Math.round(x||0)).toLocaleString("en-IN");
@@ -38,6 +38,11 @@ const H={
  os_int:["os","Other interest (deposits, refunds)","Schedule OS"],
  os_div:["os","Dividend","Schedule OS"],
  os_oth:["os","Other income from other sources","Schedule OS"],
+ spec:["cg","Speculative business — intraday share trading","Schedule BP · Speculative business"],
+ cg_st:["cg","Short-term capital gains (111A, STT paid)","Schedule CG"],
+ cg_lt:["cg","Long-term capital gains (112A)","Schedule CG"],
+ cg_chg:["cg","Share trading charges (STT, brokerage, stamp)","Schedule CG · transfer costs (STT not allowed)"],
+ inv_exp:["cg","Interest on margin funding and demat charges","CA to apportion (intraday part is a business cost)"],
  nt_cash:["nt","Cashback and rewards (cost reduction, not income)","Not taxable"],
  nt_fam:["nt","Family member's money (pension, state scheme) — not his income","Not his income"],
  nt_gift:["nt","Gifts (from relatives exempt; others over ₹50,000 taxable)","Check with CA"],
@@ -59,23 +64,24 @@ const H={
  a_wal:["ba","Wallets and UPI balances","BS · Cash and bank · Others"],
  a_loan:["ba","Loans and advances (staff, deposits paid, supplier advances)","BS · Loans and advances"],
  a_oca:["ba","Other current assets (input GST, billing error)","BS · Other current assets"],
+ a_tds:["ba","TDS receivable — tax credit (check 26AS)","Taxes paid · TDS"],
  a_susp:["ba","Suspense — to classify","Classify before filing"]};
-const PL=new Set(["cr","dr","os","nt","per"]);
+const PL=new Set(["cr","dr","os","nt","per","cg"]);
 
 // ---- default head of a ledger (bal = its closing balance, Dr +) ----
 const low=s=>String(s||"").toLowerCase();
 function dflt(a,bal){const k=a.kind,div=J.divOf(a),cat=low(a.kind==="expense"?(J.expCatOf?.(a)||a.cat):a.cat),n=low(a.name),t=n+" "+cat;
-  if(k==="income"){if(a.sys==="sales"||/\bsales?\b/.test(n))return "r_sales";if(/commission|brokerage/.test(n))return "r_comm";if(/interest/.test(n))return /saving|\bsb\b/.test(n)?"os_sb":"os_int";if(/dividend/.test(n))return "os_div";
+  if(k==="income"){if(/intraday|speculat/.test(n))return "spec";if(/short.?term capital|stcg|111a/.test(n))return "cg_st";if(/long.?term capital|ltcg|112a/.test(n))return "cg_lt";if(a.sys==="sales"||/\bsales?\b/.test(n))return "r_sales";if(/commission|brokerage/.test(n))return "r_comm";if(/interest/.test(n))return /saving|\bsb\b/.test(n)?"os_sb":"os_int";if(/dividend/.test(n))return "os_div";
     if(/cash ?back|reward/.test(n))return "nt_cash";if(/pension|bhandar|annapurna/.test(n))return "nt_fam";if(/gift/.test(n))return "nt_gift";return "r_oth"}
   if(k==="expense"){if(/to review/.test(cat))return "e_rev";if(/^hh|household|personal/.test(cat)||/^personal/.test(n)||(div==="mkj"&&!/^jcgg/.test(cat)))return "per";
-    if(/welfare|meal/.test(n))return "e_welf";if(/salar|wage|overtime|late|penalty|bonus/.test(n))return "e_sal";if(/commission|platform|aggregator/.test(n))return "e_comm";if(/discount|complimentary/.test(n))return "e_adv";
+    if(/trading charges|\bstt\b|brokerage/.test(n))return "cg_chg";if(/margin funding|demat|cdsl/.test(n))return "inv_exp";if(/welfare|meal/.test(n))return "e_welf";if(/salar|wage|overtime|late|penalty|bonus/.test(n))return "e_sal";if(/commission|platform|aggregator/.test(n))return "e_comm";if(/discount|complimentary/.test(n))return "e_adv";
     if(/petrol|diesel|parking|conveyance|travel|\bcab\b|toll/.test(n))return "e_conv";if(/interest/.test(n))return "e_int";if(/insurance/.test(t))return "e_ins";
     if(/rent\b/.test(t))return "e_rent";if(/repair|maint/.test(t))return "e_rep";if(/electric|cesc|power|gas|lpg|fuel|coal|wood/.test(t))return "e_pfuel";
     if(/grocer|purchase|raw mat|vegetable|dairy|beverage|bakery|provision|rice|snack/.test(t)||a.sys==="purch"||a.sys==="cogs")return "e_purch";
     if(/clean|housekeep|toilet|kitchenware|utensil|packag|container|decor|furnish|consumable/.test(t))return "e_store";
     if(/market|promo|advert/.test(t))return "e_adv";if(/professional|consult|legal|audit/.test(t))return "e_prof";if(/telecom|internet|mobile|phone|broadband/.test(t))return "e_tel";
     if(/donation/.test(n))return "e_don";if(/puja|festival/.test(t))return "e_fest";if(/licen|fssai|trade|swm|rates|professional tax/.test(t))return "e_rates";if(/bank|finance|forex|card charge/.test(t))return "e_bank";return "e_oth"}
-  if(k==="tax"){if(a.sys==="igst"||/input/.test(n))return "a_oca";if(/refund/.test(n))return "cap";if(/fee|licen|professional tax|trade|swm/.test(n))return "e_rates";return bal>0?"a_oca":"l_tax"}
+  if(k==="tax"){if(/\btds\b/.test(n))return "a_tds";if(a.sys==="igst"||/input/.test(n))return "a_oca";if(/refund/.test(n))return "cap";if(/fee|licen|professional tax|trade|swm/.test(n))return "e_rates";return bal>0?"a_oca":"l_tax"}
   if(k==="capital")return "cap";if(k==="stock")return "a_stock";if(k==="suspense")return "a_susp";
   if(k==="asset")return a.sys==="billerr"?"a_oca":"a_fa";
   if(k==="invest")return bal>=0?"a_inv":"l_oth";
@@ -111,13 +117,13 @@ function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=ad
   // P&L
   const cr=Object.keys(H).filter(h=>H[h][0]==="cr"),dr=Object.keys(H).filter(h=>H[h][0]==="dr");
   const rev=r2(-cr.reduce((s,h)=>s+V(h),0)),exp=r2(dr.reduce((s,h)=>s+V(h),0));
-  const pbd=r2(rev-exp),np=r2(pbd-dBook);const os=r2(-["os_sb","os_int","os_div","os_oth"].reduce((s,h)=>s+V(h),0)),nt=r2(-["nt_cash","nt_fam","nt_gift"].reduce((s,h)=>s+V(h),0)),per=V("per");
+  const pbd=r2(rev-exp),np=r2(pbd-dBook);const os=r2(-["os_sb","os_int","os_div","os_oth"].reduce((s,h)=>s+V(h),0)),nt=r2(-["nt_cash","nt_fam","nt_gift"].reduce((s,h)=>s+V(h),0)),per=V("per");const cgK=["spec","cg_st","cg_lt","cg_chg","inv_exp"],cg=r2(-cgK.reduce((s,h)=>s+V(h),0));
   // capital account: owner-tagged entries split by type
   const cap={open:r2(capOpen-accPrior),inT:{},outT:{},inO:0,outO:0};
   for(const c of capRows){if(c.a.owner&&J.ownTotals){const t=J.ownTotals(c.a.id,fs,to);for(const [k,x] of Object.entries(t)){if(x.cr)cap.inT[k]=r2((cap.inT[k]||0)+x.cr);if(x.dr)cap.outT[k]=r2((cap.outT[k]||0)+x.dr)}}
     else{cap.inO=r2(cap.inO+c.mv.cr);cap.outO=r2(cap.outO+c.mv.dr)}}
   const sumO=o=>r2(Object.values(o).reduce((s,v)=>s+v,0));
-  cap.close=r2(cap.open+sumO(cap.inT)+cap.inO+nt+np+os-sumO(cap.outT)-cap.outO-per);
+  cap.close=r2(cap.open+sumO(cap.inT)+cap.inO+nt+np+os+cg-sumO(cap.outT)-cap.outO-per);
   // section 58: restaurant receipts by mode
   const mode={cash:0,dig:0,credit:0};for(const x of led.filter(l=>l.h==="r_sales"))for(const p of J.D.post?.get(x.a.id)||[]){if(p.date<fs||p.date>to||!p.cr)continue;
     const ls=p.v.lines||[];const K=id=>J.get("accounts",id)?.kind;const tot=ls.reduce((s,l)=>s+(+l.cr||0),0)||p.cr;const sh=p.cr/tot;
@@ -132,7 +138,7 @@ function compute(fs){const F=fyOf(fs),T=today();const to=F.end<T?F.end:T,prev=ad
   const bs=g=>Object.keys(H).filter(h=>H[h][0]===g&&rows[h]);const sideL=bs("bl"),sideA=bs("ba");
   const totL=r2(-sideL.reduce((s,h)=>s+V(h),0)),totA=r2(sideA.reduce((s,h)=>s+V(h),0)-accPrior-dBook);const diff=r2(totA-totL-cap.close);
   const trades=(J.D.vs||[]).filter(v=>v.date>=fs&&v.date<=to&&v.type==="invest").length;
-  return {F,fs,to,rows,led,V,stO,stC,dBook,dTax,accPrior,regCost,blocks,reg,rev,exp,pbd,np,os,nt,per,cap,sumO,mode,turn,presum,bigL,bigA,biz,sideL,sideA,totL,totA,diff,fam,od,trades}}
+  return {cg,cgK,F,fs,to,rows,led,V,stO,stC,dBook,dTax,accPrior,regCost,blocks,reg,rev,exp,pbd,np,os,nt,per,cap,sumO,mode,turn,presum,bigL,bigA,biz,sideL,sideA,totL,totA,diff,fam,od,trades}}
 
 // ---- view ----
 const amt=(R,h,which)=>{const r=R.rows[h];if(!r)return "";const v=which==="j"?r.j:which==="m"?r.m:r2(r.j+r.m);if(Math.abs(v)<0.005)return "";
@@ -181,11 +187,12 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
    <p class="hint" style="margin:6px 8px">Digital receipts get 6% only if received by the return due date; credit sales paid by UPI later move to 6%.</p></section>`;
   const os=`<section class="panel"><h2>Schedule OS · Other Sources And Non-Income Receipts</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${["os_sb","os_int","os_div","os_oth"].map(h=>hrow(R,h)).join("")||'<tr><td colspan="5" class="muted">None</td></tr>'}${crow("Total other sources",-R.os,"Schedule OS",1)}
    ${sec("Not taxable / not his income")}${["nt_cash","nt_fam","nt_gift"].map(h=>hrow(R,h)).join("")}</tbody></table></div></section>`;
+  const cgT=`<section class="panel"><h2>Shares · Intraday And Capital Gains</h2><div class="tbl-wrap"><table class="sheet">${th}<tbody>${R.cgK.map(h=>hrow(R,h)).join("")||'<tr><td colspan="5" class="muted">No share-trading ledgers this year.</td></tr>'}${crow("Net result of share trading",-R.cg,"Capital account",1)}${R.rows.a_tds?crow("TDS credit (tax already paid)",R.V("a_tds"),"Taxes paid · match with 26AS",1):""}</tbody></table></div><p class="hint" style="margin:6px 8px">Intraday (same-day buy and sell) is speculative business; delivery sales held up to 12 months are STCG, over 12 months LTCG. STT is not deductible from capital gains; split it out of the charges from the contract notes.</p></section>`;
   const C=R.cap,ci=(k,l)=>C.inT[k]?`<tr><td>${l}</td><td class="num">${J.bal(-C.inT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"",co=(k,l)=>C.outT[k]?`<tr><td>${l}</td><td class="num">${J.bal(C.outT[k])}</td><td class="hint">Manoj Joshi — Capital · ${k}</td></tr>`:"";const oc=J.ownerCap?.();
   const capT=`<section class="panel"><h2>Proprietor's Capital Account</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Line</th><th class="num">Amount</th><th>From</th></tr></thead><tbody>
    <tr><td>Opening balance ${J.fmtDate(R.fs)}</td><td class="num">${J.bal(-C.open)}</td><td class="hint">Capital ledgers before the year${R.accPrior?" less earlier depreciation":""}</td></tr>
    ${ci("Cash in","Capital introduced — cash")}${ci("Online in","Capital introduced — online")}${ci("Other","Capital introduced — other")}${C.inO?`<tr><td>Other capital ledgers — credits</td><td class="num">${J.bal(-C.inO)}</td><td class="hint">Other capital ledgers</td></tr>`:""}
-   ${R.nt?`<tr><td>Money received that is not income</td><td class="num">${J.bal(-R.nt)}</td><td class="hint">Cashback, family money, gifts</td></tr>`:""}<tr><td>Add net profit of the business</td><td class="num">${J.bal(-R.np)}</td><td class="hint">P&amp;L</td></tr><tr><td>Add income from other sources</td><td class="num">${J.bal(-R.os)}</td><td class="hint">Schedule OS</td></tr>
+   ${R.nt?`<tr><td>Money received that is not income</td><td class="num">${J.bal(-R.nt)}</td><td class="hint">Cashback, family money, gifts</td></tr>`:""}<tr><td>Add net profit of the business</td><td class="num">${J.bal(-R.np)}</td><td class="hint">P&amp;L</td></tr><tr><td>Add income from other sources</td><td class="num">${J.bal(-R.os)}</td><td class="hint">Schedule OS</td></tr>${R.cg?`<tr><td>Add net result of share trading</td><td class="num">${J.bal(-R.cg)}</td><td class="hint">Intraday and capital gains</td></tr>`:""}
    ${co("Cash out","Drawings — cash")}${co("Online out","Drawings — online")}${co("Other","Drawings — other")}${C.outO?`<tr><td>Other capital ledgers — debits</td><td class="num">${J.bal(C.outO)}</td><td class="hint">Drawings, personal purchases</td></tr>`:""}
    ${R.per?`<tr><td>Personal and household spending</td><td class="num">${amt(R,"per","t")}</td><td class="hint">MKJ personal heads (drawings)</td></tr>`:""}
    <tr><td><b>Closing balance ${J.fmtDate(R.to)}</b></td><td class="num"><b>${J.bal(-C.close)}</b></td><td class="hint">Balance sheet · Proprietor's capital</td></tr></tbody></table></div>${oc?`<p class="hint" style="margin:6px 8px">Types come from ${J.ledLink(oc.id,oc.name,R.fs,R.to)} (Cash out, Cash in, Online in).</p>`:""}</section>`;
@@ -195,9 +202,9 @@ J.itrReport=()=>{if(!J.itrCan())return `<p class="hint">The ITR report holds MKJ
    ${Math.abs(R.diff)>1?crow("Difference",R.diff,"Family ledgers kept out and opening balances; see Missing"):""}</tbody></table></div></section>`;
   const missT=`<section class="panel"><h2>Missing Or To Check</h2><div class="pb">${miss.length?`<ul style="margin:0;padding-left:18px">${miss.map(m=>`<li>${m}</li>`).join("")}</ul>`:'<p class="muted" style="margin:0">Nothing missing.</p>'}</div></section>`;
   return `<div class="filters">${J.fld?J.fld("Tax year",`<select data-ui="itr.fy" aria-label="Tax year">${fyOpts(U.fy)}</select>`):""}<span class="hint">${esc(fy.label)} · to ${J.fmtDate(R.to)}${R.to<fy.end?" (year not over)":""}</span>
-   <button class="btn small" data-set="itr.map=${U.map?"":"1"}" aria-pressed="${!!U.map}">Ledger mapping</button><button class="btn small" data-a="itrCsv">Export CSV</button><button class="btn small" data-a="itrPrint">Print</button></div>
+   <button class="btn small" data-set="itr.map=${U.map?"":"1"}" aria-pressed="${!!U.map}">Ledger mapping</button><button class="btn small" data-a="itrCsv">Export CSV</button><button class="btn small" data-a="itrPrint">Print</button><button class="btn small w" data-a="itrDrive" title="Saves a PDF of this report to the private JCGG ITR folder in the app's Google Drive; older copies stay">Save to Drive</button></div>
    <p class="hint" style="margin:0 0 8px"><b>Working summary for the CA, not a filed return.</b> Tax year ${ty} under the Income-tax Act 2025, from the JCGG and MKJ books (one sole proprietorship); Personal (Family) ledgers kept out. Every figure opens its ledger.</p>
-   ${U.map?vMap(R):""}<div class="grid2">${form}${missT}</div>${pl}<div class="grid2">${bp}${s58}</div><div class="grid2">${capT}${os}</div>${bsT}`};
+   ${U.map?vMap(R):""}<div class="grid2">${form}${missT}</div>${pl}<div class="grid2">${bp}${s58}</div><div class="grid2">${capT}${os}</div><div class="grid2">${cgT}<div></div></div>${bsT}`};
 
 // ---- actions ----
 J.act("itrMapSet",async el=>{if(J.myRole()!=="Super Admin")return;const id=el.dataset.x,h=el.value;const a=J.get("accounts",id);const m={...mapDoc()};if(a&&h===dflt(a,J.balanceOf(id)))delete m[id];else m[id]=h;
@@ -211,23 +218,36 @@ const csvRows=R=>{const out=[["Section","Head","JCGG","MKJ","Total","Goes to"]];
   S("P&L revenue (Cr -)",["r_sales","r_comm","r_oth"]);out.push(["P&L","Opening stock","","",R.stO,""],["P&L","Closing stock","","",R.stC,""]);S("P&L expenses (Dr +)",Object.keys(H).filter(h=>H[h][0]==="dr"));
   out.push(["P&L","Depreciation as per books","","",R.dBook,""],["P&L","Net profit (Cr -)","","",-R.np,""],["Schedule BP","Depreciation allowable","","",R.dTax,""],["Schedule BP","Cash payments over 10,000","","",R.bigA,""],["Schedule BP","Profit from business (Cr -)","","",-R.biz,""]);
   out.push(["Section 58","Digital receipts","","",R.mode.dig,"6%"],["Section 58","Cash receipts","","",R.mode.cash,"8%"],["Section 58","Credit sales","","",R.mode.credit,"8%"],["Section 58","Presumed income","","",R.presum,""]);
-  S("Other sources (Cr -)",["os_sb","os_int","os_div","os_oth"]);S("Not income (Cr -)",["nt_cash","nt_fam","nt_gift"]);S("Drawings (Dr +)",["per"]);
+  S("Other sources (Cr -)",["os_sb","os_int","os_div","os_oth"]);S("Not income (Cr -)",["nt_cash","nt_fam","nt_gift"]);S("Shares (Cr - gain)",R.cgK);S("Taxes paid (Dr +)",["a_tds"]);S("Drawings (Dr +)",["per"]);
   out.push(["Capital","Opening (Cr -)","","",-R.cap.open,""]);for(const [k,v] of Object.entries(R.cap.inT))out.push(["Capital","Introduced · "+k,"","",-v,""]);for(const [k,v] of Object.entries(R.cap.outT))out.push(["Capital","Drawings · "+k,"","",v,""]);out.push(["Capital","Closing (Cr -)","","",-R.cap.close,""]);
   S("Balance sheet sources (Cr -)",R.sideL);S("Balance sheet application (Dr +)",R.sideA);out.push(["Balance sheet","Depreciation to date","","",-(R.dBook+R.accPrior),""],["Balance sheet","Difference","","",R.diff,""]);return out};
 J.act("itrCsv",()=>{const U=J.ui("itr",{});const R=compute(U.fy||fyOf(today()).start);J.saveFile("itr-heads-"+R.F.label.replace(/\s+/g,"-")+"-to-"+R.to+".csv",J.toCSV(csvRows(R)))});
 J.act("itrPrint",()=>{const h=document.querySelector("#itr-wrap")?.innerHTML||"";J.printDoc("ITR heads",`<h1>${esc(J.settings().business||"JCGG")} — ITR heads</h1>${h}`,true)});
+/* Save to Drive: PDF of the report (A4 landscape pages) into the private "JCGG ITR" folder of the app's Drive account, named by tax year and date; each press adds a copy */
+const lib=(src,ok)=>ok()?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=()=>ok()?res():rej(new Error("PDF maker did not load"));s.onerror=()=>rej(new Error("PDF maker could not be loaded"));document.head.appendChild(s)});
+J.itrPdfName=(fyStart,d)=>{const F=fyOf(fyStart);const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return "ITR-heads-FY"+F.y+"-"+String(F.y+1).slice(2)+"-"+d.slice(8,10)+"-"+M[+d.slice(5,7)-1]+"-"+d.slice(0,4)+".pdf"};
+J.itrPdf=async()=>{const C="https://cdnjs.cloudflare.com/ajax/libs/";await lib(C+"html2canvas/1.4.1/html2canvas.min.js",()=>window.html2canvas);await lib(C+"jspdf/2.5.1/jspdf.umd.min.js",()=>window.jspdf?.jsPDF);
+  const src=document.getElementById("itr-wrap");if(!src)throw new Error("Open the ITR heads report first");const box=document.createElement("div");box.style.cssText="position:fixed;left:-12000px;top:0;width:1400px;background:#fff;padding:16px";
+  box.innerHTML=`<h2 style="margin:0 0 6px">${esc(J.settings().business||"JCGG")} — ITR Heads · ${esc(new Date().toLocaleString("en-IN"))}</h2>`+src.innerHTML;box.querySelectorAll("button.btn,select,.filters").forEach(e=>{if(e.matches(".filters"))e.querySelectorAll("button,select").forEach(x=>x.remove());else if(e.tagName==="SELECT"||e.classList.contains("btn"))e.remove()});document.body.appendChild(box);
+  try{const cv=await window.html2canvas(box,{scale:1.6,backgroundColor:"#ffffff"});const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape"});const pw=297,ph=210,m=7,w=pw-2*m,k=cv.width/w,pageH=Math.floor((ph-2*m)*k);
+    for(let y=0,i=0;y<cv.height;y+=pageH,i++){const c=document.createElement("canvas");c.width=cv.width;c.height=Math.min(pageH,cv.height-y);c.getContext("2d").drawImage(cv,0,y,cv.width,c.height,0,0,cv.width,c.height);if(i)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",.88),"JPEG",m,m,w,c.height/k)}
+    return pdf.output("blob")}finally{box.remove()}};
+J.act("itrDrive",async()=>{if(!J.itrCan())return;if(!J.driveReady?.()){const ok=await J.driveConnect?.();if(!ok)return}const U=J.ui("itr",{});const name=J.itrPdfName(U.fy||fyOf(today()).start,today());
+  J.busy.start("Saving to Google Drive",3,"steps");try{const blob=await J.itrPdf();J.busy.tick();const id=await J.driveUploadPath(blob,name,"application/pdf",["JCGG ITR"]);J.busy.tick();const fid=await J.driveDirId(["JCGG ITR"]);const f=await J.driveInfo(fid);J.busy.tick();
+    const others=(f.permissions||[]).filter(p=>p.role!=="owner");toast(name+" saved to JCGG ITR · "+(others.length||f.shared?"folder is SHARED — check it":"folder shared with nobody"));U.lastDrive={name,id,at:Date.now(),shared:!!(others.length||f.shared)}}
+  catch(e){toast("Not saved: "+e.message)}finally{J.busy.end();J.render()}});
 const base=J.itrReport;J.itrReport=()=>`<div id="itr-wrap">${base()}</div>`;
 
 // ---- one-page guide (Manual) ----
 J.itrGuide=()=>`<h2 style="margin-top:0">How The ITR Report Works</h2><div class="tbl-wrap"><table class="man1"><thead><tr><th style="width:50%">You Do</th><th>The App Does By Itself</th></tr></thead><tbody><tr><td><ul>
  <li>Open Accounts → Reports → Tax → ITR heads and pick the tax year.</li><li>Open Ledger mapping once and correct any head that is wrong; the choice stays for every year.</li>
- <li>Clear the list under Missing Or To Check (Suspense, To review, opening stock, stock valuation, asset register).</li><li>Export CSV or Print and give it to the CA, who files the return.</li></ul></td><td><ul>
+ <li>Clear the list under Missing Or To Check (Suspense, To review, opening stock, stock valuation, asset register).</li><li>Export CSV, Print, or Save to Drive (a PDF named by tax year and date in the private JCGG ITR folder of the app's Drive; every save adds a copy) and give it to the CA, who files the return.</li></ul></td><td><ul>
  <li>Reads the JCGG and MKJ books together as one sole proprietorship; Personal (Family) ledgers stay out.</li><li>Puts every ledger under an ITR head from its kind, category and name.</li>
  <li>Builds the P&amp;L, Schedule BP, Schedule DEP (from Fixed Assets), section 58 receipts by mode, Schedule OS, the capital account (Manoj Joshi — Capital types Cash in, Online in, Cash out) and the balance sheet.</li>
  <li>Lists cash payments over ₹10,000 to one person in a day.</li><li>Posts nothing.</li></ul></td></tr></tbody></table></div>
  <div class="tbl-wrap" style="margin-top:8px"><table class="man1"><thead><tr><th>Head</th><th>Comes From</th></tr></thead><tbody>
  <tr><td>Revenue</td><td>Income ledgers: restaurant sales, commission (AP / LIC), tips</td></tr><tr><td>Expenses</td><td>Expense ledgers by category › sub-category; purchases shown gross with opening and closing stock</td></tr>
- <tr><td>Depreciation</td><td>Fixed Assets register: books SLM, tax WDV block rates</td></tr><tr><td>Other sources</td><td>Interest and dividend ledgers</td></tr><tr><td>Drawings</td><td>Manoj Joshi — Capital (Cash out) and MKJ personal / household heads</td></tr>
+ <tr><td>Depreciation</td><td>Fixed Assets register: books SLM, tax WDV block rates</td></tr><tr><td>Other sources</td><td>Interest and dividend ledgers</td></tr><tr><td>Shares</td><td>SSJ S1MU033 ledger and trade book: intraday (speculative), STCG, LTCG, trading charges, margin interest, demat charges</td></tr><tr><td>Commission and TDS</td><td>SSJ S1MY ledger: SSJ Commission (Referrals), TDS Receivable (tax credit), exchange subscriptions and trading licence</td></tr><tr><td>Drawings</td><td>Manoj Joshi — Capital (Cash out) and MKJ personal / household heads</td></tr>
  <tr><td>Balance sheet</td><td>Cash, bank, wallets, cards, vendors, customers, staff, loans, deposits, stock, assets, investments, Suspense</td></tr></tbody></table></div>
  <p class="hint">A working summary for the CA, not a filed return. Who sees it: the Super Admin and logins given the MKJ division.</p>`;
 J._itr={compute,dflt,H};

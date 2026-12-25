@@ -108,7 +108,7 @@ const dirCache={};
 async function dir(path){const m=meta();const key=path.join("/");const known=dirCache[key]||m.dirs?.[key];if(known){if(dirCache[key])return known;try{const f=await api("drive/v3/files/"+known+"?fields=id,trashed");if(f&&!f.trashed){dirCache[key]=known;return known}}catch(e){if(/expired|connected/.test(e.message))throw e}}
   const parent=path.length>1?await dir(path.slice(0,-1)):null;
   const f=await api("drive/v3/files?fields=id",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:path.at(-1),mimeType:"application/vnd.google-apps.folder",...(parent?{parents:[parent]}:{})})});
-  dirCache[key]=f.id;const m2=meta();await J.store.put("meta",{...m2,id:"driveSync",dirs:{...(m2.dirs||{}),[key]:f.id},...(path.length===1?{rootId:f.id}:{})});return f.id}
+  dirCache[key]=f.id;const m2=meta();await J.store.put("meta",{...m2,id:"driveSync",dirs:{...(m2.dirs||{}),[key]:f.id},...(path.length===1&&path[0]===ROOT?{rootId:f.id}:{})});return f.id}
 const ROOT="JCGG Suite";
 async function putJson(id,name,folder,body){const b="jcgg"+uid();const metaPart=id?{name}:{name,parents:[folder],mimeType:"application/json"};
   const data=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metaPart)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
@@ -151,6 +151,9 @@ J.driveLive=()=>({waiting:Q.length,at:liveAt});
 // ---- files on Drive: one folder per module ----
 const modFolder=()=>{const r=S.route?.mod||"other";return (J.MODS||[]).find(m=>m.id===r)?.label||r.charAt(0).toUpperCase()+r.slice(1)};
 J.driveFolderFor=modFolder;
+/* a file into any folder path of the app's Drive account (folders made by the app, so the drive.file scope reaches them); info reads its sharing */
+J.driveUploadPath=(blob,name,type,path)=>upload(blob,name,type,path);J.driveDirId=path=>dir(path);
+J.driveInfo=id=>api("drive/v3/files/"+id+"?fields=id,name,shared,webViewLink,permissions(role,type,emailAddress)");
 const dataUrlBlob=(url,type)=>{const b=atob(url.split(",")[1]);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type})};
 async function upload(blob,name,type,folderPath,onStep){const parent=await dir(folderPath);onStep&&onStep(1,2);
   const r=await raw("upload/drive/v3/files?uploadType=resumable&fields=id",{method:"POST",headers:{"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":type,"X-Upload-Content-Length":String(blob.size)},body:JSON.stringify({name,parents:[parent],mimeType:type})});
