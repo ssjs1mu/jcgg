@@ -94,7 +94,7 @@ function smartParty(r,target){const p=r.party;if(!p)return null;const d=str(r.de
   if(p.short&&p.name&&(p.vpa||p.acNo))return {a:"make:suspense:"+titleCase(p.name)+" · "+(p.vpa||"a/c "+p.acNo),by:"new party ledger (to classify)"};
   if(p.name&&p.name.length>=3&&!/^(upiintent|payviarazorpay)$/i.test(p.name))return {a:"make:suspense:"+titleCase(p.name),by:"new party ledger (to classify)"};return null}
 // the narration / payee account number is one of your own bank ledgers → this line is a transfer between your banks
-function otherBank(r,target){const hay=(r.party?.acNo||"")+" "+str(r.desc)+" "+(r.party?.remark||"");const runs=(hay.match(/\d{6,}/g)||[]);if(!runs.length)return null;
+function otherBank(r,target){const own=J.ownUpiBank?.(str(r.desc),r.party?.vpa,target);if(own)return J.get("accounts",own);const hay=(r.party?.acNo||"")+" "+str(r.desc)+" "+(r.party?.remark||"");const runs=(hay.match(/\d{6,}/g)||[]);if(!runs.length)return null;
   return J.accsOf(["bank"]).find(a=>{if(a.id===target)return false;const ac=String(a.bankAc||"").replace(/\D/g,"");return ac.length>=6&&runs.some(x=>ac===x||(x.length>=8&&(ac.endsWith(x)||x.endsWith(ac)))||(x.length>=ac.length&&x.endsWith(ac.slice(-Math.min(ac.length,9)))))})||null}
 function stmtPrep(r,o,kinds){const d=asDate(r.date);if(!d)return r.skip=1;if(d<J.settings().startMonth+"-01")r.err.push("before book start");
   let out=0,inn=0;if(r._m.out||r._m.inn){out=Math.abs(asNum(r.out))||0;inn=Math.abs(asNum(r.inn))||0}
@@ -107,12 +107,12 @@ function stmtPrep(r,o,kinds){const d=asDate(r.date);if(!d)return r.skip=1;if(d<J
 // A hand entry made from Cash for the same person and amount is offered to be moved onto this bank instead of adding a second entry.
 function markDups(recs){const used=new Set();for(const r of recs){if(r.err.length||r.skip)continue;const side=r.out?"cr":"dr",amt=r.out||r.inn;const txt=str(r.desc)+" "+(r.party?.name||"")+" "+(r.party?.remark||"");
   const who=v=>{if(v.f?.reg)return true;const s=J.bankShape?.(v.lines);if(!s)return false;return J.get("accounts",r.counter)?J.bankSameParty(s.others,[r.counter],txt):J.bankTextHit(s.others,txt)};
-  const cand=(J.D.post.get(r.target)||[]).filter(p=>!used.has(p.v.id)&&!(p.v.imp&&p.v.imp===r._imp)&&Math.abs((side==="cr"?p.cr:p.dr)-amt)<0.005&&Math.abs(daysBetween(p.date,r.d))<=5)
+  const cand=(J.D.post.get(r.target)||[]).filter(p=>!used.has(p.v.id)&&!J.lineTaken?.(p.v,r.target,r.d,txt)&&!(p.v.imp&&p.v.imp===r._imp)&&Math.abs((side==="cr"?p.cr:p.dr)-amt)<0.005&&Math.abs(daysBetween(p.date,r.d))<=5)
     .map(p=>({p,who:who(p.v),gap:Math.abs(daysBetween(p.date,r.d))})).filter(x=>x.who||x.gap<=2).sort((a,b)=>(b.who-a.who)||a.gap-b.gap);
   const hit=cand[0]?.p;r.dup=null;r.dupId=null;r.relink=null;r.pairV=null;
   if(hit){used.add(hit.v.id);r.dup=hit.v.no;r.dupId=hit.v.id;if(r.inc===undefined)r.inc=false;continue}
   // the other bank's statement already booked this as a bank-to-bank transfer
-  const xt=J.xferTwin?.(r.target,r.out?"out":"in",amt,r.d,r._imp,used);
+  const xt=J.xferTwin?.(r.target,r.out?"out":"in",amt,r.d,r._imp,used,txt);
   if(xt){used.add(xt.id);r.dup=xt.no;r.dupId=xt.id;if(r.inc===undefined)r.inc=false;continue}
   // the other bank's line was booked as capital / a party / a staff ledger, but both narrations carry the same UPI / NEFT reference number:
   // it is the same money moving between your two banks, so the earlier entry becomes ONE transfer (contra) instead of a second entry
@@ -153,13 +153,15 @@ async function stmtCommit(recs,o,log){const susp=async()=>J.sysAcc("suspense")?.
     // the statement is the actual record: its details OVERWRITE the hand entry (what was typed is kept under bank.was for audit)
     const sameMonth=r.d&&v.date&&r.d.slice(0,7)===v.date.slice(0,7);
     await J.store.patch("vouchers",v.id,{...(o.clear!==false?{rec:{...(v.rec||{}),[r.target]:r.d}}:{}),narr:tag.slice(0,200),lines:v.lines.map(l=>({...l,n:tag.slice(0,200)})),...(sameMonth&&r.d!==v.date?{date:r.d}:{}),bank:{...bankInfo(r),desc:str(r.desc),amount:r.out||r.inn,balance:bal?+bal:null,party:{mode:pt.mode||"",utr:pt.utr||"",name:pt.name||"",bank:pt.ifscBank||pt.bank||"",vpa:pt.vpa||""},stmtFile:U.file||"",was:{narr:v.narr||"",date:v.date,ref:v.ref||""}},...(str(r.ref)?{ref:str(r.ref)}:{})});log.note("overwrote "+v.no+" with the statement details")}
+  // a booked transfer answers one statement line only: those matched above or in this run are not offered again
+  const took=new Set((ui().recs||[]).filter(r=>r.dupId&&r.inc===false||r.pairV).map(r=>r.dupId||r.pairV));
   for(const r of recs){if(r.inc===false){log.tick();continue}
     if(r.pairV){const v=J.get("vouchers",r.pairV);const s=v&&J.bankShape(v.lines);if(s&&!v.bank?.from){const susp_=new Set(s.others);const lines=v.lines.map(l=>susp_.has(l.a)?{...l,a:r.target}:l);const rec={...(v.rec||{})};if(o.clear!==false)rec[r.target]=r.d;
       const from=r.out?r.target:s.acc,to=r.out?s.acc:r.target;
       await J.postVoucher({...v,id:v.id,type:"contra",party:"",lines,rec,f:{from,to,amount:String(r.out||r.inn)},narr:str(r.desc).slice(0,160)});log.note(v.no+" is now a transfer between the two banks");log.tick();continue}}
     {const amt=r.out||r.inn;const cK=J.get("accounts",r.counter)?.kind;const loose=!r.counter||r.counter==="suspense"||/^make:suspense:/.test(r.counter)||cK==="suspense"||J.MONEY.includes(cK);
-      const xt=loose&&!r.forceDup&&J.xferTwin?.(r.target,r.out?"out":"in",amt,r.d,log.id);
-      if(xt){await J.store.patch("vouchers",xt.id,{rec:{...(xt.rec||{}),...(o.clear!==false?{[r.target]:r.d}:{})}});log.note("skipped — already booked as transfer "+xt.no);log.tick();continue}}
+      const xt=loose&&!r.forceDup&&J.xferTwin?.(r.target,r.out?"out":"in",amt,r.d,log.id,took,str(r.desc));
+      if(xt){took.add(xt.id);await J.store.patch("vouchers",xt.id,{rec:{...(xt.rec||{}),...(o.clear!==false?{[r.target]:r.d}:{})}});log.note("skipped — already booked as transfer "+xt.no);log.tick();continue}}
     if(r.relink){const v=J.get("vouchers",r.relink);const s=v&&J.bankShape(v.lines);if(s){const lines=v.lines.map(l=>l.a===s.acc?{...l,a:r.target}:l);const rec={...(v.rec||{})};delete rec[s.acc];if(o.clear!==false)rec[r.target]=r.d;
       await J.postVoucher({...v,id:v.id,lines,rec,ref:v.ref||str(r.ref),bank:{...bankInfo(r),movedFrom:s.acc}});log.note(v.no+" moved to the bank");log.tick();continue}}
     {const amt=r.out||r.inn,nar=str(r.desc).slice(0,200);const twin=(J.D.post.get(r.target)||[]).find(p=>p.v.imp&&p.v.imp!==log.id&&p.date===r.d&&(r.out?p.cr:p.dr)===amt&&(p.v.narr===nar||p.v.bank?.narr===nar));if(twin&&!r.forceDup){log.note("skipped a line already imported ("+twin.v.no+")");log.tick();continue}}

@@ -64,7 +64,15 @@ J.postVoucher=async spec=>{
 function xfer(v){const L=arr(v.lines);if(L.length!==2||!L.every(l=>isMon(l.a)))return null;const d=L.find(l=>+l.dr>0),c=L.find(l=>+l.cr>0);if(!d||!c||d.a===c.a)return null;return {from:c.a,to:d.a,amt:r2(+d.dr)}}
 J.bankXfer=xfer;
 // an existing transfer that touches ledger `acc` on the given side ("out" = money left it) for this amount near this date
-J.xferTwin=(acc,side,amt,date,impId,skip)=>J.all("vouchers").map(v=>({v,x:xfer(v)})).filter(({v,x})=>x&&(!skip||!skip.has(v.id))&&(!impId||v.imp!==impId)&&(side==="out"?x.from:x.to)===acc&&Math.abs(x.amt-amt)<0.01&&days(v.date,date)<=5)
+// Is this imported entry already the record of ANOTHER line of the same bank? (ticked there on a different date, with a different bank reference number.)
+// Two transfers of the same amount a few days apart are two entries, so the second line must never be matched to the first entry.
+const refs=x=>(String(x||"").match(/\d{9,}/g)||[]);
+J.lineTaken=(v,acc,date,txt)=>{const t=v.rec?.[acc];if(!v.imp||typeof t!=="string"||t===date)return false;const a=refs(v.narr+" "+(v.bank?.narr||"")+" "+(v.ref||"")),b=refs(txt);return a.length>0&&b.length>0&&!a.some(x=>b.includes(x))};
+// the sender / payee UPI id is one of your own banks' (and the bank code in the narration, if any, agrees) → that bank's id
+J.ownUpiBank=(txt,vpa,target)=>{const k=String(vpa||"").toLowerCase();if(!k)return null;const L=J.accsOf(["bank"]).filter(a=>String(a.upi||"").toLowerCase()===k);if(L.length!==1||L[0].id===target)return null;
+  const codes=new Set(J.accsOf(["bank"]).map(a=>String(a.ifsc||"").slice(0,4).toUpperCase()).filter(Boolean));const own=String(L[0].ifsc||"").slice(0,4).toUpperCase();
+  const seen=String(txt||"").split("/").map(x=>(x.trim().match(/^([A-Z]{4})(?:0[A-Z0-9]{6})?$/)||[])[1]).filter(c=>codes.has(c));return own&&seen.length&&!seen.includes(own)?null:L[0].id};
+J.xferTwin=(acc,side,amt,date,impId,skip,txt)=>J.all("vouchers").map(v=>({v,x:xfer(v)})).filter(({v,x})=>x&&(!skip||!skip.has(v.id))&&!J.lineTaken(v,acc,date,txt)&&(!impId||v.imp!==impId)&&(side==="out"?x.from:x.to)===acc&&Math.abs(x.amt-amt)<0.01&&days(v.date,date)<=5)
   .sort((a,b)=>days(a.v.date,date)-days(b.v.date,date))[0]?.v||null;
 J.findDups=()=>{const vs=J.all("vouchers");const imp=vs.filter(v=>v.imp);const out={twice:[],pairs:[],xfer:[]};
   {const T=vs.map(v=>({v,x:xfer(v)})).filter(t=>t.x).sort((a,b)=>(a.v.imp?1:0)-(b.v.imp?1:0)||(a.v.createdAt||0)-(b.v.createdAt||0)||String(a.v.no).localeCompare(String(b.v.no)));const u=new Set();

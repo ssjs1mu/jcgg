@@ -5,8 +5,10 @@
 const J=window.J,{esc,toast,fmtDate}=J;const inr=x=>"₹"+Number(x).toLocaleString("en-IN",{maximumFractionDigits:2});
 const SKIP=/^(ppsale|skh|skc|salm|bill-|aggc)/;
 const ok=()=>new Set((J.get("meta","dupok")?.list)||[]);
+// lines of one uploaded statement with different narrations are separate real lines (two ATM withdrawals in a day, CGST and SGST of a charge, dividends of two companies)
+const realLines=a=>!!a[0].imp&&a.every(v=>v.imp===a[0].imp)&&new Set(a.map(v=>v.narr||"")).size===a.length;
 J.dupGroups=(all)=>{const g={},okk=ok();for(const v of J.all("vouchers")){if(SKIP.test(v.id))continue;const amt=J.vAmount(v);if(!(amt>0))continue;(g[[v.date,amt,v.party||"",v.ref||"",v.type,(v.lines||[]).map(l=>l.a+(+l.dr?"d":"c")).sort().join(",")].join("~")]??=[]).push(v)}
-  return Object.entries(g).filter(([k,a])=>a.length>1&&(all||!okk.has(k))).map(([k,a])=>({key:k,list:a.sort((x,y)=>String(x.no).localeCompare(String(y.no)))})).sort((a,b)=>a.list[0].date<b.list[0].date?-1:1)};
+  return Object.entries(g).filter(([k,a])=>a.length>1&&!realLines(a)&&(all||!okk.has(k))).map(([k,a])=>({key:k,list:a.sort((x,y)=>String(x.no).localeCompare(String(y.no)))})).sort((a,b)=>a.list[0].date<b.list[0].date?-1:1)};
 const nm=id=>J.get("accounts",id)?.name||"?";
 const side=(v,k)=>[...new Set((v.lines||[]).filter(l=>+l[k]>0).map(l=>nm(l.a)))].join(", ");
 const open=()=>{const gs=J.dupGroups();const linked=new Set(J.all("moves").map(m=>m.vid).filter(Boolean));
