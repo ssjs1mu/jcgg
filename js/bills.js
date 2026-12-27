@@ -150,6 +150,12 @@ async function saveAll(){const todo=STG.bills.filter(b=>!b.err&&!b.dup&&(b.lines
   // wait until every saved bill is back from the database, so bills of one order are matched together
   const ids=todo.map(b=>"bill-"+(b.invNo||"").replace(/[^\w-]/g,""));for(let i=0;i<40&&!ids.every(id=>J.get("bills",id));i++)await new Promise(r=>setTimeout(r,250));
   try{await J.billsReconcile()}finally{J.busy.end()}J.go("inventory","bills")}
+/* For the office PC robot: saves a bill only when nothing about it is in doubt (read fully, total agrees, not in the app, no line without a category); otherwise says why and saves nothing. */
+J.billAuto=async f=>{const its=await pdfItems(f);const pod=window.POD?.read(rowsOf(its).map(r=>r.text).join("\n"));if(pod){const s=await J.podSave(pod,f);return [{st:/attached|kept/.test(s)?"saved":"check",no:pod.order,why:"Digital POD "+s,total:pod.total}]}
+  const out=[];for(const b of [].concat(J.parseBill(its,"auto"))){b.file=f;b.fileName=f.name;b.div=b.div||defDiv(b);const R={no:b.invNo||"",vendor:b.vendorName||"",date:b.date||"",total:b.total||0};out.push(R);if(b.invNo&&J.all("bills").some(x=>x.invNo===b.invNo)){R.st="have";continue}
+    b.lines.forEach(l=>l.map=mapLine(l,false));b.charges.forEach(l=>l.map=mapLine(l,true));const why=[...(b.warnings||[])];if(!b.invNo)why.push("bill number not read");if(!b.date)why.push("date not read");if(!b.vendorName)why.push("supplier not recognised");if(b.div==="jcgg"&&b.lines.some(l=>l.map.kind==="stock"&&l.map.item==="new"&&(!l.map.cat||l.map.cat==="Other")))why.push("an item has no sure category");
+    if(why.length){R.st="check";R.why=why.join("; ");continue}NEWN=[];await saveBill(b);R.st="saved";R.items=NEWN.slice()}
+  if(out.some(r=>r.st==="saved")){for(let i=0;i<40&&!out.filter(r=>r.st==="saved").every(r=>J.get("bills","bill-"+r.no.replace(/[^\w-]/g,"")));i++)await new Promise(r=>setTimeout(r,250));try{await J.billsReconcile()}catch(e){console.warn("reconcile",e)}}return out};
 // ---- JCGG / Personal: a bill belongs to one division. Personal bills post to ledgers marked Personal (vendor "<Supplier> (Personal)", expense "Personal Shopping · <category>")
 //      and add no stock; JCGG bills post to Kitchen Purchases / expense heads and add stock. The switch on each bill moves it between the two.
 async function ledgerIn(name,kind,div,sys){const ex=J.allRaw("accounts").find(a=>a.kind===kind&&a.name.toLowerCase()===name.toLowerCase());const id=ex?ex.id:await J.ensureAcc(name,kind,sys);
