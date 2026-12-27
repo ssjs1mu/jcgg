@@ -93,6 +93,7 @@ function dflt(a,bal){const k=a.kind,div=J.divOf(a),cat=low(a.kind==="expense"?(J
   return bal>=0?"a_oca":"l_oth"}
 const mapDoc=()=>J.get("meta","itrmap")?.m||{};
 const headOf=(a,bal)=>{const m=mapDoc()[a.id];return H[m]?m:dflt(a,bal)};
+J.itrHeadName=a=>H[headOf(a,J.balanceOf(a.id))]?.[1]||"";
 J.itrCan=()=>{try{return J.myRole()==="Super Admin"||J.divsSeen().has("mkj")}catch(e){return false}};
 
 
