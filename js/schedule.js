@@ -42,9 +42,9 @@ const bar=()=>{const L=D?list():null;return `<div class="sc-bar"><span><b>${esc(
 const inner=()=>bar()+table();
 const html=()=>`<div class="sc-box">${inner()}</div>`;
 /* ---- badge: left bar on the desktop, top line on the phone ---- */
-function badge(){const old=[...document.querySelectorAll(".sc-badge")];if(!S.ready||!sa()){old.forEach(b=>b.remove());return}
+function badge(){const old=[...document.querySelectorAll(".sc-badge:not(.st-badge)")];if(!S.ready||!sa()){old.forEach(b=>b.remove());return}
   const L=D?list():null;const h=`<span>⏰ Schedules</span>${L?.next?`<small>${esc(L.next.t)}</small>`:""}${L?.you?`<i>${L.you}</i>`:""}`;const tip=L?.next?`Next: ${L.next.t} ${L.next.name}${L.you?` · ${L.you} still need you today`:""}`:"All schedules";
-  for(const [host,after,cls] of [[document.querySelector(".rail"),".brand","sc-badge"],[document.querySelector(".mtop"),"",'sc-badge sc-m']]){if(!host)continue;let b=host.querySelector(".sc-badge");
+  for(const [host,after,cls] of [[document.querySelector(".rail"),".brand","sc-badge"],[document.querySelector(".mtop"),"",'sc-badge sc-m']]){if(!host)continue;let b=host.querySelector(".sc-badge:not(.st-badge)"); /* the Store Alerts badge (storeapp.js) shares the look, not the button */
     if(!b){b=document.createElement("button");b.type="button";b.className=cls;b.dataset.a="schedOpen";const a=after&&host.querySelector(after);a?a.after(b):host.appendChild(b)}
     if(b._h!==h){b.innerHTML=h;b._h=h}b.title=tip;b.setAttribute("aria-label",tip)}}
 function paint(){badge();document.querySelectorAll(".sc-box").forEach(b=>{if(b.contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;const w=b.querySelector(".tbl-wrap"),x=w?.scrollLeft||0;b.innerHTML=inner();const n=b.querySelector(".tbl-wrap");if(n)n.scrollLeft=x})}

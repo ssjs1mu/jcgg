@@ -856,3 +856,13 @@ tr.wk-done td{opacity:.55;text-decoration:line-through}tr.wk-done td:first-child
 .gs-r .btn.small{padding:2px 7px}
 .gs-empty,.gs-nl{padding:10px;color:var(--ink-3,#667);font-size:12.5px}.gs-nl{border-top:1px solid var(--rule);padding:8px}
 .gs-more{display:block;padding:4px 10px 6px;font-size:12px}
+/* Holiday Calendar (js/holcal.js) */
+.hc{display:flex;flex-direction:column;gap:10px}.hc-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;font-size:13px}.hc-bar select{width:auto}.hc-ys{display:flex;gap:5px}.hc-lg{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto;font-size:12px}
+.hc u{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;text-decoration:none}u.hc-m{background:#c2410c}u.hc-l{background:#fde68a;border:1px solid #b45309}u.hc-n{background:#1d4ed8}u.hc-s{background:#15803d}
+.hc-lp{margin:0}.hc-lp td{white-space:nowrap}.hc-lp td:nth-child(5){white-space:normal;min-width:140px}.hc-lp tr.hc-past td{color:#6b7280;background:#eceef2}
+.hc-y{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.hc-mo{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px 10px}.hc-mo h3{margin:0 0 6px;font-size:14px}
+.hc-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12.5px}.hc-g b{font-size:11px;color:var(--ink-3);font-weight:600}
+.hc-d{position:relative;padding:3px 0 8px;border-radius:5px}.hc-w{background:color-mix(in srgb,var(--ink-3) 14%,transparent)}.hc-d.hc-l{background:#fde68a;color:#1b2230;border-radius:0}.hc-d.hc-m{background:#c2410c;color:#fff;font-weight:700}.hc-d.hc-t{outline:2px solid #1d4ed8;outline-offset:-1px}
+.hc-d em{position:absolute;left:0;right:0;bottom:2px;display:flex;justify-content:center;gap:2px}.hc-d em u{width:5px;height:5px;margin:0;box-shadow:0 0 0 1px #fff}
+.hc-mo table{width:100%;margin-top:6px;font-size:12px}.hc-mo td{padding:2px 4px 2px 0;border:0;border-top:1px solid var(--rule);vertical-align:top}.hc-mo td:first-child{white-space:nowrap;font-weight:600}.hc-mo td:last-child{white-space:nowrap;text-align:right}
+@media(max-width:860px){.hc-lg{margin-left:0}}
