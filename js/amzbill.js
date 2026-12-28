@@ -24,7 +24,7 @@ function parseSeg(R){const b={lines:[],charges:[],warnings:[],docType:"Tax invoi
   b.orderNo=hasOpt(/Order Number:\s*([\d-]+)/);b.invNo=hasOpt(/Invoice Number\s*:\s*([A-Z0-9-]+)/);
   b.date=isoDate(hasOpt(/Invoice Date\s*:\s*([\d./-]+)/))||isoDate(hasOpt(/Order Date:\s*([\d./-]+)/));b.orderDate=isoDate(hasOpt(/Order Date:\s*([\d./-]+)/));
   const hi=R.findIndex(r=>/^(Sl\.?|Sl\. No)\b/.test(r.text)&&/Unit|Net|Tax/.test(r.text)),ti=R.findIndex(r=>/^TOTAL:/i.test(r.text));
-  const body=R.slice(hi<0?0:hi+1,ti<0?R.length:ti).filter(r=>!/^(Description\b|No\b|Sl\.|Tax Invoice\/Bill|\(Original|Signature valid|Digitally signed|Date:|Reason:|\*?\s*$|Page \d|Please note|\*ASSPL|Customers desirous|Whether tax|Regd|Telephone|Fax|Email|Amazon Seller Services|Amount in Words|For |Authorized)/i.test(r.text)&&!/^Unit Price/i.test(r.text));
+  const body=R.slice(hi<0?0:hi+1,ti<0?R.length:ti).filter(r=>!/^(Description\b|No\b|Sl\.|Tax Invoice\/Bill|\(Original|Signature valid|Digitally signed|Date:|Reason:|\*?\s*$|Page \d|Please note|\*ASSPL|Customers desirous|Whether tax|Regd|Telephone|Fax|Email|Amazon Seller Services|Amount in Words|For .*:\s*$|Authorized)/i.test(r.text)&&!/^Unit Price/i.test(r.text));
   const NUM=[],DESC=[];
   for(const r of body){const fee=/Marketplace Fees/i.test(r.text);const right=r.t.filter(t=>fee?t.x>=100:t.x>=295).map(t=>t.s).join(" ");const left=r.t.filter(t=>t.x>=55&&t.x<(fee?100:295)&&!/^HSN:/i.test(t.s)&&!/^-?₹/.test(t.s)).map(t=>t.s).join(" ").trim();
     const A=[...right.matchAll(/(-?)₹\s*([\d,]+\.\d{2})/g)];const isNum=A.length>=3&&/\d%/.test(right+" "+r.text);
@@ -43,6 +43,7 @@ function parseSeg(R){const b={lines:[],charges:[],warnings:[],docType:"Tax invoi
   const tl=R[ti];const tn=tl?[...tl.text.matchAll(/₹\s*([\d,]+\.\d{2})/g)].map(m=>N(m[1])):[];b.total=tn.at(-1)||r2([...b.lines,...b.charges].reduce((s,l)=>s+l.total,0));b.taxable=r2(b.total-(tn.length>1?tn.at(-2):0));
   const pi=R.findIndex(r=>/Mode of Payment/i.test(r.text));if(pi>=0){const nx=R.slice(pi+1,pi+3).flatMap(r=>r.t.map(t=>t.s));const pm=nx.join(" ").match(/\b(UPI|GiftCard|AmazonCredit|Credit Card|Debit Card|Pay on Delivery|COD|Net ?Banking|Amazon Pay[\w ]*|EMI|Wallet|Credit|Debit)\b/i);b.payMode=pm?pm[1]:"";b.payRef=pm?nx[0]||"":""}
   const sum=r2([...b.lines,...b.charges].reduce((s,l)=>s+l.total,0));if(Math.abs(sum-b.total)>1)b.warnings.push(`Lines add up to ${sum.toFixed(2)} but the bill total is ${b.total.toFixed(2)} — check the lines.`);
+  b.free=b.total<0.005&&/replacement issued free of cost/i.test(txt);
   if(!b.lines.length&&!b.charges.length)b.warnings.push("No item lines could be read from this Amazon invoice. Enter them by hand.");
   return b}
 // → one bill per invoice in the file

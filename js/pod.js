@@ -2,7 +2,8 @@
    invoices of the same order, and remembered in meta/pods, so an order whose POD is in is not asked for again. Pure helpers are tested in tests/pod.test.js. */
 (()=>{
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-function read(text,forced){const t=String(text||"");const is=/challan verified by|purpose of the movement of goods|proof of delivery|delivery challan/i.test(t);if(!is&&!forced)return null;
+function read(text,forced){const t=String(text||"");const inv=/invoice number/i.test(t)&&/\b(tax invoice|bill of supply)\b/i.test(t);   /* Hyperpure's invoices mention the "delivery challan" in their declaration: they are bills (28 Dec 2026) */
+  const is=/challan verified by|purpose of the movement of goods|proof of delivery/i.test(t)||(!inv&&/delivery challan/i.test(t));if(!is&&!forced)return null;
   const order=(t.match(/\b([A-Z0-9]+-OR-\d+)\b/)||[])[1]||"";let total=0;for(const l of t.split("\n")){const m=l.trim().match(/^Total\s+([\d.,\s]+)$/i);if(m){const n=m[1].trim().split(/\s+/).map(x=>+x.replace(/,/g,""));total=n[n.length-1]||0}}
   const d=t.match(/\((\d{1,2}) ([A-Za-z]{3})[a-z]* ['‘’`]?(\d{2,4}) at/);const date=d&&MON[d[2].toLowerCase()]?`${d[3].length===2?"20"+d[3]:d[3]}-${String(MON[d[2].toLowerCase()]).padStart(2,"0")}-${d[1].padStart(2,"0")}`:"";
   return {order,total:r2(total),date}}

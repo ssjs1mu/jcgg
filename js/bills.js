@@ -151,8 +151,27 @@ async function saveAll(){const todo=STG.bills.filter(b=>!b.err&&!b.dup&&(b.lines
   const ids=todo.map(b=>"bill-"+(b.invNo||"").replace(/[^\w-]/g,""));for(let i=0;i<40&&!ids.every(id=>J.get("bills",id));i++)await new Promise(r=>setTimeout(r,250));
   try{await J.billsReconcile()}finally{J.busy.end()}J.go("inventory","bills")}
 /* For the office PC robot: saves a bill only when nothing about it is in doubt (read fully, total agrees, not in the app, no line without a category); otherwise says why and saves nothing. */
-J.billAuto=async f=>{const its=await pdfItems(f);const pod=window.POD?.read(rowsOf(its).map(r=>r.text).join("\n"));if(pod){const s=await J.podSave(pod,f);return [{st:/attached|kept/.test(s)?"saved":"check",no:pod.order,why:"Digital POD "+s,total:pod.total}]}
-  const out=[];for(const b of [].concat(J.parseBill(its,"auto"))){b.file=f;b.fileName=f.name;b.div=b.div||defDiv(b);const R={no:b.invNo||"",vendor:b.vendorName||"",date:b.date||"",total:b.total||0};out.push(R);if(b.invNo&&J.all("bills").some(x=>x.invNo===b.invNo)){R.st="have";continue}
+/* Hyperpure credit note (goods billed but not delivered): Dr supplier / Cr the item's ledger, the quantity leaves the stock, the PDF stays with the entry and
+   the bill remembers it in cn[]. applyTo (the order whose payment it was taken off) is not on the paper, so it stays empty. */
+function readCN(R){const all=R.map(r=>r.text).join("\n");if(!/credit note no/i.test(all)||!/hyperpure/i.test(all))return null;
+  const inv=(all.match(/\bZ[A-Z]{4}\d\d-\d{8}\b/)||[])[0]||"",no=(all.match(/\bZ[A-Z]{4}\d\d-C-\d+\b/)||[])[0]||"",dm=all.match(/\b(\d{2})-(\d{2})-(\d{4})\b/);
+  const a=R.findIndex(r=>/^Sr No/i.test(r.text)),z=R.findIndex((r,i)=>i>a&&/^Total\b/i.test(r.text)),lines=[];
+  for(const r of R.slice(a+1,z)){const t=r.t.map(x=>x.s);if(!/^\d{4,}$/.test(t[0])||t.length<8)continue;const n=t.slice(2).filter(x=>/^[\d,.]+$/.test(x)).map(N);/* GST rate, delivered, credited, unit price, tax, amount */
+    const k=n.slice(-6);if(k.length===6)lines.push({desc:t[1],qty:k[2],price:k[3],total:k[5]})}
+  const tr=(R[z]?.text.match(/[\d,.]+/g)||[]).map(N);return {inv,no,date:dm?`${dm[3]}-${dm[2]}-${dm[1]}`:"",lines,total:tr.at(-1)||0}}
+async function saveCN(c,f){const R={no:c.no,vendor:"Hyperpure credit note",date:c.date,total:c.total},bad=why=>({...R,st:"check",why});const sum=r2(c.lines.reduce((s,l)=>s+l.total,0));
+  if(!c.no||!c.inv||!c.date||!c.lines.length||Math.abs(sum-c.total)>0.5)return bad("credit note could not be read fully");
+  const b=J.all("bills").find(x=>x.invNo===c.inv);if((b?.cn||[]).some(x=>x.no===c.no)||J.all("vouchers").some(v=>v.ref===c.no))return {...R,st:"have"};
+  if(!b)return bad("credit note against "+c.inv+", which is not in the app yet");
+  const id=String(c.no).replace(/[^\w-]/g,""),out=[];for(const l of c.lines){const i=(b.lines||[]).findIndex(x=>x.desc===l.desc),bl=b.lines?.[i],s=(b.stock||[]).find(x=>x.item===bl?.map?.item)||(b.stock||[]).find(x=>Math.abs(x.qty*x.rate-(bl?.total||-1))<0.02);
+    if(!bl||!s||l.total>bl.total+0.5)return bad("the credited item is not on bill "+c.inv+": "+l.desc);const q=r3(s.qty*l.total/bl.total);const mb=(J.get("moves",b.moveId)?.lines||[]).find(x=>x.item===s.item)?.batch;out.push({item:s.item,qty:q,rate:r2(l.total/q),gst:0,...(mb?{batch:mb}:{})})}
+  let file=null;try{file=await J.fileSave(f,"files")}catch(e){console.warn("credit note file",e)}const dr=await stockDr(out,c.total);
+  const v=await J.postVoucher({newId:"v-cn-"+id,type:"debitnote",date:c.date,lines:[{a:b.vendor,dr:c.total,cr:0},...dr.map(l=>({...l,dr:0,cr:l.dr}))],party:b.vendor,ref:c.no,narr:`Credit note ${c.no} against ${c.inv} (${fmtDate(c.date)}) — goods not delivered: ${c.lines.map(l=>l.desc+" × "+l.qty).join(", ")}`,src:{col:"bills",id:b.id,label:"Credit note"}});
+  if(file)await J.store.patch("vouchers",v.id,{docs:[file],docsAt:Date.now()});
+  await J.store.put("moves",{id:"mv-cn-"+id,type:"return",date:c.date,m:c.date.slice(0,7),vendor:b.vendor,inv:c.inv,note:"Credit note "+c.no+": billed, not delivered",lines:out,vid:v.id,createdAt:Date.now()});
+  await J.store.patch("bills",b.id,{cn:[...(b.cn||[]),{no:c.no,date:c.date,amt:c.total,applyTo:""}]});return {...R,st:"saved",why:"credited against "+c.inv}}
+J.billAuto=async f=>{const its=await pdfItems(f);const cn=readCN(rowsOf(its));if(cn)return [await saveCN(cn,f)];const pod=window.POD?.read(rowsOf(its).map(r=>r.text).join("\n"));if(pod){const s=await J.podSave(pod,f);return [{st:/attached|kept/.test(s)?"saved":"check",no:pod.order,why:"Digital POD "+s,total:pod.total}]}
+  const out=[];for(const b of [].concat(J.parseBill(its,"auto"))){b.file=f;b.fileName=f.name;b.div=b.div||defDiv(b);const R={no:b.invNo||"",vendor:b.vendorName||"",date:b.date||"",total:b.total||0};out.push(R);if(b.free){R.st="have";R.why="Free replacement: nothing to post";continue}if(b.invNo&&J.all("bills").some(x=>x.invNo===b.invNo)){R.st="have";continue}
     b.lines.forEach(l=>l.map=mapLine(l,false));b.charges.forEach(l=>l.map=mapLine(l,true));const why=[...(b.warnings||[])];if(!b.invNo)why.push("bill number not read");if(!b.date)why.push("date not read");if(!b.vendorName)why.push("supplier not recognised");if(b.div==="jcgg"&&b.lines.some(l=>l.map.kind==="stock"&&l.map.item==="new"&&(!l.map.cat||l.map.cat==="Other")))why.push("an item has no sure category");
     if(why.length){R.st="check";R.why=why.join("; ");continue}NEWN=[];await saveBill(b);R.st="saved";R.items=NEWN.slice()}
   if(out.some(r=>r.st==="saved")){for(let i=0;i<40&&!out.filter(r=>r.st==="saved").every(r=>J.get("bills","bill-"+r.no.replace(/[^\w-]/g,"")));i++)await new Promise(r=>setTimeout(r,250));try{await J.billsReconcile()}catch(e){console.warn("reconcile",e)}}return out};
