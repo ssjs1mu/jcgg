@@ -14,8 +14,8 @@ const menu=()=>(J.menuItems?J.menuItems():J.all("menu")).filter(m=>m.active!==fa
 const catOf=m=>(m.cat||"Other").trim()||"Other";
 const SKIP=/staff/i;
 const slug=c=>"cat-"+c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-function dishesOf(cat){const L=menu().filter(m=>catOf(m)===cat);const seen=new Set();return L.filter(m=>{const k=m.name.trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(!!dishImg(b)-!!dishImg(a))||a.name.localeCompare(b.name))}
-// the dishes on the artwork: the ones ticked for this category, else the first three with pictures
+function dishesOf(cat){const L=menu().filter(m=>catOf(m)===cat);const seen=new Set();return L.filter(m=>{const k=m.name.trim().toLowerCase();if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>((b.imgSize===400)-(a.imgSize===400))||(!!dishImg(b)-!!dishImg(a))||a.name.localeCompare(b.name))}
+// the dishes on the artwork: the ones ticked for this category, else the first three with pictures — the remade 400×400 plate pictures first
 function picked(cat){const c=allCfg()[cat]||{};const L=dishesOf(cat);const by=new Map(L.map(m=>[m.id,m]));const ids=(c.dishes||[]).filter(id=>by.has(id));return (ids.length?ids.map(id=>by.get(id)):L.filter(m=>dishImg(m)).slice(0,3))}
 function cfgFor(cat){const c=allCfg()[cat]||{};const k=(c.qr||"mezz")==="ground"?"gr":"mez";return {...c,cat,dishes:picked(cat).slice(0,3).map(m=>({name:m.name,price:rateOf(m,k)||"",img:dishImg(m)})),price:c.price!==false}}
 const LOOKS=()=>(window.CatArt?.THEMES||[]).map(t=>[t.id,{chinese:"Chinese — wok, chopsticks, lanterns",south:"South Indian — banana leaf, kolam",curry:"North Indian curries — handi, chillies",tandoor:"Tandoor & breads — flames",snack:"Snacks & chaat — chillies",drink:"Cold drinks — glass, ice",hot:"Tea & coffee — cup, steam",sweet:"Desserts — swirls",thali:"Thali & combos — mandala",other:"Any other — mandala"}[t.id]||t.id]);
