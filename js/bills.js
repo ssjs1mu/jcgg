@@ -260,6 +260,16 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
     for(const [key,g] of Object.entries(groups)){if(g.some(b=>b.pay)||g.every(b=>b.prior))continue;const vend=g[0].vendor,W=vendWords(vend);const tot=r2(g.reduce((s,b)=>s+b.total,0)-cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo)).reduce((s,c)=>s+c.amt,0));const ds=g.map(b=>b.date).sort(),d0=ds[0],d1=ds.at(-1);
       for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10)||otherParty(v,vend))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
     pairs.sort((a,b)=>a.gap-b.gap||a.dd-b.dd);for(const p of pairs){if(pre.has(p.key)||used.has(p.v.id))continue;pre.set(p.key,{vid:p.v.id,no:p.v.no,date:p.v.date,amt:p.amt});used.add(p.v.id)}}
+  // one payment for several orders (an Amazon cart is split into orders, the card is charged once): every order is paid by its share, nothing goes to Suspense
+  const joint=new Set();{const T=g=>r2(g.reduce((s,b)=>s+b.total,0)),by=new Map();
+    for(const g of Object.values(groups)){const vid=g.find(b=>b.pay)?.pay?.vid;if(vid&&!g.every(b=>b.prior)){const k=vid+"|"+g[0].vendor;by.set(k,[...(by.get(k)||[]),g])}}
+    for(const [k,L] of by){const v=J.get("vouchers",k.split("|")[0]);if(L.length>1&&v&&Math.abs(payAmt(v)-L.reduce((s,g)=>s+T(g),0))<0.5)joint.add(v.id)}
+    const free=Object.entries(groups).filter(([k,g])=>!g.some(b=>b.pay)&&!g.every(b=>b.prior)&&!pre.has(k));
+    for(const v of J.all("vouchers")){if(used.has(v.id)||v.type==="purchase"||(v.id||"").startsWith("v-")||!(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))continue;
+      const to=v.lines.find(l=>l.dr>0&&!isMoney(l.a))?.a,G=free.filter(([k,g])=>g[0].vendor===to&&!pre.has(k)&&g[0].date>=addDays(v.date,-1)&&g[0].date<=addDays(v.date,2));if(G.length<2||G.length>10)continue;
+      const amt=payAmt(v),hit=[];for(let m=3;m<1<<G.length&&hit.length<2;m++){const S=G.filter((_,i)=>m>>i&1);if(S.length>1&&Math.abs(S.reduce((s,[,g])=>s+T(g),0)-amt)<0.5)hit.push(S)}
+      if(hit.length!==1)continue;/* two ways to make the amount = not sure, left for the owner */
+      for(const [k] of hit[0])pre.set(k,{vid:v.id,no:v.no,date:v.date,amt});joint.add(v.id);used.add(v.id)}}
   for(const [key,g] of Object.entries(groups)){const vend=g[0].vendor;if(g.every(b=>b.prior)){for(const b of g)if(b.status!=="matched"||b.pay){await J.store.patch("bills",b.id,{status:"matched",pay:null,diff:0,diffVid:"",groupTotal:r2(g.reduce((s,x)=>s+x.total,0))});changed++}continue}/* prior-year bill, settled on its own day before this book began: stock kept, no entry in this year's books */
     const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const kk=key.replace(/[^\w-]/g,"").slice(-40),isAmz=/amazon/i.test(J.accName(vend)||"");let tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0)+(J.get("vouchers","v-mkf-"+kk)?.lines?.[0]?.dr||0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
     let pay=g.find(b=>b.pay)?.pay||pre.get(key);
@@ -280,6 +290,7 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
     if(pay){const pv0=J.get("vouchers",pay.vid);const onSup=g.some(b=>(J.get("vouchers",b.vid)?.lines||[]).some(l=>l.a===vend&&l.cr>0));
       if(pv0&&onSup&&pv0.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)){const from=[...new Set(pv0.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");
         await J.postVoucher({...toSupplier(pv0,vend,g[0].id),narr:pv0.narr+(/\[moved from/.test(pv0.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
+    if(pay&&joint.has(pay.vid))pay={vid:pay.vid,no:pay.no,date:pay.date,amt:tot,of:payAmt(J.get("vouchers",pay.vid))};
     // the credit is booked against purchases only when the payment sits on the supplier ledger; a payment booked straight to purchases already carries it
     {const pv=pay&&J.get("vouchers",pay.vid);const onLedger=!!pv&&(pv.lines||[]).some(l=>l.a===vend&&l.dr>0);
       for(const c of cns){const cid="v-cn-"+String(c.no).replace(/[^\w-]/g,""),ov=J.get("vouchers",cid);
