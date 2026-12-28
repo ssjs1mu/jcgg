@@ -240,6 +240,10 @@ const payAmt=v=>{const L=v.lines||[];const m=r2(L.filter(l=>isMoney(l.a)).reduce
 const toSupplier=(v,vend,bid)=>{const L=v.lines||[];const money=L.filter(l=>isMoney(l.a));const clean=L.some(l=>l.cr>0&&!isMoney(l.a));
   const lines=clean?[{a:vend,dr:payAmt(v),cr:0},...money.filter(l=>l.cr>0)]:L.map(l=>l.dr>0&&!isMoney(l.a)?{...l,a:vend}:l);
   return {...v,id:v.id,type:v.type==="purchase"?"journal":v.type,lines,party:vend,billLink:bid||v.billLink}};
+// "Amazon" in the text of an electricity / recharge / gas payment only says it was paid through Amazon Pay: such a payment is never taken for a shopping bill
+const isUtil=v=>/electricity|\bcesc\b|recharge|broadband|\bdth\b|fastag|gas (?:booking|cylinder)|bill payment/i.test(v.narr||"");
+// the database gives the fields back in its own order: compare by field name, or every run would save the same bills again
+const payKey=p=>p?JSON.stringify(Object.keys(p).sort().map(k=>[k,p[k]])):"";
 let recBusy=false;
 J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let changed=0;try{
   /* a payment already posted to another supplier / customer ledger belongs to that party: never taken for this bill */
@@ -258,7 +262,7 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
   // exact matches first, best gap first across all suppliers, so a payment is never taken by a worse-fitting bill
   const pre=new Map();{const pairs=[];const allV=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)));
     for(const [key,g] of Object.entries(groups)){if(g.some(b=>b.pay)||g.every(b=>b.prior))continue;const vend=g[0].vendor,W=vendWords(vend);const tot=r2(g.reduce((s,b)=>s+b.total,0)-cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo)).reduce((s,c)=>s+c.amt,0));const ds=g.map(b=>b.date).sort(),d0=ds[0],d1=ds.at(-1);
-      for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10)||otherParty(v,vend))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
+      for(const v of allV){if(v.date<addDays(d0,-7)||v.date>addDays(d1,10)||otherParty(v,vend))continue;if(!(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||!isUtil(v)&&W.some(w=>(v.narr||"").toLowerCase().includes(w)))))continue;const amt=payAmt(v),gap=Math.abs(amt-tot);if(gap<=Math.max(1,tot*0.02))pairs.push({key,v,amt,gap,dd:Math.abs(+new Date(v.date)-+new Date(d0))})}}
     pairs.sort((a,b)=>a.gap-b.gap||a.dd-b.dd);for(const p of pairs){if(pre.has(p.key)||used.has(p.v.id))continue;pre.set(p.key,{vid:p.v.id,no:p.v.no,date:p.v.date,amt:p.amt});used.add(p.v.id)}}
   // one payment for several orders (an Amazon cart is split into orders, the card is charged once): every order is paid by its share, nothing goes to Suspense
   const joint=new Set();{const T=g=>r2(g.reduce((s,b)=>s+b.total,0)),by=new Map();
@@ -274,7 +278,7 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
     const cns=cnAll.filter(c=>c.bill.vendor===vend&&g.some(x=>x.invNo===c.applyTo));const kk=key.replace(/[^\w-]/g,"").slice(-40),isAmz=/amazon/i.test(J.accName(vend)||"");let tot=r2(g.reduce((s,b)=>s+b.total,0)-cns.reduce((s,c)=>s+c.amt,0)+(J.get("vouchers","v-mkf-"+kk)?.lines?.[0]?.dr||0));const d0=g.map(b=>b.date).sort()[0],d1=g.map(b=>b.date).sort().at(-1);
     let pay=g.find(b=>b.pay)?.pay||pre.get(key);
     if(pay&&pre.get(key)===pay){const pv=J.get("vouchers",pay.vid);if(pv&&pv.lines.some(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend)||pv?.type==="purchase"){const from=[...new Set(pv.lines.filter(l=>l.dr>0&&!isMoney(l.a)&&l.a!==vend).map(l=>J.accName(l.a)))].join(", ");await J.postVoucher({...toSupplier(pv,vend,g[0].id),narr:pv.narr+(/\[moved from/.test(pv.narr)?"":` [moved from ${from} — matched to bill]`)});changed++}}
-    if(!pay){const W=vendWords(vend);const hit=v=>W.some(w=>(v.narr||"").toLowerCase().includes(w));
+    if(!pay){const W=vendWords(vend);const hit=v=>!isUtil(v)&&W.some(w=>(v.narr||"").toLowerCase().includes(w));
       const cands=J.all("vouchers").filter(v=>(v.type!=="purchase"||v.src?.col==="moves")&&!(v.id||"").startsWith("v-bill")&&!used.has(v.id)&&v.date>=addDays(d0,-7)&&v.date<=addDays(d1,10)&&!otherParty(v,vend)&&(v.lines||[]).some(l=>l.dr>0&&!isMoney(l.a)&&(l.a===vend||hit(v)))&&(v.lines||[]).some(l=>l.cr>0&&isMoney(l.a)))
         .map(v=>{const amt=payAmt(v);return {v,amt,gap:Math.abs(amt-tot)}}).sort((a,b)=>a.gap-b.gap||Math.abs(+new Date(a.v.date)-+new Date(d0))-Math.abs(+new Date(b.v.date)-+new Date(d0)));
       const c=cands[0];if(c&&(c.gap<=Math.max(1,tot*0.02)||(cands.length===1&&c.amt<tot&&c.gap<=tot*0.25)||(isAmz&&c.amt>tot&&c.amt-tot>=4.5&&c.amt-tot<=5.5))){
@@ -313,7 +317,7 @@ J.billsReconcile=async()=>{if(recBusy||J.readOnly())return;recBusy=true;let chan
       if(!old||Math.abs((old.lines||[])[0]?.dr-Math.abs(diff))>0.004){await J.postVoucher({id:old?jid:undefined,newId:jid,type:"journal",date:pay.date>d1?pay.date:d1,lines:L,party:vend,narr:`Bill vs payment difference · ${J.accName(vend)} ${g.map(b=>b.invNo).join(" + ")}: paid ${money(pay.amt)} (${pay.no}) against bills ${money(tot)} — held in Suspense for verification`,src:{col:"bills",id:g[0].id,label:"Bill tally"}});changed++}}
     else if(old){await J.store.del("vouchers",jid);changed++}
     const st=pay?(Math.abs(diff)<0.5?"matched":"mismatch"):"unpaid";
-    for(const b of g){if(b.status!==st||JSON.stringify(b.pay||null)!==JSON.stringify(pay||null)||b.diff!==diff||b.groupTotal!==tot){await J.store.patch("bills",b.id,{pay:pay||null,status:st,diff,groupTotal:tot,diffVid:pay&&Math.abs(diff)>=0.5?jid:""});changed++}}}
+    for(const b of g){if(b.status!==st||payKey(b.pay)!==payKey(pay)||b.diff!==diff||b.groupTotal!==tot){await J.store.patch("bills",b.id,{pay:pay||null,status:st,diff,groupTotal:tot,diffVid:pay&&Math.abs(diff)>=0.5?jid:""});changed++}}}
   }finally{recBusy=false}if(changed)J.refresh();return changed};
 // Flipkart fee invoices (Plus benefit fee, handling fee …) travel with the order and are paid with it: re-read the saved invoice PDFs and add any fee the bill is missing, then re-post the entry and re-match
 J.billsFeeFix=async(dry)=>{const out=[];let changed=0;const FEE=/fee|shipping|delivery|handling|charge/i;
