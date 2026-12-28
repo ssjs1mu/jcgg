@@ -137,7 +137,7 @@ const F=[
  ["blacksalt","Black Salt",/black salt|kala namak/,/black salt/],
  ["salt","Salt",/\bsalt\b|\bnamak\b/,/\bsalt\b/,/black/],
  ["msg","MSG (Ajinomoto)",/ajinomoto|\bmsg\b/,/\bmsg\b|ajinomot/],
- ["sugar","Sugar",/\bsugar\b/,/\bsugar\b/,/free/],
+ ["sugar","Sugar",/\bsugar\b/,/\bsugar\b/,/free|sachet/],
  ["jaggery","Jaggery",/jaggery|\bgur\b/,/jaggery/],
  ["honey","Honey",/\bhoney\b/,/\bhoney\b/,null,{d:1.4}],
  ["bakingsoda","Baking Soda",/baking soda|soda bicarb/,/baking soda/],
@@ -172,7 +172,7 @@ const base=(q,u)=>{u=u.toLowerCase();return u==="kg"?[q*1000,"g"]:u[0]==="g"?[q,
 /* weight / volume of one stock piece from its name: "750 gm Pouch (Pack of 12)" = 9000 g, "2.8 - 3.2 Kg" = 3000 g, "700 gm - 1.25 Kg" = 975 g */
 function pack(name){const s=String(name||"").replace(/@\s*rs.*$/i,"");let m,r=null;
   if((m=s.match(new RegExp(W+"\\s*[-–]\\s*"+W,"i")))){const a=base(+m[1],m[2]),b=base(+m[3],m[4]);r=a[1]===b[1]?[(a[0]+b[0])/2,a[1]]:null}
-  else if((m=s.match(new RegExp("(\\d+(?:\\.\\d+)?)\\s*[-–]\\s*"+W,"i")))){r=base((+m[1]+ +m[2])/2,m[3])}
+  else if((m=s.match(new RegExp("(\\d+(?:\\.\\d+)?)\\s*[-–]\\s*"+W,"i")))){r=base((+m[1]+ +m[2])/2,/^kg$/i.test(m[3])&&+m[2]>=100?"gm":m[3])}/* "950 -1050 Kg" is a print mistake for gm */
   else if((m=s.match(new RegExp(W,"i"))))r=base(+m[1],m[2]);
   if(!r||!(r[0]>0))return null;const n=s.match(/pack of (\d+)/i);if(n&&+n[1]>1)r=[r[0]*+n[1],r[1]];return {amt:r[0],base:r[1]}}
 /* a piece whose pack size is not in its name: its weight is estimated from its price against the pool's price per gram */
@@ -201,6 +201,13 @@ const anchorsOf=counts=>{const A={};for(const c of counts.slice().sort((a,b)=>a.
 /* real use against recipe use between two counts (or from the start to the first count): in = bought and added, out = sold drinks, wastage, other issues */
 function usage(moves,id,A,moved,from){const res=[];const a=[{d:from||"",q:0,start:1},...A];for(let k=1;k<a.length;k++){const p=a[k-1],c=a[k];let inn=0,oth=0,rec=0;for(const m of moves){if(m.cnt||!(m.date<=c.d)||!(p.start||m.date>p.d))continue;for(const l of m.lines||[]){if(l.item!==id||(moved&&moved(m,l)))continue;const q=+l.qty||0;if(m.type==="purchase"||(m.type==="adjust"&&q>0))inn+=q;else if(m.rcp)rec+=Math.abs(q);else oth+=Math.abs(q)}}
     res.push({from:p.start?"":p.d,to:c.d,first:!!p.start,actual:p.q+inn-oth-c.q,recipe:rec})}return res}
+/* one bill line against the stock line booked from it: null when fine, else {suggest,why}. Lines whose amounts do not agree are not the same line. */
+const famOf=n=>F.find(f=>isItem(f,n));
+function lineIssue(l,s,it){const q=+s.qty,val=q*(+s.rate||0),n=+l.qty||1;if(![l.total,l.taxable].some(t=>t>0&&Math.abs(val-t)<=Math.max(1.5,t*0.06)))return null;const why=[];let suggest="";const p=pack(l.desc),u=String(it.unit||"").toUpperCase();
+  const a=famOf(l.desc),b=famOf(it.name);if(a&&b&&a!==b){why.push("booked on another item");suggest=l.desc}
+  if((u==="KG"||u==="LTR")&&p){const ex=p.amt/1000*n;if(q/ex>1.6||q/ex<0.6){why.push("quantity");suggest+=(suggest?" · ":"")+(Math.round(ex*1000)/1000)+(p.base==="g"?" KG":" LTR")}}
+  else if(u==="PCS"&&Math.abs(q-n)>0.001&&!/pack of|\/pc|pcs/i.test(l.desc)){why.push("quantity");suggest+=(suggest?" · ":"")+n+" PCS"}
+  return why.length?{why:why.join(", "),suggest}:null}
 /* bill lines "Plain Puri*4|Masala Tea*2" */
 const packBill=rows=>rows.map(r=>String(r[0]).replace(/[|*]/g," ").trim()+"*"+(Math.round(r[1]*1000)/1000)).join("|");
 const readBill=s=>String(s||"").split("|").filter(Boolean).map(x=>{const i=x.lastIndexOf("*");return [x.slice(0,i),+x.slice(i+1)||1]});
@@ -210,6 +217,6 @@ function parseReport(rows){const hi=rows.findIndex(r=>r.some(c=>/^invoice\s*no/i
   for(const r of rows.slice(hi+1)){let d=String(r[iD]||"").trim();const no=String(r[iN]??"").trim(),q=parseFloat(String(r[iQ]).replace(/,/g,"")),it=String(r[iI]||"").trim();const m=d.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);if(m)d=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;d=d.slice(0,10);
     if(!/^\d{4}-\d\d-\d\d$/.test(d)||!no||!it||!(q>0))continue;const v=iV>=0?String(r[iV]||"").trim():"";const k=((by[d.slice(0,7)]??={})[no]??=[]);const nm=v?it+" ["+v+"]":it;const e=k.find(x=>x[0]===nm);if(e)e[1]+=q;else k.push([nm,q]);n++;qty+=q}
   if(!n)return null;for(const m of Object.values(by))for(const k of Object.keys(m))m[k]=packBill(m[k]);return {by,n,qty}}
-const api={guess,countDiffs,anchorsOf,usage,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
+const api={lineIssue,guess,countDiffs,anchorsOf,usage,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
 if(typeof window==="undefined")module.exports=api;else window.STOCKFAM=api;
 })();
