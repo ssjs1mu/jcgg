@@ -23,6 +23,12 @@ J.ppqMissing=()=>{const out=[];for(const d of J.all("ppday")){const n=arr(d.orde
 /* save the quantities of an item report: bills already kept are replaced by the newer figures, other bills stay */
 J.ppqIngest=async rows=>{const R=window.STOCKFAM.parseReport(rows);if(!R)return null;let bills=0;for(const [m,b] of Object.entries(R.by)){const id="ppq-"+m;const old=J.get("meta",id);bills+=Object.keys(b).length;const nb={...(old?.b||{}),...b};if(JSON.stringify(nb)!==JSON.stringify(old?.b||{}))await J.store.put("meta",{id,m,b:nb,at:Date.now()})}const st=await J.stockFromSales();return {lines:R.n,qty:R.qty,bills,months:Object.keys(R.by),stock:st}};
 J.stockFromSales=async()=>{const a=await J.salesToStock();const b=await J.recipeToStock?.();const c=await J.countSync?.();return {drinks:a,recipes:b,counts:c}};
+/* a purchase, bill, recipe or item changed here: the stock follows at once, without waiting for the Inventory page to be opened.
+   Passes repeat (at most 3) until nothing changes. The automatic entries themselves never start it. */
+{const AUTO=/^(rcp-|ppc-|cntadj-)/,COLS=new Set(["moves","recipes","menu"]);let t=null,on=false,again=false;
+  const go=async()=>{if(J.readOnly?.()||!J.canSee?.("inventory"))return;if(on){again=true;return}on=true;try{for(let k=0;k<3;k++){const r=await J.stockFromSales();if(!((r?.recipes?.put||0)+(r?.recipes?.del||0)+(r?.drinks?.put||0)+(r?.drinks?.del||0)+(r?.counts?.put||0)))break;await new Promise(z=>setTimeout(z,1500))}}catch(e){console.error("stock follow",e)}finally{on=false;if(again){again=false;kick()}}};
+  const kick=()=>{clearTimeout(t);t=setTimeout(go,4000)};J.stockKick=kick;
+  for(const f of ["put","patch","del"]){const o=J.store[f];J.store[f]=async(c,x,...r)=>{const v=await o.call(J.store,c,x,...r);const id=typeof x==="string"?x:x?.id;if(COLS.has(c)&&!AUTO.test(id||""))kick();return v}}}
 const doc=()=>J.get("meta","sellMap")||{id:"sellMap",map:{}};
 const stockItems=()=>J.all("items").filter(it=>it.active!==false&&/bever/i.test(it.cat||""));
 
