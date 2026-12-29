@@ -1,11 +1,11 @@
-/* Aggregator (Swiggy / Zomato) settlement reconciliation, deductions analysis, receivables and retention.
+/* Aggregator (Swiggy / Zomato / EazyDiner) settlement reconciliation, deductions analysis, receivables and retention.
    - Upload the weekly settlement reports (.xlsx) from each aggregator: every order's fees, taxes and payout are kept.
    - Orders are matched to Petpooja by the aggregator's order id (Petpooja "ext" id), payouts to the bank by UTR / amount.
    - Data lives in meta/aggs-<agg>-<yyyy-mm> (orders by id) and meta/aggfiles (upload log). */
 (()=>{
 const J=window.J,{S,esc,inr,inr0,r2,money0,fmtDate,toast}=J;
 const arr=x=>Array.isArray(x)?x:[];
-const AGG={swiggy:"Swiggy",zomato:"Zomato",toing:"Swiggy Toing"};const FAMS={toing:"swiggy"};const FAM=a=>FAMS[a]||a;const CK={swiggy:"sw",zomato:"zo",toing:"to"};
+const AGG={swiggy:"Swiggy",zomato:"Zomato",toing:"Swiggy Toing",eazydiner:"EazyDiner"};const FAMS={toing:"swiggy"};const FAM=a=>FAMS[a]||a;const CK={swiggy:"sw",zomato:"zo",toing:"to",eazydiner:"ez"};
 const nm=v=>{const n=typeof v==="number"?v:parseFloat(String(v??"").replace(/[₹,\s%]/g,""));return Number.isFinite(n)?n:0};
 const hn=s=>String(s??"").replace(/\[.*?\]/g,"").replace(/\s+/g," ").trim().toLowerCase();
 const hn1=s=>String(s??"").split("\n")[0].replace(/\s+/g," ").trim().toLowerCase();
@@ -22,7 +22,8 @@ const addD=(s,n)=>isoD(new Date(D0(s).getTime()+n*864e5));
 const dow=s=>D0(s).getUTCDay();
 const todayS=()=>J.today?J.today():new Date().toISOString().slice(0,10);
 // ---------- cycles ----------
-const cycle=(agg,date)=>{const d=dow(date);if(agg!=="zomato"){const s=addD(date,-d);return {from:s,to:addD(s,6),pay:addD(s,9)}}const s=addD(date,-((d+6)%7));return {from:s,to:addD(s,6),pay:addD(s,9)}};
+/* EazyDiner pays twice a month: 1–15 about the 17th, 16–month end about the 5th of the next month */
+const cycle=(agg,date)=>{if(agg==="eazydiner"){const m=date.slice(0,7);if(+date.slice(8)<=15)return {from:m+"-01",to:m+"-15",pay:m+"-17"};const n=addD(m+"-28",7).slice(0,7);return {from:m+"-16",to:addD(n+"-01",-1),pay:n+"-05"}}const d=dow(date);if(agg!=="zomato"){const s=addD(date,-d);return {from:s,to:addD(s,6),pay:addD(s,9)}}const s=addD(date,-((d+6)%7));return {from:s,to:addD(s,6),pay:addD(s,9)}};
 // ---------- parsing ----------
 const sheetRows=(X,ws)=>X.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});
 function mapCols(hdr,spec,norm){const out={};const used=new Set();for(const [k,re] of spec){const i=hdr.findIndex((c,j)=>!used.has(j)&&re.test(norm(c)));if(i>=0){out[k]=i;used.add(i)}}return out}
@@ -63,6 +64,16 @@ function parseZomato(X,wb){const sh=wb.SheetNames.find(n=>/^order level/i.test(n
     recs.push(o)}
   const pm=String(meta.period||"").split(/\s*[-–]\s*/);const yr=(recs[0]?.date||"").slice(0,4);meta.from=pd(pm[0],yr);meta.to=pd(pm[1],yr);for(const o of recs){o.pfrom=meta.from;o.pto=meta.to}
   return {meta,recs}}
+/* EazyDiner PayEazy: the monthly transactions file (.csv) and the payout advice (.xlsx). Both name the payment by its PayEazy id. */
+const csvRows=t=>String(t).replace(/^\uFEFF/,"").split(/\r?\n/).filter(l=>l.trim()).map(l=>{const out=[];let c="",q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===","){out.push(c);c=""}else c+=ch}out.push(c);return out});
+const ezHead=r=>r.some(c=>/^transaction_no$/i.test(String(c).trim()))||r.some(c=>/^payeazy id$/i.test(String(c).trim()));
+function parseEazy(rows){const hi=rows.findIndex(ezHead);if(hi<0)throw new Error("Could not find the EazyDiner transaction header row.");const H=rows[hi].map(c=>String(c).trim().toLowerCase().replace(/_/g," "));
+  const ix=re=>H.findIndex(h=>re.test(h));const csv=ix(/^transaction no$/)>=0;const I=csv?{id:ix(/^transaction no$/),date:ix(/^purchase date$/),amt:ix(/^total amount$/),comm:ix(/^commission$/),g:[ix(/^cgst$/),ix(/^sgst$/),ix(/^igst$/)],tds:ix(/^tds$/),pay:ix(/^net payable$/),utr:ix(/^utr no$/),sd:ix(/^payment date$/),st:ix(/^type$/),nm:ix(/^diner name$/)}
+    :{id:ix(/^payeazy id$/),date:ix(/^date of txn$/),amt:ix(/^amount$/),comm:ix(/^commission$/),g:[ix(/^gst$/)],tds:ix(/^tds$/),pay:-1,utr:-1,sd:ix(/^date of payment$/),st:ix(/^type$/),nm:-1};
+  const g=(r,i)=>i>=0?r[i]:"";const body=rows.slice(hi+1);const po=csv?null:body.find(r=>/^payout$/i.test(String(g(r,I.st)).trim()));const sheetUtr=po?String(po[ix(/^transaction id/)]||"").trim():"";
+  const recs=[];for(const r of body){const id=String(g(r,I.id)??"").replace(/\.0$/,"").trim();if(!/^\d{5,}$/.test(id))continue;const date=pd(g(r,I.date)),paid=nm(g(r,I.amt)),comm=nm(g(r,I.comm)),gstf=r2(I.g.reduce((t,i)=>t+nm(g(r,i)),0)),tds=nm(g(r,I.tds));const st=String(g(r,I.st)||"").toLowerCase();const utr=String(csv?g(r,I.utr):sheetUtr).trim();const cy=cycle("eazydiner",date);
+    recs.push({agg:"eazydiner",id,date,time:"",st,can:cancelled(st)||/refund/.test(st),item:paid,pack:0,disc:0,gst:0,paid,commBase:paid,pct:paid?r2(comm/paid*100):0,comm,payf:0,plat:0,dist:0,canc:0,comp:0,ads:0,gstf,gst95:0,tds,tcs:0,payout:csv?nm(g(r,I.pay)):r2(paid-comm-gstf-tds),sdate:pd(g(r,I.sd))||cy.pay,utr,settled:!!utr,name:String(g(r,I.nm)||"").trim(),pay:"PayEazy",pfrom:cy.from,pto:cy.to,sub:{}})}
+  const ds=recs.map(o=>o.date).filter(Boolean).sort();const utrs=[...new Set(recs.map(o=>o.utr).filter(Boolean))];return {meta:{agg:"eazydiner",from:ds.length?cycle("eazydiner",ds[0]).from:"",to:ds.length?cycle("eazydiner",ds.at(-1)).to:"",utr:utrs.length===1?utrs[0]:""},recs}}
 // the residual keeps every order's arithmetic honest: whatever the buckets do not explain is shown as "other / unexplained"
 function finish(o){const known=o.comm+o.payf+o.plat+o.dist+o.canc+o.comp+o.ads+o.gstf+o.gst95+o.tds+o.tcs;o.oth=r2(o.paid-o.payout-known);if(Math.abs(o.oth)<0.05)o.oth=0;
   for(const k of Object.keys(o))if(typeof o[k]==="number")o[k]=r2(o[k]);delete o.oth0;return o}
@@ -71,16 +82,20 @@ const docs=agg=>J.all("meta").filter(m=>m.id.startsWith("aggs-"+agg+"-"));
 const allRecs=()=>{const out=[];for(const a of Object.keys(AGG))for(const d of docs(a))for(let o of Object.values(d.orders||{})){if(/toing/i.test(o.cat||"")&&o.agg!=="toing")o={...o,agg:"toing"};out.push(o)}return out};
 async function saveRecs(recs){const by={};for(const o of recs){const m=(o.date||"").slice(0,7);if(!m)continue;(by[o.agg+"|"+m]??=[]).push(o)}
   for(const [k,list] of Object.entries(by)){const [agg,m]=k.split("|");const id="aggs-"+agg+"-"+m;const cur=J.get("meta",id)?.orders||{};const orders={...cur};
-    for(const o of list){const e=orders[o.id];if(e&&e.settled&&!o.settled&&e.payout)continue;if(e&&e.utr&&!o.utr&&o.monthly)continue;orders[o.id]=o}
+    for(const o of list){const e=orders[o.id];if(e&&e.settled&&!o.settled&&e.payout)continue;if(e&&e.utr&&!o.utr&&o.monthly)continue;orders[o.id]=e?.bill&&!o.bill?{...o,bill:e.bill}:o}
     await J.store.put("meta",{id,agg,month:m,orders,at:Date.now()})}}
 const fileLog=()=>arr(J.get("meta","aggfiles")?.list);
 // ---------- upload ----------
-async function readFile(f){const X=await J.loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array",cellDates:false});
+async function readFile(f){
+  // the .csv is read as text: Excel's reader would turn 11-07-2026 into 7 November
+  if(/\.csv$/i.test(f.name)){const rows=csvRows(await f.text());if(!rows.some(ezHead))throw new Error("This does not look like an EazyDiner transactions file.");const res=parseEazy(rows);res.recs.forEach(finish);res.meta.name=f.name;return res}
+  const X=await J.loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array",cellDates:false});
+  {const sh=wb.SheetNames.find(n=>/payment advi[sc]e/i.test(n));const rows=sh?sheetRows(X,wb.Sheets[sh]):[];if(rows.some(ezHead)){const res=parseEazy(rows);res.recs.forEach(finish);res.meta.name=f.name;return res}}
   const names=wb.SheetNames.map(n=>n.toLowerCase());const swiggy=names.some(n=>/payout breakup/.test(n))&&names.some(n=>/growth investment|^order level|^summary/.test(n));const zomato=names.some(n=>/addition|hsummary/.test(n))&&names.some(n=>/^order level/.test(n));
-  if(!swiggy&&!zomato)throw new Error("This does not look like a Swiggy or Zomato settlement report.");
+  if(!swiggy&&!zomato)throw new Error("This does not look like a Swiggy, Zomato or EazyDiner settlement report.");
   const res=zomato?parseZomato(X,wb):parseSwiggy(X,wb);if(!zomato&&!names.some(n=>/^summary/.test(n))){res.meta.monthly=true;const m=(res.recs[0]?.date||"").slice(0,7);if(m){res.meta.from=m+"-01";res.meta.to=addD(m+"-01",new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()-1)}
     for(const o of res.recs){o.monthly=true;o.utr="";o.pfrom=res.meta.from;o.pto=res.meta.to;o.sdate=cycle("swiggy",o.date).pay;o.settled=!o.can}}res.recs.forEach(finish);res.meta.name=f.name;return res}
-J.act("aggUpload",()=>{const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=".xlsx,.xls";i.onchange=()=>aggRead([...(i.files||[])]);i.click()});
+J.act("aggUpload",()=>{const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=".xlsx,.xls,.csv";i.onchange=()=>aggRead([...(i.files||[])]);i.click()});
 async function aggRead(files){if(!files.length)return;J.busy.start("Reading settlement reports");const log=[...fileLog()];const msgs=[];
   try{for(const f of files){try{const {meta,recs}=await readFile(f);if(!recs.length){msgs.push(f.name+": no orders found");continue}
       const before=allRecs().filter(o=>o.agg===meta.agg);const have=new Set(before.map(o=>o.id));const fresh=recs.filter(o=>!have.has(o.id)).length;
@@ -93,12 +108,19 @@ J.aggIngest=aggRead;J.act("aggClear",()=>{const u=ui();u.from="";u.to="";J.rende
 // ---------- unified rows ----------
 const live=o=>!/cancel|saved|void|deleted/i.test(o.status||"");
 function ppOrders(){const out=new Map();for(const d of J.all("ppday"))for(const o of arr(d.orders)){if(!o.agg||!AGG[o.agg]||(!live(o)&&!(/saved/i.test(o.status||"")&&o.ext))||o.house)continue;const id=String(o.ext||"").trim();out.set(o.agg+"|"+(id||d.id+"-"+o.no),{agg:o.agg,id,date:d.id,no:o.no,net:r2(o.net||0),amt:o.amt,disc:o.disc,name:String(o.name||"").trim(),time:o.time,saved:/saved/i.test(o.status||"")})}return out}
-const ratioDefault={swiggy:.628,zomato:.682,toing:.764};
+const ratioDefault={swiggy:.628,zomato:.682,toing:.764,eazydiner:.916};
+/* EazyDiner sends no Petpooja order id, and its bills are printed as UPI. The bill is the one linked by hand (o.bill), else the only bill of that day that is
+   tagged EazyDiner or stands as "UPI bill, no Google Pay payment" and fits the amount (equal, or more by EazyDiner's own discount). */
+const ezBill=o=>{const L=arr(J.get("ppday",o.date)?.orders).filter(x=>live(x)&&!x.house);if(o.bill)return L.find(x=>String(x.no)===String(o.bill))||null;
+  const C=L.filter(x=>(x.agg==="eazydiner"||J.get("vouchers","be-"+o.date+"-"+x.no)?.f?.kind==="nopay")&&x.net>=o.paid-.5&&x.net<=o.paid*1.6);const E=C.filter(x=>Math.abs(x.net-o.paid)<.5);return E.length===1?E[0]:C.length===1?C[0]:null};
 function learned(rows,agg){const m=rows.filter(r=>r.agg===agg&&r.st&&r.pp&&r.st.settled&&!r.st.can&&r.pp.net>0);const base=m.reduce((s,r)=>s+r.pp.net,0);return m.length>=5&&base>0?{r:m.reduce((s,r)=>s+r.st.payout,0)/base,n:m.length,learned:true}:{r:ratioDefault[agg],n:m.length,learned:false}}
 function unify(){const st=new Map();for(const o of allRecs())st.set(FAM(o.agg)+"|"+o.id,o);const pp=ppOrders();const rows=[];const seen=new Set();
+  const ezUsed=new Set();for(const [k,s0] of st){if(s0.agg!=="eazydiner")continue;const x=ezBill(s0);const bk=x&&s0.date+"#"+x.no;const ok=x&&!ezUsed.has(bk);if(ok){ezUsed.add(bk);pp.delete("eazydiner|"+s0.date+"-"+x.no);if(x.ext)pp.delete("eazydiner|"+String(x.ext).trim())}
+    const s=ok&&x.net>s0.paid+.5?{...s0,item:r2(x.net),disc:r2(x.net-s0.paid)}:s0;st.set(k,s);seen.add(k);
+    rows.push({agg:"eazydiner",id:s.id,date:s.date,pp:ok?{agg:"eazydiner",id:s.id,date:s.date,no:x.no,net:r2(x.net||0),amt:x.amt,disc:x.disc,name:s.name||String(x.name||"").trim(),time:x.time}:null,st:s})}
   for(const [k,p] of pp){const s=p.id?st.get(k):null;if(s)seen.add(k);rows.push({agg:s?s.agg:p.agg,id:p.id,date:p.date,pp:p,st:s||null})}
   for(const [k,s] of st)if(!seen.has(k))rows.push({agg:s.agg,id:s.id,date:s.date,pp:null,st:s});
-  const L={swiggy:learned(rows,"swiggy"),zomato:learned(rows,"zomato"),toing:learned(rows,"toing")};const t=todayS();
+  const L={swiggy:learned(rows,"swiggy"),zomato:learned(rows,"zomato"),toing:learned(rows,"toing"),eazydiner:learned(rows,"eazydiner")};const t=todayS();
   for(const r of rows){const c=cycle(r.agg,r.date);r.cyc=c;
     if(r.st&&r.st.can){r.state="cancelled";r.exp=r.st.payout;continue}
     if(r.st&&r.st.settled){r.state="settled";r.exp=r.st.payout;continue}
@@ -113,7 +135,7 @@ function payouts(rows){const g={};for(const r of rows){if(!r.st||r.st.can&&!r.st
   const groups=Object.values(g).sort((a,b)=>(b.pay||b.to).localeCompare(a.pay||a.to));const used=new Set();const out=[];
   for(const G of groups){G.total=r2(G.total);const {list}=bankReceipts(G.fam);const hit=list.find(b=>!used.has(b.vid)&&(G.utr&&b.txt.includes(G.utr)))||list.find(b=>!used.has(b.vid)&&(Math.abs(b.amt-G.total)<=1||Math.abs(b.amt-G.total-G.adj)<=1)&&(!G.pay||Math.abs((D0(b.date)-D0(G.pay))/864e5)<=7));if(hit)used.add(hit.vid);
     const chs=Object.values(G.ch);for(const x of chs){x.payout=r2(x.payout);x.bank=hit||null;x.combined=chs.length>1?G.total:0;x.adj=G.adj;x.adjN=G.adjN;x.adjOnce=x===chs[0];out.push(x)}}
-  const extra=[];for(const fam of ["swiggy","zomato"])for(const b of bankReceipts(fam).list)if(!used.has(b.vid))extra.push({...b,agg:fam});return {list:out,extra}}
+  const extra=[];for(const fam of ["swiggy","zomato","eazydiner"])for(const b of bankReceipts(fam).list)if(!used.has(b.vid))extra.push({...b,agg:fam});return {list:out,extra}}
 // ---------- periods ----------
 const fyLabel=d=>{const y=+d.slice(0,4),m=+d.slice(5,7);const s=m>=4?y:y-1;return "FY "+s+"-"+String(s+1).slice(2)};
 const pkey=(d,g)=>g==="day"?d:g==="week"?addD(d,-((dow(d)+6)%7)):g==="month"?d.slice(0,7):fyLabel(d);
@@ -122,9 +144,9 @@ const sum=(l,f)=>r2(l.reduce((s,x)=>s+f(x),0));
 const pct=(a,b)=>b?(a/b*100):0;const pf=v=>(Math.round(v*10)/10).toFixed(1)+"%";
 // ---------- charts ----------
 const CSS=`<style id="aggcss">
-.agg-root{--c-sw:#eb6834;--c-zo:#2a78d6;--c-to:#7a3fb0;--c-a:#1baf7a;--c-b:#6250d6;--c-pay:var(--ink)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .agg-root{--c-sw:#d95926;--c-zo:#3987e5;--c-to:#a98bd6;--c-a:#199e70;--c-b:#9085e9}}
-:root[data-theme="dark"] .agg-root{--c-sw:#d95926;--c-zo:#3987e5;--c-to:#a98bd6;--c-a:#199e70;--c-b:#9085e9}
+.agg-root{--c-sw:#eb6834;--c-zo:#2a78d6;--c-to:#7a3fb0;--c-ez:#d6336c;--c-a:#1baf7a;--c-b:#6250d6;--c-pay:var(--ink)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .agg-root{--c-sw:#d95926;--c-zo:#3987e5;--c-to:#a98bd6;--c-ez:#e8648f;--c-a:#199e70;--c-b:#9085e9}}
+:root[data-theme="dark"] .agg-root{--c-sw:#d95926;--c-zo:#3987e5;--c-to:#a98bd6;--c-ez:#e8648f;--c-a:#199e70;--c-b:#9085e9}
 .agg-root .lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin:4px 0}.agg-root .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .agg-root svg text{fill:var(--ink-2);font-size:10px}.agg-root .grid line{stroke:var(--rule)}.agg-root table.t th,.agg-root table.t td{white-space:nowrap}
 .agg-root .hid{background:var(--warn-wash)}.agg-root .grow-up{color:var(--ok)}.agg-root .grow-dn{color:var(--bad)}
@@ -149,7 +171,7 @@ function deductions(rows){const st=rows.filter(r=>r.st&&!r.st.can).map(r=>r.st);
 function kpis(rows,all){const sales=rows.filter(r=>r.pp);const sp=sum(sales,r=>r.pp.net);const n=sales.length;const d=deductions(rows);const rec=sum(rows.filter(r=>["pending","overdue","reported"].includes(r.state)),r=>r.exp);const over=sum(rows.filter(r=>r.state==="overdue"),r=>r.exp);const settled=sum(rows.filter(r=>r.state==="settled"),r=>r.exp);
   return `<div class="kpis">${J.kpi("Aggregator sales (Petpooja)",money0(sp),n+" orders · avg "+(n?money0(sp/n):"–"))}${J.kpi("Settled payout",money0(settled),d.n+" orders with report")}${J.kpi("True cost of aggregator",d.gross?pf(pct(d.cost,d.gross)):"–",d.gross?money0(d.cost)+" on "+money0(d.gross)+" item value":"upload reports")}${J.kpi("Net realised",d.gross?pf(pct(d.payout,d.gross)):"–","of item value reaches the bank")}${J.kpi("Still to receive (expected)",money0(rec),over?money0(over)+" overdue":"estimate")}</div>`}
 function dedTable(rows){const by={};for(const a of Object.keys(AGG))by[a]=deductions(rows.filter(r=>r.agg===a));const tot=deductions(rows);
-  const cols=[["swiggy","Swiggy"],["toing","Toing"],["zomato","Zomato"],["all","Together"]];const D=a=>a==="all"?tot:by[a];
+  const cols=[["swiggy","Swiggy"],["toing","Toing"],["zomato","Zomato"],["eazydiner","EazyDiner"],["all","Together"]];const D=a=>a==="all"?tot:by[a];
   const row=(lab,note,hid,get,bold)=>`<tr class="${hid?"hid":""}"><td>${bold?"<b>"+lab+"</b>":lab}${note?`<div class="hint">${esc(note)}</div>`:""}</td>${cols.map(([a])=>{const d=D(a),v=get(d);return `<td class="num">${bold?"<b>":""}${v==null?"–":inr.format(v)}${bold?"</b>":""}</td><td class="num">${v==null||!d.gross?"":pf(pct(v,d.gross))}</td>`}).join("")}</tr>`;
   return `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item (shaded = less visible / hidden charge)</th>${cols.map(([,l])=>`<th class="num">${l} ₹</th><th class="num">% of item value</th>`).join("")}</tr></thead><tbody>
   ${row("Item value + packaging (what the customer ordered)","",0,d=>d.gross,1)}
@@ -158,9 +180,9 @@ function dedTable(rows){const by={};for(const a of Object.keys(AGG))by[a]=deduct
   ${row("TOTAL COST of selling through aggregator","Discounts + fees + GST on fees + tax withheld + other",0,d=>d.cost,1)}
   ${row("GST retained by aggregator under 9(5)","Pass-through of the customer's GST – not a cost",0,d=>d.gst95)}
   ${row("Net payout to bank","",0,d=>d.payout,1)}</tbody></table></div>
-  <p class="hint">Based on ${tot.n} settled orders (Swiggy ${by.swiggy.n}, Toing ${by.toing.n}, Zomato ${by.zomato.n}). Upload each week's report to build the picture. Percentages are on item value + packaging.</p>`}
-function periodTable(rows,g){const keys={};for(const r of rows){const k=pkey(r.date,g);const x=keys[k]??={k,n:0,sales:0,sn:0,gross:0,disc:0,cost:0,payout:0,pend:0,over:0,wsw:0,wzo:0,wto:0};
-    if(r.pp){x.n++;x.sales+=r.pp.net;if(r.agg==="zomato")x.wzo+=r.pp.net;else if(r.agg==="toing")x.wto+=r.pp.net;else x.wsw+=r.pp.net}
+  <p class="hint">Based on ${tot.n} settled orders (Swiggy ${by.swiggy.n}, Toing ${by.toing.n}, Zomato ${by.zomato.n}, EazyDiner ${by.eazydiner.n}). Upload each week's report to build the picture. Percentages are on item value + packaging.</p>`}
+function periodTable(rows,g){const keys={};for(const r of rows){const k=pkey(r.date,g);const x=keys[k]??={k,n:0,sales:0,sn:0,gross:0,disc:0,cost:0,payout:0,pend:0,over:0,wsw:0,wzo:0,wto:0,wez:0};
+    if(r.pp){x.n++;x.sales+=r.pp.net;if(r.agg==="zomato")x.wzo+=r.pp.net;else if(r.agg==="toing")x.wto+=r.pp.net;else if(r.agg==="eazydiner")x.wez+=r.pp.net;else x.wsw+=r.pp.net}
     if(r.st&&!r.st.can){x.sn++;x.gross+=r.st.item+r.st.pack;x.payout+=r.st.payout}
     if(r.state==="pending")x.pend+=r.exp;if(r.state==="overdue")x.over+=r.exp}
   for(const k of Object.keys(keys)){const d=deductions(rows.filter(r=>pkey(r.date,g)===k));keys[k].cost=d.cost;keys[k].disc=d.disc;keys[k].d=d}
@@ -184,7 +206,7 @@ function receivables(all,rows){const P=payouts(rows);{const fams=new Set(rows.ma
   ${ex?`<h3>Bank receipts with no report yet</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Aggregator</th><th>Entry</th><th class="num">Amount</th></tr></thead><tbody>${ex}</tbody></table></div>`:""}`}
 function orderTable(rows){const L=rows.filter(r=>r.pp||r.st).sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id))).slice(0,300);
   const CH={settled:["ok","Settled"],reported:["warn","Reported"],pending:["plain","Awaiting payout"],overdue:["bad","Overdue"],cancelled:["plain","Cancelled"]};
-  return `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Aggregator</th><th>Order id</th><th>Petpooja bill</th><th class="num">Petpooja ₹</th><th class="num">Report bill ₹</th><th class="num">Fees &amp; taxes ₹</th><th class="num">Payout / expected ₹</th><th>Status</th></tr></thead><tbody>${L.map(r=>{const s=r.st;const rb=s?r2(s.item+s.pack-s.disc):null;const diff=s&&r.pp&&Math.abs(rb-r.pp.net)>1;const [c,l]=CH[r.state]||["plain",r.state];
+  return `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Aggregator</th><th>Order id</th><th>Petpooja bill</th><th class="num">Petpooja ₹</th><th class="num">Report bill ₹</th><th class="num">Fees &amp; taxes ₹</th><th class="num">Payout / expected ₹</th><th>Status</th></tr></thead><tbody>${L.map(r=>{const s=r.st;const rb=s?r2(r.agg==="eazydiner"?s.item:s.item+s.pack-s.disc):null;const diff=s&&r.pp&&Math.abs(rb-r.pp.net)>1;const [c,l]=CH[r.state]||["plain",r.state];
     return `<tr><td>${fmtDate(r.date)}</td><td>${esc(AGG[r.agg])}</td><td class="mono">${esc(r.id||"–")}</td><td>${r.pp?esc(r.pp.no)+(r.pp.saved?'<div class="hint" style="color:var(--bad)">left as Saved – not billed</div>':""):'<span class="hint">not in Petpooja</span>'}</td><td class="num">${r.pp?inr.format(r.pp.net):"–"}</td><td class="num">${s?inr.format(rb):"–"}${diff?'<div class="hint" style="color:var(--bad)">differs</div>':""}</td><td class="num">${s&&!s.can?inr.format(r2(s.paid-s.payout)):"–"}</td><td class="num">${inr.format(r.exp||0)}${r.est?'<div class="hint">estimate</div>':""}</td><td><span class="chip ${c}">${l}</span></td></tr>`}).join("")||'<tr><td colspan="9" class="muted">No orders.</td></tr>'}</tbody></table></div>${rows.length>300?'<p class="hint">Latest 300 shown.</p>':""}`}
 // ---------- retention ----------
 const nkey=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -199,7 +221,7 @@ function retention(rows){const ord=rows.filter(r=>(r.pp||r.st)&&!(r.st&&r.st.can
   for(const [k,f] of first){const cm=f.slice(0,7);for(const m of byCust[k])if(m>cm)cohorts[cm].back[m]=(cohorts[cm].back[m]||0)+1}
   const top=[...cnt.entries()].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,n])=>({k,n,v:sum(ord.filter(o=>o.key===k),o=>o.v)}));
   return {orders:ord.length,customers,repeaters,rate:customers?repeaters/customers*100:0,avgGap:gaps.length?gaps.reduce((a,b)=>a+b,0)/gaps.length:0,months,cohorts,top,named:ord.length}}
-function retentionHtml(rows,U){const parts=U.agg==="all"?[["all","Together",rows],["swiggy","Swiggy",rows.filter(r=>r.agg==="swiggy")],["toing","Swiggy Toing",rows.filter(r=>r.agg==="toing")],["zomato","Zomato",rows.filter(r=>r.agg==="zomato")]]:[[U.agg,AGG[U.agg],rows]];
+function retentionHtml(rows,U){const parts=U.agg==="all"?[["all","Together",rows],["swiggy","Swiggy",rows.filter(r=>r.agg==="swiggy")],["toing","Swiggy Toing",rows.filter(r=>r.agg==="toing")],["zomato","Zomato",rows.filter(r=>r.agg==="zomato")],["eazydiner","EazyDiner",rows.filter(r=>r.agg==="eazydiner")]]:[[U.agg,AGG[U.agg],rows]];
   const out=parts.map(([a,l,rs])=>{const R=retention(rs);const ms=Object.keys(R.months).sort();return `<section class="panel pb"><h3 style="margin-top:0">${l}</h3>
     <div class="kpis">${J.kpi("Customers",R.customers,R.orders+" orders")}${J.kpi("Repeat customers",R.repeaters,pf(R.rate)+" of customers")}${J.kpi("Avg days between orders",R.avgGap?Math.round(R.avgGap):"–","repeat customers")}</div>
     ${ms.length?legend([{c:"var(--c-a)",n:"New customers"},{c:"var(--c-b)",n:"Returning customers"}])+barChart(ms.map(m=>({label:J.monthLabel?J.monthLabel(m):m,v:{neu:R.months[m].neu,ret:R.months[m].ret}})),[{k:"neu",c:"var(--c-a)",n:"New"},{k:"ret",c:"var(--c-b)",n:"Returning"}],{money:false,h:160}):'<p class="hint">No customer data yet.</p>'}
@@ -209,17 +231,17 @@ function retentionHtml(rows,U){const parts=U.agg==="all"?[["all","Together",rows
 function view(){const U=ui();const all=unify();let rows=filtered(U,all);
   const segSel=(path,cur,opts)=>`<div class="seg" role="group">${opts.map(([k,l])=>`<button data-set="${path}=${k}" aria-pressed="${cur===k}">${l}</button>`).join("")}</div>`;
   const head=`<div class="filters" style="gap:10px;flex-wrap:wrap"><button class="btn primary w" data-a="aggUpload">Upload settlement report(s)</button>
-   ${segSel("aggr.agg",U.agg,[["all","Together"],["swiggy","Swiggy"],["toing","Toing"],["zomato","Zomato"]])}${segSel("aggr.g",U.g,[["day","Daily"],["week","Weekly"],["month","Monthly"],["year","Yearly"]])}
+   ${segSel("aggr.agg",U.agg,[["all","Together"],["swiggy","Swiggy"],["toing","Toing"],["zomato","Zomato"],["eazydiner","EazyDiner"]])}${segSel("aggr.g",U.g,[["day","Daily"],["week","Weekly"],["month","Monthly"],["year","Yearly"]])}
    <span class="row" style="gap:6px;align-items:center"><span class="hint">From</span><input type="date" data-ui="aggr.from" value="${esc(U.from)}"><span class="hint">to</span><input type="date" data-ui="aggr.to" value="${esc(U.to)}">${U.from||U.to?`<button class="btn small" data-a="aggClear">All dates</button>`:""}</span></div>
    <div class="seg" role="tablist" style="margin:6px 0">${[["sum","Summary & charts"],["ded","Deductions"],["per","By period"],["cmp","Compare & print"],["rec","Receivables & bank"],["ord","Orders"],["ret","Retention"]].map(([k,l])=>`<button data-set="aggr.tab=${k}" aria-pressed="${U.tab===k}">${l}</button>`).join("")}</div>`;
   const nf=allRecs().length;
-  const note=!nf?`<div class="panel pb"><b>No settlement reports uploaded yet.</b> Download the weekly payout report (Excel) from the Swiggy and Zomato partner portals and upload them here. Until then, receivables below are estimates from Petpooja bills.</div>`:"";
+  const note=!nf?`<div class="panel pb"><b>No settlement reports uploaded yet.</b> Download the weekly payout report (Excel) from the Swiggy and Zomato partner portals (for EazyDiner, the transactions .csv or payout .xlsx in its mail) and upload them here. Until then, receivables below are estimates from Petpooja bills.</div>`:"";
   let body="";const T=U.tab;
-  if(T==="sum"){const per=periodTable(rows,U.g);const data=per.list.slice(-30).map(x=>({label:plab(x.k,U.g),v:{sw:x.wsw,to:x.wto,zo:x.wzo,pay:x.payout}}));
-    const dsw=deductions(rows.filter(r=>r.agg==="swiggy")),dto=deductions(rows.filter(r=>r.agg==="toing")),dzo=deductions(rows.filter(r=>r.agg==="zomato"));
+  if(T==="sum"){const per=periodTable(rows,U.g);const data=per.list.slice(-30).map(x=>({label:plab(x.k,U.g),v:{sw:x.wsw,to:x.wto,zo:x.wzo,ez:x.wez,pay:x.payout}}));
+    const dsw=deductions(rows.filter(r=>r.agg==="swiggy")),dto=deductions(rows.filter(r=>r.agg==="toing")),dzo=deductions(rows.filter(r=>r.agg==="zomato")),dez=deductions(rows.filter(r=>r.agg==="eazydiner"));
     const comp=(d,lab,c)=>d.gross?`<div style="margin:6px 0"><b>${lab}</b> <span class="hint">cost ${pf(pct(d.cost,d.gross))} of item value · ${d.n} order${d.n===1?"":"s"}</span><div style="display:flex;height:16px;border-radius:3px;overflow:hidden;gap:2px;margin-top:4px">${[["disc","Discounts","#8a8a8a"],["comm","Commission","var(--c-sw)"],["payf","Payment fee","var(--c-zo)"],["plat","Platform fees","var(--c-b)"],["gstf","GST on fees","var(--c-a)"],["tds","Tax withheld","#c9a227"]].map(([k,n,col])=>d[k]>0?`<span title="${n}: ₹${inr0.format(d[k])} (${pf(pct(d[k],d.gross))})" style="flex:${d[k]};background:${col}"></span>`:"").join("")}</div></div>`:`<p class="hint">${lab}: no settled orders yet.</p>`;
-    body=kpis(rows,all)+`<section class="panel pb"><h3 style="margin-top:0">Sales &amp; payout · ${["day","week","month","year"].map((k,i)=>k===U.g?["daily","weekly","monthly","yearly"][i]:"").join("")}</h3>${legend([{c:"var(--c-sw)",n:"Swiggy sales"},{c:"var(--c-to)",n:"Toing sales"},{c:"var(--c-zo)",n:"Zomato sales"},{c:"var(--ink)",n:"Payout received (report)"}])}${barChart(data,[{k:"sw",c:"var(--c-sw)",n:"Swiggy sales"},{k:"to",c:"var(--c-to)",n:"Toing sales"},{k:"zo",c:"var(--c-zo)",n:"Zomato sales"}],{line:{k:"pay",c:"var(--ink)",n:"Payout"}})}</section>
-    <section class="panel pb"><h3 style="margin-top:0">Where each ₹100 of item value goes</h3>${legend([{c:"#8a8a8a",n:"Discounts"},{c:"var(--c-sw)",n:"Commission"},{c:"var(--c-zo)",n:"Payment fee"},{c:"var(--c-b)",n:"Platform fees"},{c:"var(--c-a)",n:"GST on fees"},{c:"#c9a227",n:"Tax withheld"}])}${comp(dsw,"Swiggy")}${comp(dto,"Swiggy Toing")}${comp(dzo,"Zomato")}</section>
+    body=kpis(rows,all)+`<section class="panel pb"><h3 style="margin-top:0">Sales &amp; payout · ${["day","week","month","year"].map((k,i)=>k===U.g?["daily","weekly","monthly","yearly"][i]:"").join("")}</h3>${legend([{c:"var(--c-sw)",n:"Swiggy sales"},{c:"var(--c-to)",n:"Toing sales"},{c:"var(--c-zo)",n:"Zomato sales"},{c:"var(--c-ez)",n:"EazyDiner sales"},{c:"var(--ink)",n:"Payout received (report)"}])}${barChart(data,[{k:"sw",c:"var(--c-sw)",n:"Swiggy sales"},{k:"to",c:"var(--c-to)",n:"Toing sales"},{k:"zo",c:"var(--c-zo)",n:"Zomato sales"},{k:"ez",c:"var(--c-ez)",n:"EazyDiner sales"}],{line:{k:"pay",c:"var(--ink)",n:"Payout"}})}</section>
+    <section class="panel pb"><h3 style="margin-top:0">Where each ₹100 of item value goes</h3>${legend([{c:"#8a8a8a",n:"Discounts"},{c:"var(--c-sw)",n:"Commission"},{c:"var(--c-zo)",n:"Payment fee"},{c:"var(--c-b)",n:"Platform fees"},{c:"var(--c-a)",n:"GST on fees"},{c:"#c9a227",n:"Tax withheld"}])}${comp(dsw,"Swiggy")}${comp(dto,"Swiggy Toing")}${comp(dzo,"Zomato")}${comp(dez,"EazyDiner")}</section>
     <section class="panel pb"><h3 style="margin-top:0">Growth</h3>${per.html}</section>`}
   else if(T==="ded")body=`<section class="panel pb">${dedTable(rows)}</section>`;
   else if(T==="per")body=`<section class="panel pb">${periodTable(rows,U.g).html}</section>`;
@@ -243,7 +265,7 @@ J.aggCompBook=async()=>{let n=0;for(const o of allRecs()){if(FAM(o.agg)!=="zomat
     const ex=J.all("accounts").find(a=>a.kind==="expense"&&/aggregator customer compensation/i.test(a.name))?.id||await J.ensureAcc("Aggregator Customer Compensation","expense");
     await J.postVoucher({newId:id,type:"journal",date:o.pto||o.date,lines:[{a:ex,dr:amt,cr:0},{a:acc.id,dr:0,cr:amt}],narr:AGG[FAM(o.agg)]+" order "+o.id+" ("+fmtDate(o.date)+"): customer compensated "+inr.format(o.comp)+" by the aggregator, payout nil — receivable written off",src:{col:"ppday",id:o.date,label:"Aggregator compensation"}});n++}
   return n};
-J.aggrView=view;J._agg={AGG,CK,FAMS,FAM,unify,deductions,filtered,ui,barChart,legend,pct,pf,sum,r2,inr,inr0,money0,fmtDate,esc,allRecs};J._aggParse={parseSwiggy,parseZomato,finish};J.aggSave=saveRecs;
+J.aggrView=view;J._agg={AGG,CK,FAMS,FAM,unify,deductions,filtered,ui,barChart,legend,pct,pf,sum,r2,inr,inr0,money0,fmtDate,esc,allRecs};J._aggParse={parseSwiggy,parseZomato,parseEazy,csvRows,cycle,finish};J.aggSave=saveRecs;J._aggView={receivables,payouts};
 // compact strip for the daily sales tab: what is expected from each aggregator
 J.aggStrip=()=>{try{const all=unify();if(!all.rows.length)return "";const parts=Object.keys(AGG).map(a=>{const R=all.rows.filter(r=>r.agg===a);const p=R.filter(r=>r.state==="pending"||r.state==="reported"),o=R.filter(r=>r.state==="overdue");if(!R.length)return "";return `<span><b>${AGG[a]}</b> to receive ${money0(sum(p.concat(o),r=>r.exp))} (${p.length+o.length} orders)${o.length?` · <span style="color:var(--bad)">${money0(sum(o,r=>r.exp))} overdue</span>`:""}</span>`}).filter(Boolean);
   return parts.length?`<div class="strip hint" style="margin:6px 0">${parts.join(" · ")} <button class="linkbtn" data-go="sales" data-tab="aggr">Open aggregator analysis →</button></div>`:""}catch(e){return ""}};
