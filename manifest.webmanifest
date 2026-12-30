@@ -7,8 +7,10 @@
   "background_color": "#17202a",
   "theme_color": "#b23a0b",
   "icons": [
-    {"src": "icons/suite-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-    {"src": "icons/suite-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {"src": "icons/suite-v2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/suite-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/suite-v2-round-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/suite-v2-round-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "share_target": {
     "action": "./",

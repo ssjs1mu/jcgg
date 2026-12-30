@@ -9,7 +9,9 @@
   "background_color": "#f6f3ee",
   "theme_color": "#0b4a6f",
   "icons": [
-    {"src": "../icons/cc-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-    {"src": "../icons/cc-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {"src": "../icons/cc-v2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/cc-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "../icons/cc-v2-round-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "../icons/cc-v2-round-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }

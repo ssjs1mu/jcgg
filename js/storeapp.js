@@ -71,7 +71,7 @@ async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
     if(n||!same){b.set(f.collection("storestock").doc("meta"),{...meta,at:Date.now(),by:S.me.email});n++}
     if(n){await b.commit();J.dbCount?.("w",n)}lastSig=sig}
   catch(e){console.warn("store copy",e)}finally{busy=false}}
-J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched()},60000);
+J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched();if(SE.size)J.matchApply?.()},60000);
 
 /* ---------- Staff KOT copy: names, dishes, staff rates and the last 7 days.  ---------- */
 /* f.kot = new entry, f.kx = change / delete of one KOT (its own name, so an older open Suite can never take it for a new entry) */
@@ -83,7 +83,7 @@ async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)
     const fresh=(...L)=>L.every(k=>SS.get(k)&&Date.now()-(+SS.get(k).chk||0)<20*36e5);
     /* the KOTs and their amounts need the KOT book only (loaded at every opening); names, dishes and rates also need the Kitchen menu: loaded for this once a day, or when it is open anyway */
     const kd=force||J.loaded("kotday")||!fresh("kotday","kamt"),mn=force||J.loaded("menu")||!fresh("kot","krate");
-    if(kd&&await J.whenSynced?.(["accounts","kotday"],60000)){put("kotday",{k:J.skStoreDays()});put("kamt",{a:J.skStoreAmts()})}
+    if(kd&&await J.whenSynced?.(["accounts","kotday"],60000)){if(J.matchedMap&&S.synced.has("meta"))put("matched",{m:J.matchedMap()});put("kotday",{k:J.skStoreDays()});put("kamt",{a:J.skStoreAmts()})}
     if(mn&&await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)){const R=J.skStoreRef();if(R.menu.length){put("kot",R);put("krate",{r:J.skStoreRates()})}}
     if(n){await b.commit();J.dbCount?.("w",n)}}
   catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
@@ -101,7 +101,7 @@ async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
   try{if(!(await J.whenSynced?.(["items","moves"],60000)))return;
   for(const e of [...SE.values()].sort((a,b)=>(a.at||0)-(b.at||0))){if(isKot(e)){try{await applyKot(e)}catch(x){console.warn("staff kot entry",x)}continue}if(e.applied)continue;const it=J.get("items",e.item);const ref=f.collection("storeedits").doc(e.id);
     if(!it&&!(e.kind==="count"&&e.f?.v===2)){await ref.set({applied:true,st:"gone",open:true},{merge:true});continue}
-    if(e.kind==="count"&&e.f?.v===2){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});J.softRender?.();continue}
+    if(e.kind==="count"&&e.f?.v===2&&e.f.mt)continue;if(e.kind==="count"&&e.f?.v===2){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});J.softRender?.();continue}
     if(e.kind==="count"){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});continue}
     const prev={},patch={},held=[];const x=e.f||{};
     if("shelf" in x){prev.shelf=it.shelf||"";patch.shelf=String(x.shelf||"").slice(0,30)}
@@ -115,7 +115,7 @@ async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
     if(Object.keys(patch).length)await J.store.patch("items",it.id,patch);
     const needs=held.length||arr(e.fl).length;
     await ref.set({applied:true,st:held.length?"held":"done",held,prev,open:!!needs,appliedAt:Date.now(),appliedBy:S.me.email},{merge:true})}}
-  catch(err){console.warn("store edits",err)}finally{abusy=false}}
+  catch(err){console.warn("store edits",err)}finally{abusy=false}J.matchApply?.()}
 
 /* ---------- alerts ---------- */
 const flagged=()=>J.all("moves").filter(m=>m.src==="store"&&arr(m.fl).length&&!m.rv).sort((a,b)=>(b.at||0)-(a.at||0));
