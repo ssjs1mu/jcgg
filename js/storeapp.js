@@ -2,7 +2,7 @@
    The store phone app (store/, also wrapped as an Android APK) never reads the books. It reads:
      storestock/c0…cN  a masked copy of the JCGG stock items only (qty in hand, batches with bill no., MFG, expiry, MRP,
                        rack, reorder level, 30-day use, picture link) — no purchase rates, no Personal / MKJ / Family items;
-     storestock/kot, kotday   for Staff KOT: who takes staff food, the staff dishes (no rates) and the KOTs of the last 7 days;
+     storestock/kot, kotday, kottot   for Staff KOT: who takes staff food, the staff dishes (no rates), the KOTs of the last 7 days and each day's total;
      storestock/meta   when the copy was made, the bills that just added stock, and the store outs already counted in it.
    This file keeps that copy up to date: after every derive (a bill upload, a stock out, any change) only the changed
    parts are written, so the phones see new stock within seconds and each change costs a few database reads.
@@ -82,7 +82,7 @@ async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)
     if(!(await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)))return;
     const f=F(),b=f.batch();let n=0;const day=today();const R=J.skStoreRef(),K={k:J.skStoreDays()};if(!R.menu.length)return;
     const put=(id,x,o)=>{if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;b.set(f.collection("storestock").doc(id),{id,...x,day,chk:Date.now()});SS.set(id,{id,...x,day,chk:Date.now()});n++};
-    put("kot",R,old);put("kotday",K,od);if(n){await b.commit();J.dbCount?.("w",n)}}
+    put("kot",R,old);put("kotday",K,od);put("kottot",{t:J.skStoreTotals()},SS.get("kottot"));if(n){await b.commit();J.dbCount?.("w",n)}}
   catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
 /* the database gives the fields of an object back in another order, so they are compared field by field */
 const same=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>same(a[x],b[x]))};
