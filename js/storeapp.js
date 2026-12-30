@@ -73,16 +73,19 @@ async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
   catch(e){console.warn("store copy",e)}finally{busy=false}}
 J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched()},60000);
 
-/* ---------- Staff KOT copy: names, dishes, staff rates and the last 7 days. It does not load the menu / KOT book just for this, unless the copy is missing or a day old ---------- */
+/* ---------- Staff KOT copy: names, dishes, staff rates and the last 7 days.  ---------- */
 /* f.kot = new entry, f.kx = change / delete of one KOT (its own name, so an older open Suite can never take it for a new entry) */
 const isKot=e=>!!(e.f?.kot||e.f?.kx),kf=e=>e.f?.kot||e.f?.kx||{};
 let kbusy=false;
 async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)return;kbusy=true;
-  try{const old=SS.get("kot"),od=SS.get("kotday");if(!force&&!["menu","kotday"].every(c=>J.loaded(c))&&old&&od&&Date.now()-Math.min(+old.chk||0,+od.chk||0)<20*36e5)return;
-    if(!(await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)))return;
-    const f=F(),b=f.batch();let n=0;const day=today();const R=J.skStoreRef(),K={k:J.skStoreDays()};if(!R.menu.length)return;
-    const put=(id,x,o)=>{if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;b.set(f.collection("storestock").doc(id),{id,...x,day,chk:Date.now()});SS.set(id,{id,...x,day,chk:Date.now()});n++};
-    put("kot",R,old);put("kotday",K,od);put("krate",{r:J.skStoreRates()},SS.get("krate"));put("kamt",{a:J.skStoreAmts()},SS.get("kamt"));if(n){await b.commit();J.dbCount?.("w",n)}}
+  try{const f=F(),b=f.batch();let n=0;const day=today();
+    const put=(id,x)=>{const o=SS.get(id);if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;const z={id,...x,day,chk:Date.now()};b.set(f.collection("storestock").doc(id),z);SS.set(id,z);n++};
+    const fresh=(...L)=>L.every(k=>SS.get(k)&&Date.now()-(+SS.get(k).chk||0)<20*36e5);
+    /* the KOTs and their amounts need the KOT book only (loaded at every opening); names, dishes and rates also need the Kitchen menu: loaded for this once a day, or when it is open anyway */
+    const kd=force||J.loaded("kotday")||!fresh("kotday","kamt"),mn=force||J.loaded("menu")||!fresh("kot","krate");
+    if(kd&&await J.whenSynced?.(["accounts","kotday"],60000)){put("kotday",{k:J.skStoreDays()});put("kamt",{a:J.skStoreAmts()})}
+    if(mn&&await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)){const R=J.skStoreRef();if(R.menu.length){put("kot",R);put("krate",{r:J.skStoreRates()})}}
+    if(n){await b.commit();J.dbCount?.("w",n)}}
   catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
 /* the database gives the fields of an object back in another order, so they are compared field by field */
 const same=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>same(a[x],b[x]))};

@@ -139,7 +139,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them; Staff KOT entries go the same way. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261230f";
+const VER="20261230g";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -438,7 +438,7 @@ function kDay(d){const by=new Map();const add=(s,n,row)=>{if(!by.has(s))by.set(s
 const kTxt=L=>L.map(x=>esc(x.n)+" × "+fq(x.q)).join(", ");
 const kSum=rows=>{const m=new Map();for(const r of rows)for(const l of r.l)m.set(l.n,r3((m.get(l.n)||0)+(+l.q||0)));return [...m].map(([n,q])=>({n,q}))};
 const kAmt=rows=>Math.round(rows.reduce((t,r)=>t+sumA(r.l),0)*100)/100;const dAmt=P=>sumA(Object.entries(P||{}).map(([m,q])=>({q,r:kR(m)})));
-const kR=m=>+(arr(KRATE[m])[0])||0,kB=m=>arr(KRATE[m])[1]||"";const rs=n=>"₹"+qf.format(Math.round((+n||0)*100)/100);
+const kR=m=>+(arr(KRATE[m])[0])||0,kB=m=>arr(KRATE[m])[1]||"";/* no rate on the phone yet: a dash, never a false ₹0 */const rs=n=>!(+n>0)&&!Object.keys(KRATE).length?"—":"₹"+qf.format(Math.round((+n||0)*100)/100);
 const sumA=L=>Math.round(L.reduce((t,x)=>t+(+x.q||0)*(+x.r||0),0)*100)/100;
 const sumQ=L=>r3(L.reduce((t,x)=>t+(+x.q||0),0));
 const kPeople=d=>{const S=arr(KREF?.staff).slice(),has=new Set(S.map(x=>x.i));for(const [i,x] of kDay(d))if(!has.has(i)){has.add(i);S.push({i,n:x.n||"?"})}return S.sort((a,b)=>a.n.localeCompare(b.n))};
