@@ -149,6 +149,9 @@ J.bulk=async fn=>{bulkN++;try{return await fn()}finally{bulkN--;if(!bulkN&&bulkD
 J.refresh=()=>{if(bulkN){bulkDirty=true;return}derive();if(renderQ)return;renderQ=true;const go=()=>{renderQ=false;J.softRender()};if(Date.now()-BOOT0<9000)setTimeout(go,300);else requestAnimationFrame(go)};
 let unsubs=[],mUnsubs=[];
 function subFull(col){const got=subFull.got||(subFull.got=new Set());
+  if(J.deltaSub&&J.FLAT?.has(col)){let last=[];const put=docs=>{last=docs;S.c[col]=new Map(docs.map(d=>[d.id,d]));got.add(col);firstSnap.add(col);J.refresh()};const mine=[];unsubs.push(()=>{mine.forEach(u=>u());mine.length=0});
+    const go=()=>J.deltaSub({col,flat:true,stop:u=>mine.push(u),show:put,full:done=>mine.push(db.collection(col).limit(LIMIT[col]||5000).onSnapshot(s=>put(s.docs.map(d=>({id:d.id,...d.data()}))),onErr,(syn,pw)=>{syn?S.synced.add(col):S.synced.delete(col);if(done&&syn&&!pw)done(()=>last)}))});
+    (J._flatGo||(J._flatGo={}))[col]=()=>{mine.forEach(u=>u());mine.length=0;S.synced.delete(col);go()};go();return}
   unsubs.push(db.collection(col).limit(LIMIT[col]||1000).onSnapshot(s=>{const prevStart=J.settings().startMonth;S.c[col]=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));got.add(col);firstSnap.add(col);
     if(col==="meta"&&prevStart!==J.settings().startMonth)subMonthly();
     if(col==="accounts"&&!s.size&&!s.fromCache&&S.me.owner&&!J._seeded&&J.seedCloud){J._seeded=true;J.seedCloud()}if(got.has("accounts")&&got.has("meta"))S.ready=true;J.refresh()},onErr,syn=>syn?S.synced.add(col):S.synced.delete(col)))}
@@ -188,7 +191,7 @@ function subMonthly(cols){const want=cols||[...mActive];if(!cols){mUnsubs.forEac
       show:docs=>{const at={};wins.forEach(win=>win.forEach(m=>{at[m]=win[0]}));const by={};for(const win of wins)by[win[0]]=[];for(const d of docs)by[at[d.m]]?.push(d);S.monthDocs[col]=by;put()}});
     (J._stopCol||(J._stopCol={}))[col]=stopAll}
 }
-J.resub=col=>{J._stopCol?.[col]?.();subMonthly([col])};
+J.resub=col=>{if(J.FLAT?.has(col)){J._flatGo?.[col]?.();return}J._stopCol?.[col]?.();subMonthly([col])};
 function onErr(e){S.err=e?.code||"unavailable";updateSync();if(e?.code==="not_allowed"){J.denied();return}toast(e?.code==="quota_exceeded"?"Storage is full. Download a backup and remove old records.":"Lost connection to the book. Reload the page to reconnect.")}
 function updateSync(){const el=$("#syncState");if(el)el.textContent=S.mode==="cloud"?(S.err?"Sync problem — reload":(navigator.onLine===false?"Offline — changes will sync":"Synced across your devices")):S.mode==="local"?"Saved on this device only":"Connecting…"}
 J.boot=async()=>{
