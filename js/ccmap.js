@@ -49,6 +49,8 @@ async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let
   const sus=P.items.some(x=>!x.ex&&x.tgt==="classify")?await J.ensureAcc("Card spends to classify","suspense"):"";
   // a spend typed by hand that the statement now confirms: the statement's date and wording replace what was typed
   for(const it of P.items){if(!it.ex||it.sign<0)continue;const v=J.get("vouchers",it.ex);if(!v||v.cardStmt===it.id)continue;
+    /* a remark that already says more than the statement line (matched to a bill, paid for …) is kept; only the link to the statement line is noted */
+    if(/^Card …|matched to bill|pays bill|moved from|forex/i.test(v.narr||"")||J._ubIsAlert?.(v)&&v.f?.stmt){await J.store.patch("vouchers",v.id,{cardStmt:it.id});continue}
     const nar="Card …"+c.last4+" · "+it.t.desc;
     await J.postVoucher({...v,id:v.id,noTwin:true,date:it.t.d,narr:nar,ref:it.per,lines:v.lines.map(l=>l.a===L?{...l,n:it.t.desc}:l),cardStmt:it.id,hand:{narr:v.narr||"",date:v.date,ref:v.ref||"",at:Date.now()}});wrote++}
   for(const it of P.items){if(it.ex||it.tgt==="personal")continue;const acc=it.tgt==="classify"?sus:it.tgt;if(!J.get("accounts",acc))continue;keep.add(it.id);
