@@ -72,6 +72,8 @@ label.f input.hl{border:2px solid var(--gold)}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
 nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:800;color:var(--mut);font-size:12.5px;white-space:nowrap}
 .fq{display:flex;gap:5px;margin-top:5px}.fq button{flex:1;padding:7px 0;border:1px solid var(--ln);background:#fff;border-radius:8px;font-weight:700;font-size:12.5px}
+.stp{display:flex;align-items:center;gap:4px;justify-content:flex-end}.stp button{width:38px;height:38px;border:1px solid var(--pri);background:#fff;color:var(--pri);border-radius:9px;font-weight:800;font-size:18px;line-height:1}.stp input{width:52px;height:38px;text-align:center;border:1px solid var(--ln);border-radius:9px;font-size:15px;font-weight:700;background:#fbf9f5}.stp input.on{border:2px solid var(--gold);background:#fffbea}
+.ktop{position:sticky;top:-14px;background:#fff;z-index:2;padding:2px 0 6px}.kfoot{position:sticky;bottom:-14px;background:#fff;padding:6px 0 10px;display:flex;gap:8px}.kfoot .btn{margin:0}
 .sbar{position:sticky;bottom:52px;background:var(--bg);padding:8px 10px;z-index:4}.sbar .btn{margin:0}
 nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
 #login{max-width:380px;margin:10vh auto 0;padding:18px;background:#fff;border-radius:16px;border:1px solid var(--ln)}
@@ -92,7 +94,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
 <body>
 <div id="login" class="hide">
   <h2>JCGG Store</h2>
-  <div class="mut">Joshi's Corner · Store stock in and out</div>
+  <div class="mut">Joshi's Corner · Store stock and staff KOT</div>
   <label for="em">Gmail ID</label><input id="em" type="email" autocapitalize="off" autocomplete="username" placeholder="name@gmail.com">
   <label for="pan">PAN</label><input id="pan" type="password" autocapitalize="characters" autocomplete="current-password" placeholder="ABCDE1234F">
   <button class="btn" id="go">Sign In</button>
@@ -113,12 +115,13 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
   </header>
   <div id="menu" class="hide" style="position:absolute;right:8px;top:52px;background:#fff;border:1px solid var(--ln);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:9;min-width:190px">
     <div class="mut" style="padding:9px 12px;border-bottom:1px solid var(--ln)" id="mwho"></div>
+    <button id="manb" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px">Manual</button>
     <button id="rfb" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px">Reload</button>
     <a id="apk" class="hide" href="https://github.com/ssjs1mu/jcgg/releases/download/store-apk-latest/JCGG-Store.apk" style="display:block;padding:11px 12px;color:inherit;text-decoration:none">Download Android App</a>
     <button id="so" style="display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px;color:var(--bad)">Sign Out</button>
   </div>
   <main id="view"></main>
-  <nav><button data-t="stock" aria-pressed="true">Stock</button><button data-t="out" aria-pressed="false">Stock Out</button><button data-t="cnt" aria-pressed="false">Count</button><button data-t="log" aria-pressed="false">Out Log</button><button data-t="man" aria-pressed="false">Manual</button></nav>
+  <nav><button data-t="stock" aria-pressed="true">Stock</button><button data-t="out" aria-pressed="false">Stock Out</button><button data-t="kot" aria-pressed="false">Staff KOT</button><button data-t="cnt" aria-pressed="false">Count</button><button data-t="log" aria-pressed="false">Out Log</button></nav>
 </div>
 <div class="sheet hide" id="sheet"><div class="sbox" id="sbox"></div></div>
 <div class="toast hide" id="toast"></div>
@@ -132,10 +135,10 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    Same Firebase project as JCGG Suite. It reads only the masked stock copy that JCGG Suite keeps (storestock: JCGG items only,
    no purchase rates), so a new bill's items show here within seconds of the upload. A Stock Out is saved as a normal
    Consumption entry (moves, type consume, src store) and is in the books at once; detail edits and stock counts go to
-   storeedits and JCGG Suite applies them. Wrong-looking input is checked before saving; anything saved despite a warning
+   storeedits and JCGG Suite applies them; Staff KOT entries go the same way. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261225g";
+const VER="20261230a";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -158,7 +161,8 @@ const short=c=>String(c||"").replace(/^JCGG\s*[-–]\s*/i,"");
 function toast(t){const e=$("toast");e.textContent=t;e.classList.remove("hide");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hide"),3000)}
 
 let db,auth,me=null,NAME="",EMAIL="",subs=[],ITEMS=[],BYID=new Map(),META=null,OUTS=new Map(),EDITS=new Map(),PH=new Map();
-let skipPop=false,V={t:"stock"},stack=[],U={cq:"",ca:false,q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
+let KREF=null,KDAY=[];
+let skipPop=false,V={t:"stock"},stack=[],U={kd:"",km:"p",kq:"",cq:"",ca:false,q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
 const W=()=>!/; wv\)/.test(navigator.userAgent);
 
 /* ---------- start ---------- */
@@ -171,7 +175,7 @@ async function init(){
   auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;show("login");return}me=u;await persist(u);await start()});
   $("go").onclick=signIn;$("pan").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
   $("gg").onclick=async()=>{$("err").textContent="";try{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});await auth.signInWithPopup(p)}catch(e){if(!/popup-closed/.test(e.code||""))$("err").textContent="Google sign-in failed here. Use Gmail ID and PAN."}};
-  $("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();
+  $("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();$("manb").onclick=()=>go({t:"man"});
   $("mb").onclick=e=>{e.stopPropagation();$("menu").classList.toggle("hide")};document.addEventListener("click",()=>$("menu").classList.add("hide"));
   $("back").onclick=()=>history.back();
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go({t:b.dataset.t},true));
@@ -201,7 +205,7 @@ async function start(){EMAIL=(me.email||"").toLowerCase();
   NAME=(su&&su.name)||(kit&&kit.name)||me.displayName||EMAIL.split("@")[0];
   if(!ok){show("noacc");$("nomsg").innerHTML=su&&su.active===false?"Your store access is switched off. Ask the owner.":!su?"This login has no store access yet. Ask the owner to tick your name in JCGG Suite → Inventory → Usage → Store app.":"Store access is given, but the database rules are not updated yet. Ask the owner.";log("denied",{reason:why||"no-store"});return}
   show("app");$("mwho").textContent=NAME+" · "+EMAIL;log("open");
-  subs.push(db.collection("storestock").onSnapshot(s=>{const ch=[];let m=null;s.docs.forEach(d=>{const x=d.data();if(d.id==="meta")m=x;else if(/^c\d+$/.test(d.id))ch.push([+d.id.slice(1),arr(x.i)])});
+  subs.push(db.collection("storestock").onSnapshot(s=>{const ch=[];let m=null;s.docs.forEach(d=>{const x=d.data();if(d.id==="meta")m=x;else if(d.id==="kot")KREF=x;else if(d.id==="kotday")KDAY=arr(x.k);else if(/^c\d+$/.test(d.id))ch.push([+d.id.slice(1),arr(x.i)])});
     ch.sort((a,b)=>a[0]-b[0]);META=m;ITEMS=ch.flatMap(c=>c[1]);if(m&&m.chunks!=null)ITEMS=ch.filter(c=>c[0]<m.chunks).flatMap(c=>c[1]);BYID=new Map(ITEMS.map(i=>[i.id,i]));render(true)},e=>toast("Stock: "+(e.code||e.message))));
   for(const m of [monthId(0),monthId(-1)])subs.push(db.collection("moves").where("src","==","store").where("m","==",m).onSnapshot(s=>{for(const [k,v] of OUTS)if(v.m===m)OUTS.delete(k);s.docs.forEach(d=>OUTS.set(d.id,{id:d.id,...d.data(),pw:d.metadata.hasPendingWrites}));render(true)},e=>console.warn("outs",e.code)));
   subs.push(db.collection("storeedits").where("open","==",true).onSnapshot(s=>{EDITS=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));render(true)},e=>console.warn("edits",e.code)));
@@ -231,10 +235,10 @@ function draw(){const t=V.t;document.querySelectorAll("nav button").forEach(b=>b
   $("back").disabled=!stack.length;
   const it=V.id?BYID.get(V.id):null;
   const T={stock:["JCGG Store",NAME+" · JCGG items only"],out:["Stock Out","Pick the item going out"],log:["Out Log","Every stock out, newest first"],man:["Manual","How the store app works"],
-    item:[it?.n||"Item",it?[short(it.c),it.s,it.mi].filter(Boolean).join(" › "):""],edit:["Edit Details",it?.n||""],cnt:["Stock Count","Count the shelf, store and kitchen"],cs:["Count · "+(V.area||""),"Tap an item, enter what you find"]}[t]||["JCGG Store",""];
+    item:[it?.n||"Item",it?[short(it.c),it.s,it.mi].filter(Boolean).join(" › "):""],edit:["Edit Details",it?.n||""],kot:["Staff KOT","Food taken by staff, day by day"],cnt:["Stock Count","Count the shelf, store and kitchen"],cs:["Count · "+(V.area||""),"Tap an item, enter what you find"]}[t]||["JCGG Store",""];
   $("ttl").textContent=T[0];$("sub").textContent=T[1];
   const focus=document.activeElement?.id;const pos=focus&&document.activeElement.selectionStart;
-  $("view").innerHTML=t==="stock"||t==="out"?vList():t==="log"?vLog():t==="man"?vMan():t==="item"?vItem(it):t==="edit"?vEdit(it):t==="cnt"?vCntHome():t==="cs"?vCntSheet():"";
+  $("view").innerHTML=t==="stock"||t==="out"?vList():t==="log"?vLog():t==="man"?vMan():t==="item"?vItem(it):t==="edit"?vEdit(it):t==="kot"?vKot():t==="cnt"?vCntHome():t==="cs"?vCntSheet():"";
   drawn=t+"|"+(V.id||"");bind();if(focus&&$(focus)){$(focus).focus();try{if(pos!=null)$(focus).setSelectionRange(pos,pos)}catch(e){}}}
 
 /* ---------- stock list ---------- */
@@ -396,6 +400,73 @@ function sendSheet(){const a=V.area,D=draft(a),ids=Object.keys(D).filter(i=>BYID
     const doc={id,item:"",kind:"count",counted:ids.length,shown:0,u:"",f:{v:2,area:a===ONE?(BYID.get(ids[0])?.n||a):a,when,d,note:$("cN").value.trim(),lines:ids.map(i=>({i,s:D[i].s,k:D[i].k,r:D[i].r||0}))},batch:null,fl:[],by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true};
     db.collection("storeedits").doc(id).set(doc).catch(e=>toast("Not sent: "+(e.code||e.message)+". Try again."));EDITS.set(id,doc);dropSheet(a);toast(ids.length+" counts sent to the owner");closeSheet();setTimeout(()=>go({t:"cnt"},true),80)}}
 
+/* ---------- Staff KOT ----------
+   Food taken by staff: person, dish, quantity. No rates here: JCGG Suite puts the staff rate and saves one KOT per person in Staff KOT → Daily KOT Book.
+   The entry is kept on this phone until it is sent (storeedits, kind info, f.kot). storestock/kot = names and dishes, storestock/kotday = KOTs of the last 7 days. */
+let KM={};const loadK=()=>{try{return JSON.parse(localStorage.getItem("jcgg-skot")||"{}")}catch(e){return KM}};
+const saveK=x=>{KM=x;try{localStorage.setItem("jcgg-skot",JSON.stringify(x))}catch(e){}};
+const kd=()=>{const t=today(),o=addDays(t,-7);if(!U.kd||U.kd>t||U.kd<o)U.kd=t;return U.kd};
+const kDraft=d=>loadK()[d]||{};
+const kSet=(d,s,m,q)=>{const x=loadK(),o=addDays(today(),-7);for(const k in x)if(k<o)delete x[k];const D=x[d]||(x[d]={});const P=D[s]||(D[s]={});if(q>0)P[m]=q;else delete P[m];if(!Object.keys(P).length)delete D[s];if(!Object.keys(D).length)delete x[d];saveK(x)};
+const kMenu=()=>new Map(arr(KREF?.menu).map(m=>[m.i,m]));
+const inBook=e=>KDAY.some(k=>k.i.startsWith("sk-"+e.id+"-"));
+/* sent from a phone and not in the book yet */
+const kSent=d=>[...EDITS.values()].filter(e=>e.f&&e.f.kot&&e.f.kot.d===d&&!["done","undone"].includes(e.st)&&!inBook(e));
+/* everything already entered for a day, per person: the book (Suite or phone) and what is on its way */
+function kDay(d){const by=new Map();const add=(s,n,row)=>{if(!by.has(s))by.set(s,{n,rows:[]});by.get(s).rows.push(row)};
+  for(const k of KDAY)if(k.d===d)add(k.s,k.n,{at:k.at,by:k.by,no:k.no,l:arr(k.l),st:"ok"});
+  for(const e of kSent(d)){const p=new Map();for(const l of arr(e.f.kot.lines)){if(!p.has(l.s))p.set(l.s,{n:l.sn,l:[]});p.get(l.s).l.push({n:l.n,q:l.q})}for(const [s,x] of p)add(s,x.n,{at:e.at,by:e.hand,no:"",l:x.l,st:e.st==="held"?"held":"sent"})}
+  return by}
+const kTxt=L=>L.map(x=>esc(x.n)+" × "+fq(x.q)).join(", ");
+const kSum=rows=>{const m=new Map();for(const r of rows)for(const l of r.l)m.set(l.n,r3((m.get(l.n)||0)+(+l.q||0)));return [...m].map(([n,q])=>({n,q}))};
+const sumQ=L=>r3(L.reduce((t,x)=>t+(+x.q||0),0));
+const kPeople=d=>{const S=arr(KREF?.staff).slice(),has=new Set(S.map(x=>x.i));for(const [i,x] of kDay(d))if(!has.has(i)){has.add(i);S.push({i,n:x.n||"?"})}return S.sort((a,b)=>a.n.localeCompare(b.n))};
+function kDishes(d){const M=kMenu(),ids=new Set(arr(KREF?.common).filter(i=>M.has(i)));for(const P of Object.values(kDraft(d)))for(const m in P)if(M.has(m))ids.add(m);return [...ids].map(i=>M.get(i)).sort((a,b)=>a.n.localeCompare(b.n))}
+const kFind=q=>{const w=q.toLowerCase().split(/\s+/).filter(Boolean);return w.length?arr(KREF?.menu).filter(m=>w.every(x=>(m.n+" "+m.c).toLowerCase().includes(x))).slice(0,40):[]};
+function vKot(){if(!KREF)return `<div class="empty">Staff names and dishes are not on the phones yet. They come by themselves once JCGG Suite is opened by the owner.</div>`;
+  const d=kd(),t=today(),D=kDraft(d),B=kDay(d),M=kMenu();const P=kPeople(d);const nD=Object.keys(D).length,qD=r3(Object.values(D).flatMap(p=>Object.values(p)).reduce((a,b)=>a+b,0));const allB=[...B.values()].flatMap(x=>x.rows);
+  const other=Object.keys(loadK()).filter(x=>x!==d&&x>=addDays(t,-7)).sort();
+  const top=`<div class="bar"><button class="btn sm alt" id="kP" ${d<=addDays(t,-7)?"disabled":""} aria-label="Previous day">◀</button><input type="date" class="sel" id="kD" value="${d}" min="${addDays(t,-7)}" max="${t}"><button class="btn sm alt" id="kN" ${d>=t?"disabled":""} aria-label="Next day">▶</button><span class="chip ${d===t?"ok":"warn"}">${d===t?"Today":d===addDays(t,-1)?"Yesterday":"Earlier Day"}</span></div>
+  <div class="bar"><div class="seg" id="kseg"><button data-k="p" aria-pressed="${U.km==="p"}">By Person</button><button data-k="i" aria-pressed="${U.km==="i"}">By Dish</button></div></div>
+  <div class="kp"><div><b>${B.size}/${P.length}</b><span>Staff Entered</span></div><div><b>${fq(sumQ(allB.flatMap(r=>r.l)))}</b><span>Qty Entered</span></div><div><b style="color:${nD?"var(--warn)":"var(--blue)"}">${fq(qD)}</b><span>Not Sent</span></div></div>
+  ${other.length?`<div class="ban warn">Not sent yet for ${other.map(x=>`<button class="btn sm amb" data-kd="${x}" style="padding:3px 8px">${fd(x)}</button>`).join(" ")}</div>`:""}`;
+  const chip=rows=>rows.some(r=>r.st==="held")?'<span class="chip bad">With The Owner</span>':rows.some(r=>r.st==="sent")?'<span class="chip warn">Sent</span>':'<span class="chip ok">✓ In Book</span>';
+  let body;
+  if(U.km==="p")body=`<div class="tw"><table class="t"><thead><tr><th>Staff</th><th>Entered</th><th class="n">New</th></tr></thead><tbody>${P.map(p=>{const b=B.get(p.i),L=b?kSum(b.rows):[],n=D[p.i]||{};return `<tr class="rw" data-kp="${esc(p.i)}"><td><div class="nm">${esc(p.n)}</div></td><td>${L.length?`<div class="ct" style="color:var(--ink)">${kTxt(L)}</div>${chip(b.rows)}`:'<span class="ct">Nothing yet</span>'}</td><td class="n">${Object.keys(n).length?`<span class="q">${fq(Object.values(n).reduce((a,c)=>a+c,0))}</span><div class="ct">not sent</div>`:'<span class="chip">＋ Add</span>'}</td></tr>`}).join("")||'<tr><td colspan="3" class="empty">No staff ticked for food. The owner ticks them in Staff KOT → Who takes staff food.</td></tr>'}</tbody></table></div>`;
+  else{const q=U.kq.trim(),L=q?kFind(q):kDishes(d);const tot=new Map(kSum(allB).map(x=>[x.n.trim().toLowerCase(),x.q]));
+    body=`<div class="bar"><input class="srch" id="kq" type="search" placeholder="Search any dish on the menu…" value="${esc(U.kq)}"></div><div class="tw"><table class="t"><thead><tr><th>Dish</th><th class="n">Entered</th><th class="n">New</th></tr></thead><tbody>${L.map(m=>{const n=r3(Object.values(D).reduce((a,p)=>a+(+p[m.i]||0),0));const e=tot.get(m.n.trim().toLowerCase())||0;return `<tr class="rw" data-km="${esc(m.i)}"><td><div class="nm">${esc(m.n)}</div></td><td class="n">${e?fq(e):"—"}</td><td class="n">${n?`<span class="q">${fq(n)}</span><div class="ct">not sent</div>`:'<span class="chip">＋ Add</span>'}</td></tr>`}).join("")||`<tr><td colspan="3" class="empty">${q?"No such dish on the menu.":"Search a dish above to start."}</td></tr>`}</tbody></table></div>${q?"":'<p class="mut" style="margin:6px 12px">Dishes staff took in the last month. Search to find any other.</p>'}`}
+  return top+body+`<div class="sbar"><button class="btn" id="kS" ${nD?"":"disabled"}>${nD?`Send ${nD} Staff · Qty ${fq(qD)}`:"Nothing To Send"}</button></div>`}
+const kStep=(k,q)=>`<div class="stp"><button type="button" data-ks="${esc(k)}|-1" aria-label="Less">−</button><input type="number" inputmode="decimal" step="0.5" min="0" data-kv="${esc(k)}" class="${q?"on":""}" value="${q||""}" placeholder="0" aria-label="Quantity"><button type="button" data-ks="${esc(k)}|1" aria-label="More">+</button></div>`;
+/* one sheet for both ways: a person with many dishes, or a dish with many people. Every tap is kept on the phone at once */
+function kEntry(kind,id){const d=kd(),M=kMenu(),P=kPeople(d);const who=kind==="p"?P.find(x=>x.i===id):M.get(id);if(!who)return;let q="";
+  const val=k=>+((kind==="p"?kDraft(d)[id]?.[k]:kDraft(d)[k]?.[id])||0);const put=(k,v)=>kind==="p"?kSet(d,id,k,v):kSet(d,k,id,v);
+  const list=()=>kind==="i"?P:q?kFind(q):kDishes(d);const b=kind==="p"?kDay(d).get(id):null;
+  const rows=()=>list().map(x=>`<tr><td><div class="nm">${esc(x.n)}</div></td><td style="width:150px">${kStep(x.i,val(x.i))}</td></tr>`).join("")||'<tr><td class="empty">No such dish on the menu.</td></tr>';
+  const h=`<div class="ktop"><h2>${esc(who.n)} <span class="mut">· ${fd(d)}</span></h2>${b?`<div class="mut" style="margin-bottom:6px">Already entered: ${kTxt(kSum(b.rows))}</div>`:""}${kind==="p"?'<input class="srch" id="kes" type="search" placeholder="Search any dish…">':`<div class="quick" style="margin:0"><button id="kAll">1 Each For All</button><button id="kClr">Clear All</button></div>`}</div>
+  <table class="t"><tbody id="kr">${rows()}</tbody></table><div class="kfoot"><button class="btn alt" id="kOk">Done</button><button class="btn" id="kNx">Next ${kind==="p"?"Person":"Dish"}</button></div>`;
+  if($("sheet").classList.contains("hide"))openSheet(h);else $("sbox").innerHTML=h;$("sbox").scrollTop=0;
+  const wire=()=>{$("kr").querySelectorAll("[data-ks]").forEach(x=>x.onclick=()=>{const i=x.dataset.ks.lastIndexOf("|"),k=x.dataset.ks.slice(0,i);const v=Math.max(0,r3(val(k)+ +x.dataset.ks.slice(i+1)));put(k,v);const n=x.parentElement.querySelector("input");n.value=v||"";n.classList.toggle("on",v>0)});
+    $("kr").querySelectorAll("[data-kv]").forEach(x=>x.oninput=()=>{const v=Math.max(0,r3(parseFloat(x.value)||0));put(x.dataset.kv,v);x.classList.toggle("on",v>0)})};wire();
+  if($("kes"))$("kes").oninput=e=>{q=e.target.value.trim();$("kr").innerHTML=rows();wire()};
+  if($("kAll"))$("kAll").onclick=()=>{for(const p of P)if(!val(p.i))put(p.i,1);$("kr").innerHTML=rows();wire()};
+  if($("kClr"))$("kClr").onclick=()=>{for(const p of P)put(p.i,0);$("kr").innerHTML=rows();wire()};
+  $("kOk").onclick=()=>{closeSheet();draw()};
+  $("kNx").onclick=()=>{const L=kind==="p"?P:kDishes(d);const n=L[L.findIndex(x=>x.i===id)+1];if(n){draw();kEntry(kind,n.i)}else{closeSheet();draw();toast("That was the last one. Now send.")}}}
+function kChecks(d,L){const E=[],Wn=[],B=kDay(d);const by=new Map();for(const l of L){if(Math.abs(l.q*2-Math.round(l.q*2))>1e-9)E.push(`${l.n} for ${l.sn}: use whole or half quantities.`);if(l.q>10)Wn.push(`${l.n} × ${fq(l.q)} for ${l.sn} looks high.`);if(!by.has(l.s))by.set(l.s,{n:l.sn,l:[]});by.get(l.s).l.push(l)}
+  const key=x=>x.map(l=>l.n.trim().toLowerCase()+"|"+r3(l.q)).sort().join("~");
+  for(const [s,x] of by){const old=(B.get(s)?.rows||[]).find(r=>(d<today()||Date.now()-(r.at||0)<36e5)&&key(r.l)===key(x.l));if(old)Wn.push(`The same food was already entered for ${x.n}${old.by?" by "+old.by:""} (${fdt(old.at)}).`)}
+  return {E,W:Wn,by}}
+function kSend(){const d=kd(),D=kDraft(d),M=kMenu(),P=new Map(kPeople(d).map(p=>[p.i,p]));const L=[];for(const s in D)for(const m in D[s])if(P.has(s)&&M.has(m)&&D[s][m]>0)L.push({s,sn:P.get(s).n,m,n:M.get(m).n,q:r3(D[s][m])});
+  if(!L.length)return toast("Nothing to send. Enter a quantity first.");L.sort((a,b)=>a.sn.localeCompare(b.sn)||a.n.localeCompare(b.n));const {E,W:Wn,by}=kChecks(d,L);
+  openSheet(`<h2>Send Staff KOT · ${fd(d)}${d===today()?" (Today)":""}</h2><table class="t"><thead><tr><th>Staff</th><th>Food</th><th class="n">Qty</th></tr></thead><tbody>${[...by.values()].map(x=>`<tr><td><b>${esc(x.n)}</b></td><td>${kTxt(x.l)}</td><td class="n"><span class="q">${fq(sumQ(x.l))}</span></td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td class="n"><b>${fq(sumQ(L))}</b></td></tr></tbody></table>
+  <label class="f" style="margin-top:8px">Note (optional)<input id="kT" maxlength="150"></label>
+  ${E.length?`<div class="errbox">${E.map(esc).join("<br>")}</div>`:Wn.length?`<div class="warnbox"><b>Please check before saving:</b><ul>${Wn.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>If it is right, tap Send Anyway. The owner is told about it.</div>`:""}
+  <button class="btn ${Wn.length?"amb":""}" id="kGo" ${E.length?"disabled":""}>${Wn.length?"Send Anyway":"Send"}</button><button class="btn alt" id="kX">Not Yet</button>`);
+  $("kX").onclick=()=>closeSheet();$("kGo").onclick=()=>{$("kGo").disabled=true;const id=uid("se-");
+    const doc={id,item:"",kind:"info",f:{kot:{v:1,d,note:$("kT").value.trim(),lines:L}},batch:null,fl:Wn,by:EMAIL,hand:NAME,at:Date.now(),applied:false,open:true};
+    db.collection("storeedits").doc(id).set(doc).catch(e=>{/* refused: the entry goes back to the phone's own list, nothing is lost */EDITS.delete(id);for(const l of L)kSet(d,l.s,l.m,l.q);toast("Not sent: "+(e.code||e.message)+". Try again.");render(true)});
+    EDITS.set(id,doc);for(const l of L)kSet(d,l.s,l.m,0);toast("Staff KOT sent for "+by.size+" staff"+(Wn.length?" (owner told)":""));closeSheet();draw()}}
+
 /* ---------- out log ---------- */
 function vLog(){const t=today();const from=U.ld==="today"?t:U.ld==="yday"?addDays(t,-1):U.ld==="7"?addDays(t,-6):U.lp||t;const to=U.ld==="yday"?addDays(t,-1):U.ld==="pick"?(U.lp||t):t;
   const L=[...OUTS.values()].filter(o=>o.date>=from&&o.date<=to).sort((a,b)=>(b.at||0)-(a.at||0));const items=new Set(L.flatMap(o=>arr(o.lines).map(l=>l.item)));const cn=L.filter(o=>counted(o)).length;
@@ -414,9 +485,9 @@ function closeSheet(fromPop){$("sheet").classList.add("hide");if(!fromPop){skipP
 /* ---------- manual ---------- */
 function vMan(){const T=(h,rows)=>`<div class="tw"><table class="t man"><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?"<b>"+esc(c)+"</b>":esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   return `<div class="card"><h3>How The Store App Works — One Page</h3></div>
-  ${T(["You Do","The App Does By Itself"],[["Mark every item that leaves the store: Stock → tap the item → Qty, To, Reason → Mark Out.","Saves it as a Consumption entry in JCGG Suite with your name, date and time, and takes it from the batch nearest expiry."],["Fill missing MFG, expiry, MRP, rack or reorder level: item → Edit Details.","JCGG Suite applies it within a minute. A date or MRP printed on the bill changes only with the owner's OK."],["Count: open Count → Due Today (or an area) → tap each item → In Store and In Kitchen → Save & Next → Send.","Hides its own figure so the count is honest, asks for a second count when it is far off, and lists what is due: fast items every week, others every 2 weeks or a month."],["Same ingredient in several rows (Onion, Onion Big…): count each lot once. Cannot tell them apart? Total in one row, 0 in the others.","Keeps those rows together, and the owner sees the total of the ingredient."],["Count before opening or after closing, and count opened packs too.","JCGG Suite waits for that day\u2019s sales, compares, and the owner approves. Only then the stock changes."],["Nothing to do when a bill is uploaded.","The bill's items show here within seconds, marked NEW."]])}
+  ${T(["You Do","The App Does By Itself"],[["Mark every item that leaves the store: Stock → tap the item → Qty, To, Reason → Mark Out.","Saves it as a Consumption entry in JCGG Suite with your name, date and time, and takes it from the batch nearest expiry."],["Fill missing MFG, expiry, MRP, rack or reorder level: item → Edit Details.","JCGG Suite applies it within a minute. A date or MRP printed on the bill changes only with the owner's OK."],["Count: open Count → Due Today (or an area) → tap each item → In Store and In Kitchen → Save & Next → Send.","Hides its own figure so the count is honest, asks for a second count when it is far off, and lists what is due: fast items every week, others every 2 weeks or a month."],["Same ingredient in several rows (Onion, Onion Big…): count each lot once. Cannot tell them apart? Total in one row, 0 in the others.","Keeps those rows together, and the owner sees the total of the ingredient."],["Count before opening or after closing, and count opened packs too.","JCGG Suite waits for that day\u2019s sales, compares, and the owner approves. Only then the stock changes."],["Staff food, every day: Staff KOT → By Person (tap a name, + for each dish) or By Dish (tap a dish, 1 Each For All) → Send. A missed day: pick the date, up to 7 days back.","JCGG Suite puts the staff rate and saves one KOT per person in the Daily KOT Book. In Book ✓ shows here. Entries made in JCGG Suite show here too, so nothing is entered twice."],["Nothing to do when a bill is uploaded.","The bill's items show here within seconds, marked NEW."]])}
   <div class="card"><h3>Checks Before Saving</h3></div>
-  ${T(["Check","What Happens"],[["Quantity empty, zero, or not whole for PCS / BOX / PKT","Stops: fix it first."],["More than in hand","Warning."],["Big quantity in KG / LTR that looks like grams / ml","Warning."],["Far above the usual daily use","Warning."],["Same item and quantity within 30 minutes","Warning (possible double entry)."],["Before 5 AM","Warning."],["Nearest batch already expired","Warning: choose Wastage or Expired write-off if it is thrown away."],["Expiry before MFG, MFG in the future","Stops."],["Expiry passed, year looks wrong, MRP far from the bill","Warning."]])}
+  ${T(["Check","What Happens"],[["Quantity empty, zero, or not whole for PCS / BOX / PKT","Stops: fix it first."],["More than in hand","Warning."],["Big quantity in KG / LTR that looks like grams / ml","Warning."],["Far above the usual daily use","Warning."],["Same item and quantity within 30 minutes","Warning (possible double entry)."],["Before 5 AM","Warning."],["Nearest batch already expired","Warning: choose Wastage or Expired write-off if it is thrown away."],["Staff KOT: same food for the same person within an hour (or on an earlier day), or more than 10 of one dish","Warning."],["Expiry before MFG, MFG in the future","Stops."],["Expiry passed, year looks wrong, MRP far from the bill","Warning."]])}
   <div class="card"><p class="mut" style="margin:0">After a warning you can fix the entry, or tap Save Anyway. A saved warning goes to the owner as a Store alert with your name and the time. Version ${VER}.</p></div>`}
 
 /* ---------- events ---------- */
@@ -434,6 +505,9 @@ function bind(){const v=$("view");
     $("bOut").onclick=()=>doOut(it,false);$("bEdit").onclick=()=>go({t:"edit",id:it.id,from:V.from});$("bCount").onclick=()=>{U.cq="";go({t:"cs",area:ONE,one:it.id});setTimeout(()=>entry(it.id),80)};
     if(V.focus){V.focus=false;setTimeout(()=>{$("soc")?.scrollIntoView({block:"start"});$("qty")?.focus()},60)}}
   if(V.t==="edit"&&it){if($("eB")){$("eB").onchange=()=>fillBatch(it);fillBatch(it)}$("bSave").onclick=()=>doEdit(it,false);["eSh","eRo","eMfg","eExp","eMrp"].forEach(x=>{if($(x))$(x).oninput=()=>{pendingWarn=null;$("edwarn").innerHTML=""}})}
+  if(V.t==="kot"&&KREF){const day=x=>{U.kd=x;draw()};if($("kP"))$("kP").onclick=()=>day(addDays(kd(),-1));if($("kN"))$("kN").onclick=()=>day(addDays(kd(),1));if($("kD"))$("kD").onchange=e=>day(e.target.value);
+    v.querySelectorAll("[data-kd]").forEach(b=>b.onclick=()=>day(b.dataset.kd));v.querySelectorAll("#kseg button").forEach(b=>b.onclick=()=>{U.km=b.dataset.k;draw()});if($("kq"))$("kq").oninput=e=>{U.kq=e.target.value;render(true)};
+    v.querySelectorAll("tr[data-kp]").forEach(r=>r.onclick=()=>kEntry("p",r.dataset.kp));v.querySelectorAll("tr[data-km]").forEach(r=>r.onclick=()=>kEntry("i",r.dataset.km));if($("kS"))$("kS").onclick=kSend}
   v.querySelectorAll("tr[data-ar]").forEach(r=>r.onclick=()=>{U.cq="";U.ca=false;go({t:"cs",area:r.dataset.ar})});
   v.querySelectorAll("tr[data-ci]").forEach(r=>r.onclick=()=>entry(r.dataset.ci));
   if($("cq"))$("cq").oninput=e=>{U.cq=e.target.value;render(true)};if($("call"))$("call").onclick=()=>{U.ca=!U.ca;draw()};if($("bSend"))$("bSend").onclick=sendSheet}

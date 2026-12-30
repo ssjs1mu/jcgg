@@ -287,6 +287,28 @@ J.act("skSheetPrev",()=>sheetMove(-1));J.act("skSheetNext",()=>{const cur=sheetD
 J.act("skSheetCsv",()=>{const U=sheetUi();const dates=[...new Set(J.all("kots").filter(k=>k.kind==="staff").map(k=>k.date))].sort();const d=U.date||dates.at(-1)||today();const X=sheetData(d);
   const rows=[["#","Item","Total qty","Rate","Amount",...X.sid.map(([,n])=>n)],...X.list.map((r,i)=>[i+1,r.name,r.tq,r.rate,r.amt,...X.sid.map(([id])=>r.q[id]||"")]),["","Total qty",X.tq,"","",...X.sid.map(([id])=>X.sq[id]||0)],["","Amount","","",X.ta,...X.sid.map(([id])=>X.sa[id]||0)]];
   J.saveFile("staff-kot-"+d+".csv",J.toCSV(rows))});
+/* ---------- entries from the JCGG Store phone app (js/storeapp.js) ----------
+   The phone sends person, dish and quantity only; the price is put here, exactly as in New entry: the basis used most in the last month, else the staff rate.
+   One KOT per person. The ids come from the phone entry, so two open computers can never save the same entry twice. */
+const priceFor=(m,d)=>{const c=commonItems(d).find(x=>x.m.id===m.id);return c?{rate:c.rate,basis:c.basis}:J.staffPrice(m)};
+J.skStoreRef=()=>{const d=today();return {staff:J.staffList(true).filter(s=>inSvcMonth(s,d)&&eats(s)).map(s=>({i:s.id,n:s.name})).sort((a,b)=>a.n.localeCompare(b.n)),menu:staffMenu().filter(m=>J.staffPrice(m).rate>0).map(m=>({i:m.id,n:m.name,c:m.cat||""})),common:commonItems(d).map(r=>r.m.id)}};
+J.skStoreDays=()=>{const f=J.addDays(today(),-7);return J.all("kots").filter(k=>k.kind==="staff"&&k.date>=f).map(k=>({i:k.id,d:k.date,s:k.staff,n:k.staffName||J.get("accounts",k.staff)?.name||"",no:k.no||"",at:+k.at||0,by:k.by||"",l:(k.items||[]).map(x=>({n:x.name||"",q:+x.qty||0}))})).sort((a,b)=>b.d.localeCompare(a.d)||b.at-a.at||(a.i<b.i?-1:1))};
+const lineSet=L=>L.map(x=>String(x.name).trim().toLowerCase()+"|"+r2(x.qty)).sort().join("~");
+/* returns {held:[reasons]} (nothing saved) or {n,total,fl:[warnings]} */
+J.skFromStore=async e=>{const x=e.f?.kot||{},d=String(x.d||""),ed=new Date((+e.at||Date.now())+330*6e4).toISOString().slice(0,10);const held=[],per=new Map();
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)||d>today()||d<J.addDays(ed,-7))held.push("Date "+(d||"missing")+" is outside the last 7 days");
+  for(const l of x.lines||[]){const q=r2(+l.q||0);if(!(q>0))continue;const s=J.get("accounts",l.s),m=mById(l.m);if(!s||s.kind!=="staff"){held.push("Staff not found: "+(l.sn||l.s));continue}if(!m){held.push("Not on the menu: "+(l.n||l.m));continue}
+    const p=priceFor(m,d);if(!(p.rate>0)){held.push("No staff rate: "+m.name);continue}if(!J.foodViaHouse(d.slice(0,7))&&J.monthLocked(d.slice(0,7),s.id)){held.push(monthLabel(d.slice(0,7))+" is locked for "+s.name);continue}
+    if(!per.has(s.id))per.set(s.id,{s,items:[]});const it=per.get(s.id).items,old=it.find(i=>i.mid===m.id);if(old)old.qty=r2(old.qty+q);else it.push({mid:m.id,name:m.name,qty:q,rate:p.rate,basis:p.basis})}
+  if(!per.size&&!held.length)held.push("No quantities");if(held.length)return {held:[...new Set(held)]};
+  const pre="sk-"+e.id+"-",fl=[];let n=0,tot=0;const nos=new Set(J.all("kots").filter(k=>k.kind==="staff"&&k.date.startsWith(d.slice(0,7))).map(k=>k.no));let c=nos.size;
+  for(const {s,items} of [...per.values()].sort((a,b)=>a.s.id<b.s.id?-1:1)){const id=pre+n;n++;const total=r2(items.reduce((t,l)=>t+l.qty*l.rate,0));tot=r2(tot+total);if(J.get("kots",id))continue;
+    if(J.all("kots").some(k=>k.kind==="staff"&&k.staff===s.id&&k.date===d&&!k.id.startsWith(pre)&&(d<ed||Math.abs((+k.at||0)-(+e.at||0))<36e5)&&lineSet(k.items||[])===lineSet(items)))fl.push("Same food already entered for "+s.name);
+    let no;do{c++;no="SK-"+d.slice(2,4)+d.slice(5,7)+"-"+String(c).padStart(3,"0")}while(nos.has(no));nos.add(no);
+    await J.store.put("kots",{id,kind:"staff",date:d,m:d.slice(0,7),no,staff:s.id,staffName:s.name,items,total,by:e.hand||e.by||"",at:+e.at||Date.now(),status:"staff",src:"store"})}
+  after(d,"staff food added from the Store app");return {n,total:tot,fl}};
+const after=(d,why)=>{const m=d.slice(0,7);if(J.foodViaHouse(m))setTimeout(()=>houseSync(m),800);if(m<=(J.H?.lastClosedMonth?.()||""))J.H.syncSoon(why)};
+J.skStoreUndo=async e=>{const L=J.all("kots").filter(k=>k.id.startsWith("sk-"+e.id+"-"));for(const k of L)await J.store.del("kots",k.id);if(L.length)after(L[0].date,"staff food changed");return L.length};
 J.mod({id:"kot",label:"Staff KOT",group:"Operations",icon:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/>',sub:"Staff food tickets at staff rates — settled daily through the house account (Petpooja) or recovered from salary.",
   headBtns:()=>`${J.skDueBadge()}<button class="btn w" data-a="skUpload">Upload KOT register</button>`,
   tabs:[["sheet","Daily KOT Book",vSheet],["bill","Monthly bill",vBill],["tally","Daily tally (Petpooja)",vTally],["match","Match payments",()=>J.skMatchView?J.skMatchView():""],["food","Food by person",vFood]]});

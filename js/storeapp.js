@@ -2,6 +2,7 @@
    The store phone app (store/, also wrapped as an Android APK) never reads the books. It reads:
      storestock/c0…cN  a masked copy of the JCGG stock items only (qty in hand, batches with bill no., MFG, expiry, MRP,
                        rack, reorder level, 30-day use, picture link) — no purchase rates, no Personal / MKJ / Family items;
+     storestock/kot, kotday   for Staff KOT: who takes staff food, the staff dishes (no rates) and the KOTs of the last 7 days;
      storestock/meta   when the copy was made, the bills that just added stock, and the store outs already counted in it.
    This file keeps that copy up to date: after every derive (a bill upload, a stock out, any change) only the changed
    parts are written, so the phones see new stock within seconds and each change costs a few database reads.
@@ -57,7 +58,7 @@ function build(){const inv=J.D?.inv;if(!inv)return null;const out=[];const CI=J.
   const t5=J.addDays(today(),-5);const so=J.all("moves").filter(m=>m.src==="store"&&m.date>=t5).map(m=>m.id);
   return {items:out,bills:[...bills.values()].sort((a,b)=>b.at-a.at).slice(0,6),so}}
 let tm=null,busy=false,lastSig="";
-const sched=()=>{if(!cloud())return;clearTimeout(tm);tm=setTimeout(sync,3500)};
+const sched=()=>{if(!cloud())return;clearTimeout(tm);tm=setTimeout(()=>{sync();kotCopy()},3500)};
 async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
   try{if(!(await J.whenSynced?.(["items","moves","accounts"],60000)))return;const B=build();if(!B)return;
     const chunks=[];for(let i=0;i<B.items.length;i+=CHUNK)chunks.push(B.items.slice(i,i+CHUNK));
@@ -72,11 +73,29 @@ async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
   catch(e){console.warn("store copy",e)}finally{busy=false}}
 J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched()},60000);
 
+/* ---------- Staff KOT copy: names, dishes and the last 7 days, no rates. It does not load the menu / KOT book just for this, unless the copy is missing or a day old ---------- */
+const isKot=e=>!!e.f?.kot;
+let kbusy=false;
+async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)return;kbusy=true;
+  try{const old=SS.get("kot"),od=SS.get("kotday");if(!force&&!["menu","kotday"].every(c=>J.loaded(c))&&old&&od&&Date.now()-Math.min(+old.chk||0,+od.chk||0)<20*36e5)return;
+    if(!(await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)))return;
+    const f=F(),b=f.batch();let n=0;const day=today();const R=J.skStoreRef(),K={k:J.skStoreDays()};if(!R.menu.length)return;
+    const put=(id,x,o)=>{if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;b.set(f.collection("storestock").doc(id),{id,...x,day,chk:Date.now()});SS.set(id,{id,...x,day,chk:Date.now()});n++};
+    put("kot",R,old);put("kotday",K,od);if(n){await b.commit();J.dbCount?.("w",n)}}
+  catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
+/* the database gives the fields of an object back in another order, so they are compared field by field */
+const same=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>same(a[x],b[x]))};
+async function applyKot(e){if(["done","held","undone"].includes(e.st))return;const ref=F().collection("storeedits").doc(e.id);
+  if(!(await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)))return;const r=await J.skFromStore(e);
+  if(r.held){await ref.set({applied:true,st:"held",held:r.held,open:true},{merge:true});return}
+  const fl=[...new Set([...arr(e.fl),...r.fl])];await kotCopy(true);
+  await ref.set({applied:true,st:"done",held:[],fl,open:!!fl.length,kn:r.n,appliedAt:Date.now(),appliedBy:S.me.email},{merge:true})}
+
 /* ---------- detail edits and counts from the phone ---------- */
 let abusy=false;
 async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
   try{if(!(await J.whenSynced?.(["items","moves"],60000)))return;
-  for(const e of SE.values()){if(e.applied)continue;const it=J.get("items",e.item);const ref=f.collection("storeedits").doc(e.id);
+  for(const e of [...SE.values()]){if(isKot(e)){try{await applyKot(e)}catch(x){console.warn("staff kot entry",x)}continue}if(e.applied)continue;const it=J.get("items",e.item);const ref=f.collection("storeedits").doc(e.id);
     if(!it&&!(e.kind==="count"&&e.f?.v===2)){await ref.set({applied:true,st:"gone",open:true},{merge:true});continue}
     if(e.kind==="count"&&e.f?.v===2){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});J.softRender?.();continue}
     if(e.kind==="count"){await ref.set({applied:true,st:"held",held:["count"],open:true},{merge:true});continue}
@@ -97,26 +116,30 @@ async function applyEdits(){if(abusy||!cloud())return;abusy=true;const f=F();
 /* ---------- alerts ---------- */
 const flagged=()=>J.all("moves").filter(m=>m.src==="store"&&arr(m.fl).length&&!m.rv).sort((a,b)=>(b.at||0)-(a.at||0));
 const isSheet=e=>e.kind==="count"&&e.f?.v===2;J.storeEdits=()=>[...SE.values()];J.storeEditSet=(id,p)=>F().collection("storeedits").doc(id).set(p,{merge:true});
-const edits=()=>[...SE.values()].filter(e=>e.applied&&!isSheet(e)).sort((a,b)=>(b.at||0)-(a.at||0));
+const edits=()=>[...SE.values()].filter(e=>e.applied&&!isSheet(e)&&!(isKot(e)&&e.st==="gone")).sort((a,b)=>(b.at||0)-(a.at||0));
 J.storeAlertCount=()=>flagged().length+edits().length+(J.countWaiting?.()||0);
 const iname=id=>J.get("items",id)?.name||"(item removed)";
 const when=ms=>ms?new Date(ms).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}):"";
 const btn=(a,l,x,c)=>`<button class="btn small ${c||""}" data-a="${a}" data-x="${esc(x)}">${l}</button>`;
-function editText(e){const x=e.f||{};const p=[];if("shelf" in x)p.push("Rack → "+esc(x.shelf||"—"));if("reorder" in x)p.push("Reorder at → "+qf.format(+x.reorder||0));if(x.sp)p.push("New picture");
+const kotText=e=>{const x=e.f.kot,by=new Map();for(const l of arr(x.lines)){if(!by.has(l.s))by.set(l.s,{n:l.sn||J.get("accounts",l.s)?.name||"",l:[]});by.get(l.s).l.push(esc(l.n)+" × "+qf.format(+l.q||0))}return fmtDate(x.d)+"<br>"+[...by.values()].map(p=>`<b>${esc(p.n)}</b>: ${p.l.join(", ")}`).join("<br>")+(x.note?`<br><span class="hint">${esc(x.note)}</span>`:"")};
+function editText(e){const x=e.f||{};if(isKot(e))return kotText(e);const p=[];if("shelf" in x)p.push("Rack → "+esc(x.shelf||"—"));if("reorder" in x)p.push("Reorder at → "+qf.format(+x.reorder||0));if(x.sp)p.push("New picture");
   if(e.batch){for(const k of ["mfg","exp","mrp"])if(e.batch[k])p.push(k.toUpperCase()+" → "+esc(k==="mrp"?"₹"+e.batch[k]:fmtDate(e.batch[k])));p.push('<span class="hint">batch '+esc(e.batch.bl||e.batch.k)+"</span>")}
   if(e.kind==="count")p.push("Counted "+qf.format(+e.counted||0)+" "+esc(e.u||"")+" (app showed "+qf.format(+e.shown||0)+")");return p.join("<br>")}
 function vAlerts(){const A=flagged(),E=edits(),n=J.countWaiting?.()||0;const cs=n?`<p style="margin:6px 0"><button class="btn small primary" data-go="inventory" data-tab="stockcount">${n} count sheet${n===1?"":"s"} waiting → Stock Count</button></p>`:"";return cs+vAl2(A,E,n)}
 function vAl2(A,E,n){if(!A.length&&!E.length)return n?"": `<p class="hint" style="margin:6px 0">No store alerts. Wrong-looking entries from the store phone show here.</p>`;
   return `<div class="tbl-wrap"><table class="fit"><thead><tr><th>When</th><th>By</th><th>Item</th><th>Entry</th><th>Why Flagged</th><th>Action</th></tr></thead><tbody>
   ${A.map(m=>{const l=arr(m.lines)[0]||{};return `<tr><td style="white-space:nowrap">${when(m.at||m.createdAt)}</td><td>${esc(m.hand||m.by||"")}</td><td>${esc(iname(l.item))}</td><td>Stock out ${qf.format(+l.qty||0)} ${esc(J.get("items",l.item)?.unit||"")} · ${esc(m.dept||"")} · ${esc(m.note||"")}</td><td>${arr(m.fl).map(x=>`<span class="chip warn">${esc(x)}</span>`).join(" ")}</td><td><div class="row" style="gap:4px;flex-wrap:wrap">${btn("stOk","OK",m.id,"")}${sa()?btn("stUndo","Undo (delete)",m.id,"danger"):""}</div></td></tr>`}).join("")}
-  ${E.map(e=>`<tr><td style="white-space:nowrap">${when(e.at)}</td><td>${esc(e.hand||e.by||"")}</td><td>${esc(iname(e.item))}</td><td>${e.kind==="count"?"Stock count":"Detail edit"}<br>${editText(e)}</td><td>${arr(e.fl).map(x=>`<span class="chip warn">${esc(x)}</span>`).join(" ")}${arr(e.held).length?`<span class="chip bad">${e.kind==="count"?"Needs your OK to adjust stock":"Bill shows other "+e.held.map(h=>h.toUpperCase()).join(", ")+" — not applied"}</span>`:""}${e.st==="gone"?'<span class="chip">Item removed</span>':""}</td>
-    <td><div class="row" style="gap:4px;flex-wrap:wrap">${btn("steOk",arr(e.held).length?"Keep bill value":"OK",e.id,"")}${sa()&&arr(e.held).length?btn("steAccept",e.kind==="count"?"Adjust stock":"Use staff value",e.id,"primary"):""}${sa()&&e.st==="done"&&e.prev&&Object.keys(e.prev).length?btn("steUndo","Undo",e.id,"danger"):""}</div></td></tr>`).join("")}
+  ${E.map(e=>`<tr><td style="white-space:nowrap">${when(e.at)}</td><td>${esc(e.hand||e.by||"")}</td><td>${isKot(e)?"Staff KOT":esc(iname(e.item))}</td><td>${isKot(e)?"":e.kind==="count"?"Stock count<br>":"Detail edit<br>"}${editText(e)}</td><td>${arr(e.fl).map(x=>`<span class="chip warn">${esc(x)}</span>`).join(" ")}${isKot(e)&&arr(e.held).length?`<span class="chip bad" style="white-space:normal">Not added: ${esc(e.held.join("; "))}</span>`:arr(e.held).length?`<span class="chip bad">${e.kind==="count"?"Needs your OK to adjust stock":"Bill shows other "+e.held.map(h=>h.toUpperCase()).join(", ")+" — not applied"}</span>`:""}${e.st==="gone"?'<span class="chip">Item removed</span>':""}</td>
+    <td><div class="row" style="gap:4px;flex-wrap:wrap">${isKot(e)?btn("steOk",e.st==="held"?"Dismiss":"OK",e.id,"")+(e.st==="held"?btn("steKot","Add Now",e.id,"primary"):sa()?btn("steKotUndo","Undo (delete)",e.id,"danger"):""):""}${isKot(e)?"":btn("steOk",arr(e.held).length?"Keep bill value":"OK",e.id,"")}${!isKot(e)&&sa()&&arr(e.held).length?btn("steAccept",e.kind==="count"?"Adjust stock":"Use staff value",e.id,"primary"):""}${sa()&&e.st==="done"&&e.prev&&Object.keys(e.prev).length?btn("steUndo","Undo",e.id,"danger"):""}</div></td></tr>`).join("")}
   </tbody></table></div>`}
 J.act("stOk",async el=>{await J.safe(()=>J.store.patch("moves",el.dataset.x,{rv:{by:S.me.email,at:Date.now(),ok:true}}),"Marked as checked")});
 J.act("stUndo",el=>{const m=J.get("moves",el.dataset.x);if(!m)return;const l=arr(m.lines)[0]||{};
   J.drawer({title:"Undo this stock out",submit:"Delete entry",danger:true,body:`<p>${esc(iname(l.item))}: ${qf.format(+l.qty||0)} ${esc(J.get("items",l.item)?.unit||"")} by ${esc(m.hand||m.by||"")} on ${when(m.at)}. The quantity goes back into stock.</p>`,onSubmit:async()=>{await J.store.del("moves",m.id);toast("Stock out deleted; stock restored")}})});
 const eref=id=>F().collection("storeedits").doc(id);
 J.act("steOk",async el=>{await J.safe(()=>eref(el.dataset.x).set({open:false,rv:{by:S.me.email,at:Date.now()}},{merge:true}),"Checked")});
+J.act("steKot",async el=>{const e=SE.get(el.dataset.x);if(!e)return;const r=await J.safe(async()=>{await applyKot({...e,st:""});return true});if(r)J.softRender?.()});
+J.act("steKotUndo",el=>{const e=SE.get(el.dataset.x);if(!e)return;J.drawer({title:"Undo this Staff KOT entry",submit:"Delete KOTs",danger:true,body:`<p>${kotText(e)}</p><p class="hint">The KOTs made from this phone entry are deleted from the Daily KOT Book.</p>`,
+  onSubmit:async()=>{const n=await J.skStoreUndo(e);await eref(e.id).set({open:false,st:"undone",rv:{by:S.me.email,at:Date.now(),undo:true}},{merge:true});toast(n+" KOT"+(n===1?"":"s")+" deleted")}})});
 J.act("steAccept",el=>{const e=SE.get(el.dataset.x);if(!e)return;const it=J.get("items",e.item);if(!it)return;
   if(e.kind==="count"){const diff=r3((+e.counted||0)-(+J.D?.inv?.items[it.id]?.qty||0));
     J.drawer({title:"Adjust stock to the count",submit:"Adjust",body:`<p>${esc(it.name)}: counted <b>${qf.format(+e.counted||0)} ${esc(it.unit||"")}</b>, the books show ${qf.format(+J.D?.inv?.items[it.id]?.qty||0)}. A stock adjustment of <b>${diff>0?"+":""}${qf.format(diff)}</b> is saved (Usage → Adjustments).</p>${diff>0?'<p class="hint">Stock added back is valued at the last purchase rate.</p>':""}`,
