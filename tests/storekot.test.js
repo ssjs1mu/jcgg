@@ -24,4 +24,15 @@ const E=(id,lines,o={})=>({id,at:AT,hand:"Tara",by:"t@x",f:{kot:{v:1,d:T,lines}}
   const late=E("se-t",[L("s2","m2",1)]);late.at=Date.parse("2026-12-29T18:00:00Z");late.f.kot.d="2026-12-29";a.equal((await J.skFromStore(late)).n,1,"sent before midnight, saved the next morning");C.kots.delete("sk-se-b-0");C.kots.delete("sk-se-t-0");
   J.lock="s1";a.ok(/locked/.test((await J.skFromStore(E("se-l",[L("s1","m1",1)]))).held[0]));J.lock="";a.equal(C.kots.size,n,"nothing is saved from a held entry");
   const R=J.skStoreRef();a.deepEqual(R.menu.map(m=>m.n),["Dal","Rice"]);a.ok(!/rate|"r"/.test(JSON.stringify(R)),"no rates go to the phones");a.equal(R.staff.length,2);const D=J.skStoreDays();a.equal(D.length,n);a.ok(!("total" in D[0]));
+  /* change and delete from the phone */const K=(id,kx,o={})=>({id,at:AT,hand:"Tara",by:"t@x",f:{kx:{v:1,d:T,...kx}},...o});const was={s:"s1",l:[{n:"Rice",q:2},{n:"Dal",q:1}]};
+  C.kots.get("sk-se-1-0").items[0].rate=18;r=await J.skStoreChange(K("se-c1",{op:"edit",id:"sk-se-1-0",s:"s2",was,lines:[{x:0,n:"Rice",q:3},{m:"m2",n:"Dal",q:2}]}));
+  const ch=C.kots.get("sk-se-1-0");a.equal(ch.staff,"s2");a.equal(ch.total,84,"the line that stays keeps its rate, the new one takes the staff rate");a.equal(ch.editedBy,"Tara");a.equal(ch.no,"SK-2612-001");a.equal(r.prev.total,55);
+  a.ok(/changed by someone else/.test((await J.skFromStore(K("se-c2",{op:"edit",id:"sk-se-1-0",s:"s1",was,lines:[{x:0,n:"Rice",q:1}]}))).held[0]),"based on an old picture of the KOT");
+  C.kots.set("sk-y",{id:"sk-y",kind:"staff",date:"2026-12-29",staff:"s1",items:[{name:"Rice",qty:1,rate:20}],total:20});
+  a.ok(/Day locked/.test((await J.skFromStore(K("se-c3",{op:"del",id:"sk-y",d:T}))).held[0]),"the KOT's own date counts, not the date sent");a.ok(C.kots.has("sk-y"));
+  a.equal((await J.skFromStore(K("se-c4",{op:"del",id:"sk-y"},{by:"boss@x"}))).n,1);a.ok(!C.kots.has("sk-y"),"the Super Admin may delete any day");
+  const far=E("se-far",[L("s1","m1",1)],{by:"boss@x"});far.f.kot.d="2026-11-02";a.equal((await J.skFromStore(far)).n,1,"and add any day");C.kots.delete("sk-se-far-0");
+  J.storeEdits=()=>[{id:"se-w",f:{kot:{}},st:""}];a.ok((await J.skFromStore(K("se-c5",{op:"del",id:"sk-se-w-0"}))).wait,"its entry is still on the way");J.storeEdits=null;
+  C.kots.set("sk-b",{id:"sk-b",kind:"staff",date:T,staff:"s1",bill:"77",items:[]});a.ok(/bill #77/.test((await J.skFromStore(K("se-c6",{op:"del",id:"sk-b"}))).held[0]));C.kots.delete("sk-b");
+  a.equal(await J.skStoreUndo({...K("se-c1",{op:"edit"}),prev:{kot:r.prev}}),1);a.equal(C.kots.get("sk-se-1-0").staff,"s1");
   a.equal(await J.skStoreUndo(e),2);a.equal(C.kots.size,n-2);console.log("store kot ok")})().catch(e=>{console.error(e);process.exit(1)});
