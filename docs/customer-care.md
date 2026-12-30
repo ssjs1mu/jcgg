@@ -131,11 +131,11 @@ are picked up by the owner's payroll the next time it recalculates.
   have **edit / delete** links; a linked accounting entry follows the new amount and date or is removed.
 * Supplier bills: header edit (date, invoice, order, note; voucher and stock receipt follow). Staff KOTs: date, quantity, rate.
 
-## 9. JCGG Care Android app (`care/`)
+## 9. JCGG CC phone app (`care/`)
 
 Installable PWA at `/care/` (own manifest and service worker). Same Firebase project, Customer Care login (user ID `jcgg` or a listed Google account) and the same security rules as section 7. Reads only `staffcc`, `attendance/<this month>`, `attendance/<last month>` and `paystatus/<month>`; writes `attendance.days` and `attendance.cclog` (set with merge). Last month is editable only while its salary status is DRAFT; future days are blocked.
 
-The app has two bottom tabs. **Attendance**: Date-wise, Staff-wise and Month views, live listeners on this/last month. **Customer Care**: Bills & Thanks (WhatsApp thank-you logs `clients.msgs`, Log Review writes `clients.reviews`), Top Clients, Feedback (`feedback/<id>`, same record shape and history as the Suite). Reads `clients`, `feedback`, `meta/settings`. APK: `android/` (WebView shell around `/care/`), built by `.github/workflows/apk.yml` into the release `apk-latest` (JCGG-Care.apk); the app always loads the latest web version, so the APK only needs reinstalling if the shell changes.
+Same build as the JCGG Store app (header with Back, tree icon, blinking Update when `care/version.txt` changes, ⋮ menu with Manual, tables, bottom tabs). Tabs: **Attendance** (Day, Staff and Month views, live listeners on this/last month), **Bills & Thanks** (WhatsApp thank-you logs `clients.msgs`; tap a client for Log Review → `clients.reviews` and feedback), **Top Clients**, **Feedback** (`feedback/<id>`, same record shape and history as the Suite). Reads `clients`, `feedback`, `meta/settings`. There is no APK (removed 30 Dec 2026): open in Chrome → Add to Home screen. Icons: `icons/<suite|store|cc>-*.png`, the gold tree with the app name in its own colour.
 
 ## Menu Visits tab
 Read-only list of people who registered on the Ground Floor / Mezzanine 3D menus (name, mobile, visit count, first/last visit, verification) plus the latest 300 opens.

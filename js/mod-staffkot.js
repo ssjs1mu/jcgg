@@ -297,13 +297,17 @@ J.act("skSheetCsv",()=>{const U=sheetUi();const dates=[...new Set(J.all("kots").
   const rows=[["#","Item","Total qty","Rate","Amount",...X.sid.map(([,n])=>n)],...X.list.map((r,i)=>[i+1,r.name,r.tq,r.rate,r.amt,...X.sid.map(([id])=>r.q[id]||"")]),["","Total qty",X.tq,"","",...X.sid.map(([id])=>X.sq[id]||0)],["","Amount","","",X.ta,...X.sid.map(([id])=>X.sa[id]||0)]];
   J.saveFile("staff-kot-"+d+".csv",J.toCSV(rows))});
 /* ---------- entries from the JCGG Store phone app (js/storeapp.js) ----------
-   The phone sends person, dish and quantity only; the price is put here, exactly as in New entry: the basis used most in the last month, else the staff rate.
+   The phone shows the rates (storestock/krate: the basis used most in the last month, else the staff rate, exactly as in New entry), totals by itself and sends the rate with each line.
+   That rate is kept when it is still a rate of the dish on the menu; otherwise today's rate is used and the owner is told.
    One KOT per person. The ids come from the phone entry, so two open computers can never save the same entry twice. */
 const priceFor=(m,d)=>{const c=commonItems(d).find(x=>x.m.id===m.id);return c?{rate:c.rate,basis:c.basis}:J.staffPrice(m)};
+/* the rate a phone line is saved at */
+const linePrice=(m,l,d,fl)=>{const p=priceFor(m,d),r=r2(+l.r||0);if(!(r>0)||r===r2(p.rate))return p;if(l.b&&r2(J.menuRate(m,l.b)||0)===r)return {rate:r,basis:l.b};fl.push("Rate of "+m.name+" was ₹"+r+" on the phone, saved at ₹"+p.rate);return p};
+J.skStoreRates=()=>{const c=new Map(commonItems(today()).map(x=>[x.m.id,x])),o={};for(const m of staffMenu()){const p=c.get(m.id)||J.staffPrice(m);if(p.rate>0)o[m.id]=[p.rate,p.basis]}return o};
 J.skStoreRef=()=>{const d=today();return {staff:J.staffList(true).filter(s=>inSvcMonth(s,d)&&eats(s)).map(s=>({i:s.id,n:s.name})).sort((a,b)=>a.n.localeCompare(b.n)),menu:staffMenu().filter(m=>J.staffPrice(m).rate>0).map(m=>({i:m.id,n:m.name,c:m.cat||""})),common:commonItems(d).map(r=>r.m.id)}};
 J.skStoreDays=()=>{const f=J.addDays(today(),-7);return J.all("kots").filter(k=>k.kind==="staff"&&k.date>=f).map(k=>({i:k.id,d:k.date,s:k.staff,n:k.staffName||J.get("accounts",k.staff)?.name||"",no:k.no||"",at:+k.at||0,by:k.by||"",l:(k.items||[]).map(x=>({n:x.name||"",q:+x.qty||0}))})).sort((a,b)=>b.d.localeCompare(a.d)||b.at-a.at||(a.i<b.i?-1:1))};
-/* day totals (₹) for the phone's top box: a record of its own, so the KOT copy keeps its shape */
-J.skStoreTotals=()=>{const f=J.addDays(today(),-7),t={};for(const k of J.all("kots"))if(k.kind==="staff"&&k.date>=f)t[k.date]=r2((t[k.date]||0)+(+k.total||0));return t};
+/* the line rates of the last 7 days' KOTs for the phone: a record of its own, so the KOT copy keeps its shape */
+J.skStoreAmts=()=>{const f=J.addDays(today(),-7),t={};for(const k of J.all("kots"))if(k.kind==="staff"&&k.date>=f)t[k.id]=(k.items||[]).map(x=>+x.rate||0);return t};
 const lineSet=L=>L.map(x=>String(x.name).trim().toLowerCase()+"|"+r2(x.qty)).sort().join("~");
 /* returns {held:[reasons]} (nothing saved) or {n,total,fl:[warnings]} */
 /* the day of the entry is the server's time (f.kot.u), so a changed phone clock does not open a locked day */
@@ -313,7 +317,7 @@ const saMail=async m=>{m=String(m||"").toLowerCase();if(!m)return false;if(J.get
 const sentDay=(e,u)=>istDay((u?.toMillis?u.toMillis():u?.seconds?u.seconds*1000:0)||+e.at||Date.now());
 /* change or delete of one KOT sent from the phone (f.kx: op edit | del). Same lock: the KOT's own date must be the day it was sent, unless the Super Admin sent it.
    Lines that were on the KOT keep their rate; new dishes are priced as in New entry. {wait} = its first entry is not in the book yet */
-J.skStoreChange=async(e,o={})=>{const x=e.f?.kx||{},id=String(x.id||""),k=J.get("kots",id),ed=sentDay(e,x.u);
+J.skStoreChange=async(e,o={})=>{const fl=[],x=e.f?.kx||{},id=String(x.id||""),k=J.get("kots",id),ed=sentDay(e,x.u);
   if(!k||k.kind!=="staff"){if((J.storeEdits?.()||[]).some(a=>a.f?.kot&&a.id!==e.id&&id.startsWith("sk-"+a.id+"-")&&!["done","undone"].includes(a.st)))return {wait:true};return x.op==="del"?{n:0,fl:[]}:{held:["This KOT is no longer in the book"]}}
   const boss=(o.force&&saK())||await saMail(e.by),held=[];
   if(k.date!==ed&&!boss)held.push("Day locked: sent "+fmtDate(ed)+" for "+fmtDate(k.date)+". Only the Super Admin can change it");
@@ -323,21 +327,21 @@ J.skStoreChange=async(e,o={})=>{const x=e.f?.kx||{},id=String(x.id||""),k=J.get(
   const prev=JSON.parse(JSON.stringify(k));let nk=null;
   if(x.op!=="del"){const s=J.get("accounts",x.s||k.staff);if(!s||s.kind!=="staff")held.push("Staff not found");const items=[];
     for(const l of x.lines||[]){const q=r2(+l.q||0);if(!(q>0))continue;const old=l.x!=null?(k.items||[])[l.x]:null;if(old&&old.name===l.n){items.push({...old,qty:q});continue}
-      const m=mById(l.m);if(!m){held.push("Not on the menu: "+(l.n||l.m));continue}const p=priceFor(m,k.date);if(!(p.rate>0)){held.push("No staff rate: "+m.name);continue}
+      const m=mById(l.m);if(!m){held.push("Not on the menu: "+(l.n||l.m));continue}const p=linePrice(m,l,k.date,fl);if(!(p.rate>0)){held.push("No staff rate: "+m.name);continue}
       const same=items.find(i=>i.mid===m.id&&i.basis===p.basis);if(same)same.qty=r2(same.qty+q);else items.push({mid:m.id,name:m.name,qty:q,rate:p.rate,basis:p.basis})}
     if(!items.length&&!held.length)held.push("No quantities");nk={...k,staff:s?.id,staffName:s?.name,items,total:r2(items.reduce((t,l)=>t+l.qty*l.rate,0)),editedAt:+e.at||Date.now(),editedBy:e.hand||e.by||""}}
   if(held.length)return {held:[...new Set(held)]};
-  await open2(()=>nk?J.store.put("kots",nk):J.store.del("kots",id));after(k.date,"staff food changed from the Store app");return {n:1,fl:[],prev}};
+  await open2(()=>nk?J.store.put("kots",nk):J.store.del("kots",id));after(k.date,"staff food changed from the Store app");return {n:1,fl,prev}};
 /* the guard is checked at the start of a save, so it is opened for that call alone */
 const open2=fn=>{skPass=true;let p;try{p=fn()}finally{skPass=false}return p};
-J.skFromStore=async(e,o={})=>{if(e.f?.kx)return J.skStoreChange(e,o);const x=e.f?.kot||{},d=String(x.d||""),ed=sentDay(e,x.u);const held=[],per=new Map();const boss=(o.force&&saK())||(d<ed&&await saMail(e.by));
+J.skFromStore=async(e,o={})=>{if(e.f?.kx)return J.skStoreChange(e,o);const x=e.f?.kot||{},d=String(x.d||""),ed=sentDay(e,x.u);const fl=[],held=[],per=new Map();const boss=(o.force&&saK())||(d<ed&&await saMail(e.by));
   if(d<ed&&!boss)held.push("Day locked: sent "+fmtDate(ed)+" for "+fmtDate(d)+". Only the Super Admin can add it");
   if(!/^\d{4}-\d\d-\d\d$/.test(d)||d>today()||(d<J.addDays(ed,-7)&&!boss))held.push("Date "+(d||"missing")+" is outside the last 7 days");
   for(const l of x.lines||[]){const q=r2(+l.q||0);if(!(q>0))continue;const s=J.get("accounts",l.s),m=mById(l.m);if(!s||s.kind!=="staff"){held.push("Staff not found: "+(l.sn||l.s));continue}if(!m){held.push("Not on the menu: "+(l.n||l.m));continue}
-    const p=priceFor(m,d);if(!(p.rate>0)){held.push("No staff rate: "+m.name);continue}if(!J.foodViaHouse(d.slice(0,7))&&J.monthLocked(d.slice(0,7),s.id)){held.push(monthLabel(d.slice(0,7))+" is locked for "+s.name);continue}
+    const p=linePrice(m,l,d,fl);if(!(p.rate>0)){held.push("No staff rate: "+m.name);continue}if(!J.foodViaHouse(d.slice(0,7))&&J.monthLocked(d.slice(0,7),s.id)){held.push(monthLabel(d.slice(0,7))+" is locked for "+s.name);continue}
     if(!per.has(s.id))per.set(s.id,{s,items:[]});const it=per.get(s.id).items,old=it.find(i=>i.mid===m.id);if(old)old.qty=r2(old.qty+q);else it.push({mid:m.id,name:m.name,qty:q,rate:p.rate,basis:p.basis})}
   if(!per.size&&!held.length)held.push("No quantities");if(held.length)return {held:[...new Set(held)]};
-  const pre="sk-"+e.id+"-",fl=[];let n=0,tot=0;const nos=new Set(J.all("kots").filter(k=>k.kind==="staff"&&k.date.startsWith(d.slice(0,7))).map(k=>k.no));let c=nos.size;
+  const pre="sk-"+e.id+"-";let n=0,tot=0;const nos=new Set(J.all("kots").filter(k=>k.kind==="staff"&&k.date.startsWith(d.slice(0,7))).map(k=>k.no));let c=nos.size;
   for(const {s,items} of [...per.values()].sort((a,b)=>a.s.id<b.s.id?-1:1)){const id=pre+n;n++;const total=r2(items.reduce((t,l)=>t+l.qty*l.rate,0));tot=r2(tot+total);if(J.get("kots",id))continue;
     if(J.all("kots").some(k=>k.kind==="staff"&&k.staff===s.id&&k.date===d&&!k.id.startsWith(pre)&&(d<ed||Math.abs((+k.at||0)-(+e.at||0))<36e5)&&lineSet(k.items||[])===lineSet(items)))fl.push("Same food already entered for "+s.name);
     let no;do{c++;no="SK-"+d.slice(2,4)+d.slice(5,7)+"-"+String(c).padStart(3,"0")}while(nos.has(no));nos.add(no);

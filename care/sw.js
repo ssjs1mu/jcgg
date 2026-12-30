@@ -1,7 +1,7 @@
-/* JCGG Care service worker: installable app shell. Network first, so a new release is always picked up; the cached copy only
+/* JCGG CC service worker: installable app shell. Network first, so a new release is always picked up; the cached copy only
    opens the app when the phone is offline. Attendance data is never cached here — it always comes live from Firestore. */
-const C="jcgg-care-v1";
+const C="jcgg-cc-v1";
 self.addEventListener("install",e=>{self.skipWaiting()});
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
-self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET"||new URL(r.url).origin!==location.origin)return;
+self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET"||new URL(r.url).origin!==location.origin||/version\.txt/.test(r.url))return;
   e.respondWith(fetch(r).then(res=>{if(res.ok){const c=res.clone();caches.open(C).then(x=>x.put(r,c))}return res}).catch(()=>caches.match(r).then(m=>m||caches.match("./"))))});

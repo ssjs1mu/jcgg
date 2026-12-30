@@ -3,127 +3,134 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#b23a0b">
-<title>JCGG Care</title>
+<meta name="theme-color" content="#0b4a6f">
+<meta name="robots" content="noindex,nofollow">
+<title>JCGG CC</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="../icons/icon-192.png">
+<link rel="icon" href="../icons/cc-192.png">
+<link rel="apple-touch-icon" href="../icons/cc-192.png">
 <style>
-:root{--bg:#f4f1ec;--card:#fff;--ink:#1b2430;--mut:#6b7480;--pri:#b23a0b;--ok:#1d7a46;--bad:#b3261e;--warn:#9a6700;--ln:#e3ded6}
+:root{--bg:#f6f3ee;--card:#fff;--ink:#1b2430;--mut:#6b7480;--pri:#0b4a6f;--gold:#c9a227;--ok:#1d7a46;--bad:#b3261e;--warn:#9a6700;--ln:#e3ded6;--blue:#1f5fbf;--head:#efe7da}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:64px}
-header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:8px 12px;display:flex;align-items:center;gap:8px}
-header h1{font-size:17px;margin:0;flex:1}
-header .who{font-size:12px;opacity:.9}
+html,body{margin:0}
+body{font:14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:62px}
 button{font:inherit;cursor:pointer}
-.ib{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 10px}
-.bar{display:flex;gap:6px;align-items:center;padding:8px 12px;flex-wrap:wrap}
-.seg{display:flex;border:1px solid var(--pri);border-radius:10px;overflow:hidden}
-.seg button{border:0;background:#fff;color:var(--pri);padding:7px 11px;font-weight:600;font-size:14px}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:8px 8px 8px;display:flex;align-items:center;gap:6px;padding-top:calc(8px + env(safe-area-inset-top))}
+header .tt{flex:1;min-width:0}
+header h1{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{font-size:11px;color:#cfe6f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 9px;font-weight:700;font-size:12.5px;flex:none}
+.ib:disabled{opacity:.35}
+.upd{background:var(--gold);color:#1b1b1b;animation:bl 1s steps(2,start) infinite}
+@keyframes bl{50%{opacity:.35}}
+.dq{background:rgba(255,255,255,.18);border-radius:8px;padding:3px 7px;font-size:10px;line-height:1.15;text-align:center;flex:none}
+.dq b{display:block;font-size:11px}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 10px 0;flex-wrap:wrap}
+.srch{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--ln);border-radius:10px;background:#fff}
+select,input,textarea{font:inherit}
+.sel{font:inherit;font-weight:600;padding:7px 8px;border:1px solid var(--ln);border-radius:9px;background:#fff;max-width:150px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--pri);background:#fff;color:var(--pri);padding:6px 9px;border-radius:9px;font-weight:700;font-size:12.5px}
 .seg button[aria-pressed=true]{background:var(--pri);color:#fff}
-.chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;background:#eee;color:var(--mut)}
-.chip.ok{background:#e1f3e8;color:var(--ok)}.chip.bad{background:#fbe4e2;color:var(--bad)}.chip.warn{background:#fff1d6;color:var(--warn)}
-.note{margin:0 12px 8px;padding:8px 10px;border-radius:10px;background:#fff1d6;color:var(--warn);font-size:13px}
-.day{display:flex;align-items:center;gap:6px;padding:0 12px 8px}
-.day input,.day select{flex:1;font:inherit;padding:8px;border:1px solid var(--ln);border-radius:10px;background:#fff;text-align:center;min-width:0}
-.day button{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:8px 14px;font-size:18px}
-.day button:disabled{opacity:.35}
-.tiles{display:flex;gap:6px;padding:0 12px 8px;overflow-x:auto}
-.tile{flex:1;min-width:70px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:6px 8px;text-align:center}
-.tile b{display:block;font-size:20px}.tile span{font-size:11px;color:var(--mut)}
-.list{padding:0 12px;display:flex;flex-direction:column;gap:8px}
-.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:10px}
-.card h3{margin:0;font-size:15px}.card .sub{font-size:12px;color:var(--mut)}
-.card .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
-.card .amt{font-weight:700;white-space:nowrap}
-.st{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
-.st button{flex:1;min-width:44px;padding:8px 0;border:1px solid var(--ln);background:#fafafa;border-radius:9px;font-weight:700;color:var(--ink)}
-.st button[aria-pressed=true]{color:#fff;border-color:transparent}
-.s-P[aria-pressed=true]{background:var(--ok)}.s-H[aria-pressed=true]{background:#c27a00}.s-A[aria-pressed=true]{background:var(--bad)}
-.s-L[aria-pressed=true]{background:#2563a8}.s-W[aria-pressed=true]{background:#6b7480}.s-WW[aria-pressed=true]{background:#7a3fa8}
-.tm{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
-.tm label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
-.tm input{font:inherit;font-size:15px;padding:8px 6px;border:1px solid var(--ln);border-radius:8px;width:100%;min-width:0;min-height:38px}
-.row2{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.lnk{background:none;border:0;color:var(--pri);padding:4px 2px;font-weight:600;font-size:13px}
-.bulk{margin:0 12px 8px;display:flex;gap:6px}
-.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:600;text-decoration:none;display:inline-block;font-size:14px}
+.ban{margin:8px 10px 0;padding:7px 10px;border-radius:9px;background:#e1f3e8;color:var(--ok);font-size:12px}
+.ban b{display:block}
+.ban.warn{background:#fff1d6;color:var(--warn)}.ban.bad{background:#fbe4e2;color:var(--bad)}
+.tw{margin:8px 10px 0;background:#fff;border:1px solid var(--ln);border-radius:10px;overflow:hidden}
+table.t{border-collapse:collapse;width:100%;font-size:12.5px}
+.t th{background:var(--head);text-align:left;padding:6px 6px;font-size:11.5px;position:sticky;top:0}
+.t td{padding:5px 6px;border-top:1px solid var(--ln);vertical-align:middle}
+.t tr.rw:nth-child(even) td{background:#fbf9f5}
+.t td.n,.t th.n{text-align:right;white-space:nowrap}
+.t .nm{font-weight:700;line-height:1.2}.t .ct{font-size:10.5px;color:var(--mut)}
+.pic{width:30px;height:30px;border-radius:6px;background:#e4dccd;object-fit:cover;display:block}
+.q{color:var(--blue);font-weight:800}.q.neg,.q.low{color:var(--bad)}
+.u{font-size:10.5px;color:var(--mut);font-weight:600}
+.chip{display:inline-block;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:700;background:#eee;color:var(--mut);white-space:nowrap}
+.chip.ok{background:#e1f3e8;color:var(--ok)}.chip.bad{background:#fbe4e2;color:var(--bad)}.chip.warn{background:#fff1d6;color:var(--warn)}.chip.new{background:#e1f3e8;color:var(--ok)}
+.card{margin:8px 10px 0;background:#fff;border:1px solid var(--ln);border-radius:12px;padding:10px}
+.card h3{margin:0 0 6px;font-size:14px;color:var(--pri)}
+.ih{display:flex;gap:10px;align-items:flex-start}
+.ih img,.ih .ph{width:78px;height:78px;border-radius:9px;object-fit:cover;background:#e4dccd;flex:none}
+.big{font-size:24px;font-weight:800;color:var(--blue)}
+.mut{color:var(--mut);font-size:11.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mut);font-weight:600}
+label.f input,label.f select{width:100%;padding:9px;border:1px solid var(--ln);border-radius:9px;background:#fbf9f5;color:var(--ink);font-size:15px;font-weight:700;min-height:40px}
+label.f input.hl{border:2px solid var(--gold)}
+.quick{display:flex;gap:5px;margin-top:6px}.quick button{flex:1;padding:8px 0;border:1px solid var(--ln);background:#fff;border-radius:9px;font-weight:700}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-weight:800;width:100%;font-size:14px;margin-top:10px}
 .btn.alt{background:#fff;color:var(--pri);border:1px solid var(--pri)}
-.btn.sm{padding:6px 10px;font-size:13px;border-radius:9px}
-.btn.wa{background:#1f9d55}.btn.done{background:#e1f3e8;color:var(--ok)}
-.btn:disabled{opacity:.4}
+.btn.sm{width:auto;padding:6px 11px;font-size:12.5px;margin:0}
+.btn.amb{background:#c27a00}
+.btn:disabled{opacity:.45}
+.warnbox{margin-top:10px;padding:8px 10px;border-radius:9px;background:#fff1d6;color:var(--warn);font-size:12.5px}
+.warnbox ul{margin:4px 0 0;padding-left:18px}
+.errbox{margin-top:10px;padding:8px 10px;border-radius:9px;background:#fbe4e2;color:var(--bad);font-size:12.5px;font-weight:600}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 10px 0}
+.kp div{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:6px;text-align:center}
+.kp b{display:block;font-size:17px;color:var(--blue)}.kp span{font-size:10.5px;color:var(--mut)}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
-nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:700;color:var(--mut)}
+nav button{flex:1;border:0;background:none;padding:12px 0;font-weight:800;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.fq{display:flex;gap:5px;margin-top:5px}.fq button{flex:1;padding:7px 0;border:1px solid var(--ln);background:#fff;border-radius:8px;font-weight:700;font-size:12.5px}
+.stp{display:flex;align-items:center;gap:4px;justify-content:flex-end}.stp button{width:38px;height:38px;border:1px solid var(--pri);background:#fff;color:var(--pri);border-radius:9px;font-weight:800;font-size:18px;line-height:1}.stp input{width:52px;height:38px;text-align:center;border:1px solid var(--ln);border-radius:9px;font-size:15px;font-weight:700;background:#fbf9f5}.stp input.on{border:2px solid var(--gold);background:#fffbea}
+.ktop{position:sticky;top:-14px;background:#fff;z-index:2;padding:2px 0 6px}.kfoot{position:sticky;bottom:-14px;background:#fff;padding:6px 0 10px;display:flex;gap:8px}.kfoot .btn{margin:0;flex:1;width:auto}
+.sbar{position:sticky;bottom:52px;background:var(--bg);padding:8px 10px;z-index:4}.sbar .btn{margin:0}
 nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
-.gridw{margin:0 12px;overflow:auto;background:#fff;border:1px solid var(--ln);border-radius:12px;max-height:70vh}
-table.g{border-collapse:collapse;font-size:12px}
-.g th,.g td{border:1px solid var(--ln);padding:4px 5px;text-align:center;min-width:26px}
-.g th:first-child,.g td:first-child{position:sticky;left:0;background:#fff;text-align:left;white-space:nowrap;z-index:1;min-width:96px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
-.g thead th{position:sticky;top:0;background:#f4f1ec;z-index:2}.g thead th:first-child{z-index:3}
-.g td.P{background:#e1f3e8;color:var(--ok)}.g td.H{background:#fff1d6;color:var(--warn)}.g td.A{background:#fbe4e2;color:var(--bad)}
-.g td.L{background:#dbe8f7;color:#2563a8}.g td.W{background:#ececec}.g td.WW{background:#eadcf5;color:#7a3fa8}
-.g td.tod,.g th.tod{outline:2px solid var(--pri);outline-offset:-2px}
-#login{max-width:380px;margin:12vh auto 0;padding:18px;background:#fff;border-radius:16px;border:1px solid var(--ln)}
-#login h2{margin:0 0 4px;color:var(--pri)}#login label{display:block;margin:10px 0 3px;font-size:13px;color:var(--mut)}
-#login input{width:100%;font:inherit;padding:10px;border:1px solid var(--ln);border-radius:10px}
-#login .btn{width:100%;margin-top:14px}
+#login{max-width:380px;margin:10vh auto 0;padding:18px;background:#fff;border-radius:16px;border:1px solid var(--ln)}
+#login h2{margin:0 0 2px;color:var(--pri)}
+#login label{display:block;margin:10px 0 3px;font-size:12.5px;color:var(--mut)}
+#login input{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font-size:15px}
 .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
-.toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:20;max-width:90%}
+.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:20;max-width:92%}
 .hide{display:none!important}
-.menu{position:absolute;right:8px;top:46px;background:#fff;color:var(--ink);border-radius:10px;border:1px solid var(--ln);box-shadow:0 6px 18px rgba(0,0,0,.18);min-width:170px;z-index:8}
-.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 14px}
-.menu div{padding:8px 14px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--ln)}
-.stars{color:#c27a00;letter-spacing:1px}
-.hint{font-size:12px;color:var(--mut)}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:15;display:flex;align-items:flex-end}
-.sbox{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
-.sbox h2{margin:0 0 8px;font-size:17px;color:var(--pri)}
-.sbox label{display:block;margin:9px 0 3px;font-size:12px;color:var(--mut)}
-.sbox input,.sbox select,.sbox textarea{width:100%;font:inherit;padding:9px;border:1px solid var(--ln);border-radius:10px;background:#fff}
-.sbox .acts{display:flex;gap:8px;margin-top:14px}.sbox .acts .btn{flex:1;text-align:center}
-.fh{margin:8px 0 0;padding-left:16px;font-size:12px;color:var(--mut)}
+.sbox{background:#fff;width:100%;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sbox h2{margin:0 0 8px;font-size:16px;color:var(--pri)}
+.man td{font-size:12.5px;vertical-align:top}
+.man ul{margin:0;padding-left:16px}
+.empty{padding:16px;text-align:center;color:var(--mut)}
+.sb{display:flex;gap:4px;justify-content:flex-end}.sb button{width:34px;height:36px;border:1px solid var(--ln);background:#fafafa;border-radius:9px;font-weight:800;color:var(--ink);padding:0;font-size:12.5px}
+.big6{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.big6 button{padding:10px 2px;border:1px solid var(--ln);background:#fafafa;border-radius:10px;font-weight:700;font-size:12.5px;color:var(--ink)}
+[data-k][aria-pressed=true]{color:#fff;border-color:transparent}
+.s-P[aria-pressed=true]{background:var(--ok)}.s-H[aria-pressed=true]{background:#c27a00}.s-A[aria-pressed=true]{background:var(--bad)}.s-L[aria-pressed=true]{background:#2563a8}.s-W[aria-pressed=true]{background:#6b7480}.s-WW[aria-pressed=true]{background:#7a3fa8}
+.gridw{margin:8px 10px 0;overflow:auto;background:#fff;border:1px solid var(--ln);border-radius:10px;max-height:66vh}
+table.g{border-collapse:collapse;font-size:12px}.g th,.g td{border:1px solid var(--ln);padding:4px 5px;text-align:center;min-width:26px}
+.g th:first-child,.g td:first-child{position:sticky;left:0;background:#fff;text-align:left;white-space:nowrap;z-index:1;min-width:96px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.g thead th{position:sticky;top:0;background:var(--head);z-index:2}.g thead th:first-child{z-index:3}
+.g td.P{background:#e1f3e8;color:var(--ok)}.g td.H{background:#fff1d6;color:var(--warn)}.g td.A{background:#fbe4e2;color:var(--bad)}.g td.L{background:#dbe8f7;color:#2563a8}.g td.W{background:#ececec}.g td.WW{background:#eadcf5;color:#7a3fa8}
+.g td.tod,.g th.tod{outline:2px solid var(--pri);outline-offset:-2px}
+a.btn{text-decoration:none;display:inline-block;text-align:center}.btn.wa{background:#1f9d55}.btn.done{background:#e1f3e8;color:var(--ok)}
+.sbox label{display:block;margin:8px 0 3px;font-size:11.5px;color:var(--mut);font-weight:600}.sbox input,.sbox select,.sbox textarea{width:100%;font:inherit;padding:9px;border:1px solid var(--ln);border-radius:9px;background:#fbf9f5;color:var(--ink);min-height:40px}
+.sbox .acts{display:flex;gap:8px;margin-top:12px}.sbox .acts .btn{flex:1;margin:0}.hint{font-size:11.5px;color:var(--mut)}.stars{color:#c27a00}.fh{margin:8px 0 0;padding-left:16px;font-size:12px;color:var(--mut)}
+.kp.k4{grid-template-columns:repeat(4,1fr)}
+.hic{height:30px;width:auto;flex:none}.lgh{display:flex;gap:10px;align-items:center;margin-bottom:6px}.lgh img{width:58px;height:58px;border-radius:13px}.mi{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px}
 </style>
 </head>
 <body>
 <div id="login" class="hide">
-  <h2>JCGG Care</h2>
-  <div style="color:var(--mut);font-size:13px">Customer Care · Attendance · Clients</div>
+  <div class="lgh"><img src="../icons/cc-192.png" alt=""><div><h2>JCGG CC</h2><div class="mut">Joshi's Corner · Customer Care</div></div></div>
   <label for="uid">User ID</label><input id="uid" value="jcgg" autocapitalize="off" autocomplete="username">
   <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
-  <button class="btn" id="go">Sign In</button>
-  <button class="btn alt" id="gg" style="width:100%;margin-top:8px">Sign In With Google</button>
+  <button class="btn" id="gob">Sign In</button>
+  <button class="btn alt" id="gg">Sign In With Google</button>
   <div class="err" id="err"></div>
 </div>
+<div id="noacc" class="hide card" style="max-width:420px;margin:12vh auto 0"><h3>No Customer Care Access</h3><p>This login cannot open JCGG CC. Ask the owner to switch it on in JCGG Suite → Settings → Logins &amp; devices.</p><button class="btn alt" id="so2">Sign Out</button></div>
 
 <div id="app" class="hide">
-  <header><h1>JCGG Care</h1><span class="who" id="who"></span><button class="ib" id="mb" aria-label="Menu">⋮</button></header>
-  <div class="menu hide" id="menu"><div id="mwho"></div><button id="rf">Refresh Data</button><a id="apk" class="hide" href="https://github.com/ssjs1mu/jcgg/releases/download/apk-latest/JCGG-Care.apk" style="display:block;padding:11px 14px;color:inherit;text-decoration:none">Download Android App (APK)</a><button id="so">Sign Out</button></div>
-
-  <section id="tAtt">
-    <div class="bar"><div class="seg" id="ms"></div><div class="seg" id="vs"><button data-v="day" aria-pressed="true">Date-Wise</button><button data-v="stf" aria-pressed="false">Staff-Wise</button><button data-v="mon" aria-pressed="false">Month</button></div><span id="stat"></span></div>
-    <div class="note hide" id="lock"></div>
-    <section id="vDay">
-      <div class="day"><button id="pv" aria-label="Previous Day">‹</button><input type="date" id="dt"><button id="nx" aria-label="Next Day">›</button></div>
-      <div class="tiles" id="tiles"></div>
-      <div class="bulk"><button class="btn alt" id="allp">Mark Unmarked As Present</button></div>
-      <div class="list" id="list"></div>
-    </section>
-    <section id="vStf" class="hide">
-      <div class="day"><button id="sp" aria-label="Previous Staff">‹</button><select id="ssel"></select><button id="sn" aria-label="Next Staff">›</button></div>
-      <div class="tiles" id="stiles"></div>
-      <div class="list" id="slist"></div>
-    </section>
-    <section id="vMon" class="hide">
-      <div class="gridw" id="grid"></div>
-      <p style="margin:8px 14px;font-size:12px;color:var(--mut)">Tap Any Day Cell To Open That Day. P Present · H Half-Day · A Absent · L Paid Leave · W Week Off · WW Worked On Week Off.</p>
-    </section>
-  </section>
-
-  <section id="tCC" class="hide">
-    <div class="bar"><div class="seg" id="cs"><button data-c="bills" aria-pressed="true">Bills &amp; Thanks</button><button data-c="top" aria-pressed="false">Top Clients</button><button data-c="fb" aria-pressed="false">Feedback</button></div><span id="ccstat"></span></div>
-    <div id="ccv"></div>
-  </section>
-
-  <nav><button id="nAtt" aria-pressed="true">Attendance</button><button id="nCC" aria-pressed="false">Customer Care</button></nav>
+  <header>
+    <button class="ib" id="back" aria-label="Back">‹ Back</button>
+    <img class="hic" src="../icons/tree.png" alt="">
+    <div class="tt"><h1 id="ttl">JCGG CC</h1><div class="sub" id="sub"></div></div>
+    <button class="ib upd hide" id="upd" title="A new version is ready">⟳ Update</button>
+    <button class="ib" id="mb" aria-label="Menu">⋮</button>
+  </header>
+  <div id="menu" class="hide" style="position:absolute;right:8px;top:52px;background:#fff;border:1px solid var(--ln);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:9;min-width:190px">
+    <div class="mut" style="padding:9px 12px;border-bottom:1px solid var(--ln)" id="mwho"></div>
+    <button id="manb" class="mi">Manual</button><button id="rfb" class="mi">Reload</button><button id="so" class="mi" style="color:var(--bad)">Sign Out</button>
+  </div>
+  <main id="view"></main>
+  <nav><button data-t="att">Attendance</button><button data-t="bills">Bills &amp; Thanks</button><button data-t="top">Top Clients</button><button data-t="fb">Feedback</button></nav>
 </div>
 <div class="sheet hide" id="sheet"><div class="sbox" id="sbox"></div></div>
 <div class="toast hide" id="toast"></div>
@@ -133,12 +140,13 @@ table.g{border-collapse:collapse;font-size:12px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="../js/firebase-config.js"></script>
 <script>
-/* JCGG Care — Customer Care executive app (installable PWA, also wrapped as an Android APK).
-   Same Firebase project, Customer Care login and Firestore rules as the JCGG Suite (js/care.js):
+/* JCGG CC — Customer Care phone app (installable web app, same build as the JCGG Store app; there is no APK).
+   Same Firebase project, Customer Care login and Firestore rules as JCGG Suite (js/care.js):
    • Attendance: this month always editable, last month only while its salary status (paystatus) is DRAFT. Live listeners.
-   • Customer Care: bills & thank-you WhatsApp, Google-review log, top clients, bill feedback — same records the Suite shows
-     (clients.msgs / clients.reviews, feedback/<id>), so everything entered here is live in Suite → Customer Care. */
+   • Bills & thank-you WhatsApp, Google-review log, top clients, bill feedback — the same records the Suite shows
+     (clients.msgs / clients.reviews, feedback/<id>). Everything saves straight to the database; JCGG Suite need not be open. */
 (()=>{
+const VER="20261230a";
 const $=id=>document.getElementById(id);
 const ST=[["P","Present"],["H","Half-Day"],["A","Absent"],["L","Paid Leave"],["W","Week Off"],["WW","Worked On Week Off"]];
 const STN=Object.fromEntries(ST);
@@ -156,143 +164,112 @@ const inr0=new Intl.NumberFormat("en-IN",{maximumFractionDigits:0});
 const money0=n=>"₹"+inr0.format(Math.round(+n||0));
 const stars=n=>n?"★".repeat(n)+"☆".repeat(5-n):"—";
 const FST=["Open","In progress","Resolved"];
-let SID=null,db,auth,me=null,staff=[],att={},pay={},M=null,D=today(),tab="att",view="day",cv="bills",busy=false,subs=[];
-let cfg={},clients=[],fbs=[],ccLoaded=false,ccBusy=false,bd=null,lb="month",fq="",fst="";
+let SID=null,db,auth,me=null,staff=[],att={},pay={},M=null,D=today(),subs=[],loaded=false;
+let cfg={},clients=[],fbs=[],ccLoaded=false,ccBusy=false,ccErr="",bd=null,lb="month",fq="",fst="",aq="day";
+let V={t:"att"},stack=[],skipPop=false;
 const months=[monthId(0),monthId(-1)];
 const by=()=>"Customer Care";
-
+const W=()=>!/; wv\)/.test(navigator.userAgent);
 function toast(t){const e=$("toast");e.textContent=t;e.classList.remove("hide");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hide"),2800)}
+function show(w){["login","noacc","app"].forEach(x=>$(x).classList.toggle("hide",x!==w))}
 function init(){
   firebase.initializeApp(window.JCGG_CONFIG.firebase);db=firebase.firestore();auth=firebase.auth();
-  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-  auth.onAuthStateChanged(async u=>{if(!u){me=null;subs.forEach(f=>f());subs=[];ccLoaded=false;$("app").classList.add("hide");$("login").classList.remove("hide");return}
-    me=u;$("login").classList.add("hide");$("app").classList.remove("hide");await load()});
-  $("go").onclick=async()=>{const id=$("uid").value.trim().toLowerCase(),pw=$("pw").value;$("err").textContent="";if(!id||!pw){$("err").textContent="Enter The User ID And Password.";return}
-    try{await auth.signInWithEmailAndPassword(id.includes("@")?id:id+"@"+CC_DOMAIN,pw)}catch(e){$("err").textContent=/invalid|wrong|user-not-found|credential/.test(e.code||"")?"User ID Or Password Is Not Correct.":(e.message||"Sign-In Failed.")}};
-  $("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("go").click()});
-  $("gg").onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){$("err").textContent=e.code==="auth/popup-closed-by-user"?"":"Google Sign-In Failed In This App — Use The User ID And Password."}};
+  /* the offline copy is for the Customer Care login only; a Google session shares the browser with JCGG Suite and reads live */
+  let pers=null;const persist=async u=>pers||(pers=(async()=>{if(!u.providerData.some(p=>p.providerId==="google.com"))try{await db.enablePersistence({synchronizeTabs:true})}catch(e){}})());
+  if(!W())$("gg").classList.add("hide");
+  auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;loaded=ccLoaded=false;show("login");return}me=u;await persist(u);await load()});
+  $("gob").onclick=async()=>{const id=$("uid").value.trim().toLowerCase(),pw=$("pw").value;$("err").textContent="";if(!id||!pw){$("err").textContent="Enter the user ID and password.";return}
+    $("gob").disabled=true;try{await auth.signInWithEmailAndPassword(id.includes("@")?id:id+"@"+CC_DOMAIN,pw)}catch(e){$("err").textContent=/invalid|wrong|user-not-found|credential/.test(e.code||"")?"User ID or password is not correct.":/network/.test(e.code||"")?"No internet connection.":(e.message||"Sign-in failed.")}finally{$("gob").disabled=false}};
+  $("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("gob").click()});
+  $("gg").onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){$("err").textContent=/popup-closed/.test(e.code||"")?"":"Google sign-in failed here. Use the user ID and password."}};
+  const out=async()=>{try{await auth.signOut()}catch(e){}location.reload()};$("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();$("manb").onclick=()=>go({t:"man"});
   $("mb").onclick=e=>{e.stopPropagation();$("menu").classList.toggle("hide")};document.addEventListener("click",()=>$("menu").classList.add("hide"));
-  $("so").onclick=()=>auth.signOut();$("rf").onclick=()=>{load(true);if(tab==="cc")loadCC(true)};
-  $("nAtt").onclick=()=>setTab("att");$("nCC").onclick=()=>setTab("cc");
-  $("vs").querySelectorAll("button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
-  $("cs").querySelectorAll("button").forEach(b=>b.onclick=()=>{cv=b.dataset.c;renderCC()});
-  $("pv").onclick=()=>step(-1);$("nx").onclick=()=>step(1);$("dt").onchange=e=>{if(e.target.value)goDay(e.target.value)};
-  $("allp").onclick=markAll;
-  $("ssel").onchange=e=>{SID=e.target.value;render()};
-  $("sp").onclick=()=>stepStaff(-1);$("sn").onclick=()=>stepStaff(1);
+  $("back").onclick=()=>history.back();
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go({t:b.dataset.t},true));
   $("sheet").addEventListener("click",e=>{if(e.target===$("sheet"))closeSheet()});
-  if(!/; wv\)/.test(navigator.userAgent)&&/Android/.test(navigator.userAgent))$("apk").classList.remove("hide");
+  addEventListener("popstate",()=>{if(skipPop){skipPop=false;return}if(!$("sheet").classList.contains("hide")){closeSheet(true);return}V=stack.pop()||{t:"att"};draw()});
+  $("upd").onclick=async()=>{try{const r=await navigator.serviceWorker?.getRegistration();await r?.update();const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)))}catch(e){}location.reload()};
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-}
-async function load(manual){
-  if(busy)return;busy=true;$("stat").innerHTML='<span class="chip">Loading…</span>';
-  try{
-    $("who").textContent=(me.email||"").split("@")[0];$("mwho").textContent=me.email||"";
-    const sc=await db.collection("staffcc").get();
-    staff=sc.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
-    subs.forEach(f=>f());subs=[];
-    // live listeners on the two attendance documents and the two salary-status flags (4 small documents)
-    months.forEach(m=>{
-      subs.push(db.collection("attendance").doc(m).onSnapshot(s=>{att[m]=s.exists?s.data():{id:m,days:{}};if(M)render()},e=>toast("Attendance: "+(e.message||e))));
-      subs.push(db.collection("paystatus").doc(m).onSnapshot(s=>{pay[m]=s.exists?(s.data().status||"DRAFT"):"DRAFT";if(M)render()},()=>{pay[m]=pay[m]||"DRAFT"}));
-    });
-    if(!M||!months.includes(M))M=months[0];if(D.slice(0,7)!==M)D=M===months[0]?today():M+"-"+dim(M);
-    months.forEach(m=>{att[m]=att[m]||{id:m,days:{}};pay[m]=pay[m]||"DRAFT"});
-    if(manual)toast("Data Refreshed");render();
-  }catch(e){$("stat").innerHTML='<span class="chip bad">Could Not Load</span>';toast(/permission/i.test(e.message||"")?"This Login Is Not Allowed To Read Attendance.":"Could Not Load: "+(e.message||e))}
-  finally{busy=false}
-}
+  setInterval(checkVer,2*60000);setTimeout(checkVer,8000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkVer()});addEventListener("focus",checkVer)}
+async function checkVer(){try{const r=await fetch("version.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==VER)$("upd").classList.remove("hide")}catch(e){}}
+async function load(){
+  $("mwho").textContent=me.email||"";
+  try{const sc=await db.collection("staffcc").get();staff=sc.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))}
+  catch(e){if(/permission/i.test((e.code||"")+(e.message||""))){show("noacc");return}toast("Could not load staff: "+(e.message||e))}
+  show("app");months.forEach(m=>{att[m]=att[m]||{id:m,days:{}};pay[m]=pay[m]||"DRAFT";
+    subs.push(db.collection("attendance").doc(m).onSnapshot(s=>{att[m]=s.exists?s.data():{id:m,days:{}};if(V.t==="att")draw()},e=>toast("Attendance: "+(e.message||e))));
+    subs.push(db.collection("paystatus").doc(m).onSnapshot(s=>{pay[m]=s.exists?(s.data().status||"DRAFT"):"DRAFT";if(V.t==="att")draw()},()=>{}))});
+  M=months[0];D=today();loaded=true;draw()}
 const inSvc=(s,d)=>{const st=arr(s.stints);if(!st.length)return s.active!==false;return st.some(x=>(!x.join||x.join<=d)&&(!x.exit||x.exit>=d))};
 const editable=m=>m===months[0]?{ok:true}:((pay[m]||"DRAFT")==="DRAFT"?{ok:true}:{ok:false,why:`Salary For ${mLabel(m)} Is ${pay[m].charAt(0)+pay[m].slice(1).toLowerCase()} — Attendance Is Locked.`});
 const rec=(m,day,sid)=>att[m]?.days?.[String(day)]?.[sid]||{};
-function setTab(t){tab=t;$("tAtt").classList.toggle("hide",t!=="att");$("tCC").classList.toggle("hide",t!=="cc");$("nAtt").setAttribute("aria-pressed",t==="att");$("nCC").setAttribute("aria-pressed",t==="cc");
-  if(t==="cc"){if(!ccLoaded)loadCC();renderCC()}else render()}
-function stepStaff(n){const l=monthStaff();const i=l.findIndex(s=>s.id===SID);const j=Math.max(0,Math.min(l.length-1,(i<0?0:i)+n));if(l[j]){SID=l[j].id;render()}}
-function setView(v){view=v;$("vStf").classList.toggle("hide",v!=="stf");$("vDay").classList.toggle("hide",v!=="day");$("vMon").classList.toggle("hide",v!=="mon");$("vs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));render()}
-function goDay(d){const lim=M===months[0]?today():M+"-"+dim(M);if(d>lim)d=lim;if(d<M+"-01")d=M+"-01";D=d;setView("day")}
-function step(n){const d=new Date(D+"T12:00:00");d.setDate(d.getDate()+n);goDay(d.toISOString().slice(0,10))}
-function render(){
-  if(tab!=="att"||!M)return;
-  $("ms").innerHTML=months.map((m,i)=>`<button data-m="${m}" aria-pressed="${m===M}">${i?"Last Month":"This Month"} · ${mLabel(m).split(" ")[0]}</button>`).join("");
-  $("ms").querySelectorAll("button").forEach(b=>b.onclick=()=>{M=b.dataset.m;D=M===months[0]?today():M+"-"+dim(M);render()});
-  const ed=editable(M);const ps=pay[M]||"DRAFT";$("stat").innerHTML=`<span class="chip ${ps==="DRAFT"?"ok":"bad"}" title="Last month stays editable only while its salary is in draft">Salary ${ps.charAt(0)+ps.slice(1).toLowerCase()}</span>`;
-  const lk=$("lock");lk.textContent=ed.ok?"":ed.why;lk.classList.toggle("hide",ed.ok);
-  if(view==="day")renderDay(ed);else if(view==="stf")renderStaff(ed);else renderMonth();
-}
-function renderDay(ed){
-  const day=+D.slice(8),can=ed.ok&&D<=today();const list=staff.filter(s=>inSvc(s,D));
-  $("dt").value=D;$("dt").min=M+"-01";$("dt").max=M===months[0]?today():M+"-"+dim(M);$("pv").disabled=D<=M+"-01";$("nx").disabled=D>=$("dt").max;
-  const cnt={P:0,H:0,A:0,un:0};for(const s of list){const v=rec(M,day,s.id).s;if(!v)cnt.un++;else if(cnt[v]!==undefined)cnt[v]++}
-  $("tiles").innerHTML=[["Present",cnt.P,"Staff Marked Present On "+dLabel(D)],["Half-Day",cnt.H,"Staff Marked Half-Day"],["Absent",cnt.A,"Staff Marked Absent"],["Unmarked",cnt.un,"Staff Still Without A Status For This Day"]].map(t=>`<div class="tile" title="${esc(t[2])}"><b>${t[1]}</b><span>${t[0]}</span></div>`).join("");
-  $("allp").disabled=!can||!cnt.un;$("allp").classList.toggle("hide",!can);
-  // keep open "Times" panels and typed values stable across live refreshes
-  const open=new Set([...$("list").querySelectorAll("details[open]")].map(d=>d.closest(".card")?.dataset.s));
-  $("list").innerHTML=list.map(s=>{const r=rec(M,day,s.id);const x=`${s.id}`;
-    return `<div class="card" data-s="${esc(x)}"><h3>${esc(s.name)}</h3><div class="sub">${esc(s.desig||"")}${s.shiftStart?" · Shift "+esc(s.shiftStart)+(s.shiftEnd?"–"+esc(s.shiftEnd):""):""}</div>
-    <div class="st">${ST.map(([k,l])=>`<button class="s-${k}" data-k="${k}" aria-pressed="${r.s===k}" title="${l}" ${can?"":"disabled"}>${k}</button>`).join("")}</div>
-    <details${r.in||r.out||r.in2||r.out2||open.has(x)?" open":""}><summary class="lnk">Times</summary><div class="tm">${[["in","In"],["out","Out"],["in2","In 2"],["out2","Out 2"]].map(([f,l])=>`<label>${l}<input type="time" data-f="${f}" value="${esc(r[f]||"")}" ${can?"":"disabled"}></label>`).join("")}</div>
-    ${can?`<div class="row2"><button class="lnk" data-now="in">In Now</button><button class="lnk" data-now="out">Out Now</button></div>`:""}</details></div>`}).join("")||'<div class="card">No Staff In Service On This Day.</div>';
-  $("list").querySelectorAll(".card").forEach(c=>{const sid=c.dataset.s;
-    c.querySelectorAll(".st button").forEach(b=>b.onclick=()=>{const cur=rec(M,day,sid).s;setField(M,day,sid,"s",cur===b.dataset.k?null:b.dataset.k)});
-    c.querySelectorAll("input[type=time]").forEach(i=>i.onchange=()=>setField(M,day,sid,i.dataset.f,i.value||null));
-    c.querySelectorAll("[data-now]").forEach(b=>b.onclick=()=>{const t=ist().toISOString().slice(11,16);setField(M,day,sid,b.dataset.now,t)})});
-}
+
+/* ---------- routing (as in the Store app) ---------- */
+function go(v,tab){if(tab){stack=[];history.replaceState({},"");V=v}else{stack.push(V);history.pushState({},"");V=v}window.scrollTo(0,0);draw()}
+function draw(){if(!me||!loaded)return;const t=V.t;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.t===t)));$("back").disabled=!stack.length;
+  const T={att:["Attendance","JCGG CC · "+(me.email||"").split("@")[0]],bills:["Bills & Thanks","Thank guests, log reviews"],top:["Top Clients","By sales"],fb:["Feedback","Bill-wise guest feedback"],man:["Manual","How JCGG CC works"]}[t];$("ttl").textContent=T[0];$("sub").textContent=T[1];
+  const f=document.activeElement?.id,pos=f==="fq"?document.activeElement.selectionStart:null;
+  if(["bills","top","fb"].includes(t)&&!ccLoaded){loadCC();$("view").innerHTML=`<div class="empty">${ccErr||"Loading clients…"}</div>`;return}
+  $("view").innerHTML=t==="att"?vAtt():t==="bills"?vBills():t==="top"?vTop():t==="fb"?vFb():vMan();bind();if(f==="fq"&&$("fq")){$("fq").focus();$("fq").setSelectionRange(pos,pos)}}
+const kp=a=>`<div class="kp k4">${a.map(x=>`<div title="${esc(x[2]||"")}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("")}</div>`;
+
+/* ---------- attendance ---------- */
 const monthStaff=()=>{const n=dim(M);return staff.filter(s=>arr(s.stints).length?arr(s.stints).some(x=>(!x.join||x.join<=M+"-"+n)&&(!x.exit||x.exit>=M+"-01")):s.active!==false)};
-function renderStaff(ed){
-  const list=monthStaff();if(!list.some(s=>s.id===SID))SID=list[0]?.id||null;const s=list.find(x=>x.id===SID);
-  $("ssel").innerHTML=list.map(x=>`<option value="${esc(x.id)}" ${x.id===SID?"selected":""}>${esc(x.name)}</option>`).join("");
-  if(!s){$("stiles").innerHTML="";$("slist").innerHTML='<div class="card">No Staff In Service This Month.</div>';return}
-  const n=dim(M),t=today();const last=M===months[0]?+t.slice(8):n;const c={P:0,H:0,A:0,L:0,W:0,WW:0,un:0};
-  const days=[];for(let d=1;d<=last;d++){const ds=M+"-"+String(d).padStart(2,"0");if(!inSvc(s,ds))continue;const r=rec(M,d,s.id);if(!r.s)c.un++;else if(c[r.s]!==undefined)c[r.s]++;days.push({d,ds,r})}
-  $("stiles").innerHTML=[["Present",c.P,"Days Marked Present"],["Half-Day",c.H,"Days Marked Half-Day"],["Absent",c.A,"Days Marked Absent"],["Leave",c.L,"Paid Leave Days"],["Unmarked",c.un,"Days Up To Today Without A Status"]].map(x=>`<div class="tile" title="${esc(x[2])}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("");
-  const open=new Set([...$("slist").querySelectorAll("details[open]")].map(d=>d.closest(".card")?.dataset.d));
-  $("slist").innerHTML=days.slice().reverse().map(({d,ds,r})=>{const can=ed.ok&&ds<=t;
-    return `<div class="card" data-d="${d}"><div class="top"><h3>${esc(new Date(ds+"T12:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</h3><span class="chip ${r.s==="P"?"ok":r.s==="A"?"bad":r.s?"warn":""}">${r.s?esc(STN[r.s]):"Unmarked"}</span></div>
-    <div class="st">${ST.map(([k,l])=>`<button class="s-${k}" data-k="${k}" aria-pressed="${r.s===k}" title="${l}" ${can?"":"disabled"}>${k}</button>`).join("")}</div>
-    <details${r.in||r.out||r.in2||r.out2||open.has(String(d))?" open":""}><summary class="lnk">Times</summary><div class="tm">${[["in","In"],["out","Out"],["in2","In 2"],["out2","Out 2"]].map(([f,l])=>`<label>${l}<input type="time" data-f="${f}" value="${esc(r[f]||"")}" ${can?"":"disabled"}></label>`).join("")}</div>${can?`<div class="row2"><button class="lnk" data-now="in">In Now</button><button class="lnk" data-now="out">Out Now</button></div>`:""}</details></div>`}).join("")||'<div class="card">No Days To Show Yet.</div>';
-  $("slist").querySelectorAll(".card").forEach(cd=>{const day=+cd.dataset.d;
-    cd.querySelectorAll(".st button").forEach(b=>b.onclick=()=>{const cur=rec(M,day,SID).s;setField(M,day,SID,"s",cur===b.dataset.k?null:b.dataset.k)});
-    cd.querySelectorAll("input[type=time]").forEach(i=>i.onchange=()=>setField(M,day,SID,i.dataset.f,i.value||null));
-    cd.querySelectorAll("[data-now]").forEach(b=>b.onclick=()=>setField(M,day,SID,b.dataset.now,ist().toISOString().slice(11,16)))});
-}
-function renderMonth(){
-  const n=dim(M),a=att[M]?.days||{},t=today();const list=staff.filter(s=>arr(s.stints).length?arr(s.stints).some(x=>(!x.join||x.join<=M+"-"+n)&&(!x.exit||x.exit>=M+"-01")):s.active!==false);
-  $("grid").innerHTML=`<table class="g"><thead><tr><th>Staff</th>${[...Array(n)].map((_,i)=>`<th class="${M+"-"+String(i+1).padStart(2,"0")===t?"tod":""}">${i+1}</th>`).join("")}<th title="Present">P</th><th title="Half-Day">H</th><th title="Absent">A</th><th title="Paid Leave">L</th></tr></thead><tbody>${list.map(s=>{const c={P:0,H:0,A:0,L:0};
-    const cells=[...Array(n)].map((_,i)=>{const v=a[String(i+1)]?.[s.id]?.s||"";if(c[v]!==undefined)c[v]++;return `<td class="${v}${M+"-"+String(i+1).padStart(2,"0")===t?" tod":""}" data-d="${i+1}" title="${esc(s.name)} · ${i+1} ${mLabel(M)} · ${STN[v]||"Unmarked"}">${v}</td>`}).join("");
-    return `<tr><td title="${esc(s.name)}">${esc(s.name)}</td>${cells}<td>${c.P}</td><td>${c.H}</td><td>${c.A}</td><td>${c.L}</td></tr>`}).join("")}</tbody></table>`;
-  $("grid").querySelectorAll("td[data-d]").forEach(td=>td.onclick=()=>goDay(M+"-"+String(td.dataset.d).padStart(2,"0")));
-}
+const tm=r=>[r.in&&"In "+r.in,r.out&&"Out "+r.out,r.in2&&"In 2 "+r.in2,r.out2&&"Out 2 "+r.out2].filter(Boolean).join(" · ");
+const sBtns=(r,sid,day,can)=>{const o=["L","W","WW"].includes(r.s)?r.s:"";return `<div class="sb">${["P","H","A"].map(k=>`<button class="s-${k}" data-k="${k}" data-s="${esc(sid)}" data-d="${day}" aria-pressed="${r.s===k}" title="${STN[k]}" ${can?"":"disabled"}>${k}</button>`).join("")}<button class="s-${o}" data-more="${esc(sid)}" data-k="" data-d="${day}" aria-pressed="${!!o}" title="More: leave, week off, times">${o||"⋯"}</button></div>`};
+function vAtt(){const ed=editable(M),ps=pay[M]||"DRAFT",t=today();
+  const top=`<div class="bar"><div class="seg" id="ms">${months.map((m,i)=>`<button data-m="${m}" aria-pressed="${m===M}">${mLabel(m)}</button>`).join("")}</div><div class="seg" id="vs">${[["day","Day"],["stf","Staff"],["mon","Month"]].map(([k,l])=>`<button data-v="${k}" aria-pressed="${aq===k}">${l}</button>`).join("")}</div><span class="chip ${ps==="DRAFT"?"ok":"bad"}">Salary ${ps[0]+ps.slice(1).toLowerCase()}</span></div>${ed.ok?"":`<div class="ban warn">🔒 ${esc(ed.why)}</div>`}`;
+  if(aq==="mon"){const n=dim(M),L=monthStaff(),a=att[M]?.days||{};
+    return top+`<div class="gridw"><table class="g"><thead><tr><th>Staff</th>${[...Array(n)].map((_,i)=>`<th class="${M+"-"+String(i+1).padStart(2,"0")===t?"tod":""}">${i+1}</th>`).join("")}<th>P</th><th>H</th><th>A</th><th>L</th></tr></thead><tbody>${L.map(s=>{const c={P:0,H:0,A:0,L:0};const cells=[...Array(n)].map((_,i)=>{const v=a[String(i+1)]?.[s.id]?.s||"";if(c[v]!==undefined)c[v]++;return `<td class="${v}" data-day="${i+1}">${v}</td>`}).join("");return `<tr><td>${esc(s.name)}</td>${cells}<td>${c.P}</td><td>${c.H}</td><td>${c.A}</td><td>${c.L}</td></tr>`}).join("")}</tbody></table></div><p class="mut" style="margin:6px 12px">Tap a day to open it. P Present · H Half-Day · A Absent · L Paid Leave · W Week Off · WW Worked On Week Off.</p>`}
+  if(aq==="stf"){const L=monthStaff();if(!L.some(s=>s.id===SID))SID=L[0]?.id||null;const s=L.find(x=>x.id===SID);if(!s)return top+'<div class="empty">No staff in service this month.</div>';
+    const last=M===months[0]?+t.slice(8):dim(M),c={P:0,H:0,A:0,un:0},R=[];for(let d=last;d>0;d--){const ds=M+"-"+String(d).padStart(2,"0");if(!inSvc(s,ds))continue;const r=rec(M,d,SID);if(!r.s)c.un++;else if(c[r.s]!==undefined)c[r.s]++;R.push([d,ds,r])}
+    return top+`<div class="bar"><select class="sel" id="ssel" style="max-width:none;flex:1">${L.map(x=>`<option value="${esc(x.id)}" ${x.id===SID?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>${kp([["Present",c.P],["Half-Day",c.H],["Absent",c.A],["Unmarked",c.un]])}
+    <div class="tw"><table class="t"><thead><tr><th>Date</th><th>Times</th><th class="n">Mark</th></tr></thead><tbody>${R.map(([d,ds,r])=>`<tr class="rw"><td><div class="nm">${esc(new Date(ds+"T12:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</div></td><td class="ct">${esc(tm(r))||"—"}</td><td>${sBtns(r,SID,d,ed.ok)}</td></tr>`).join("")}</tbody></table></div>`}
+  const day=+D.slice(8),can=ed.ok&&D<=t,L=staff.filter(s=>inSvc(s,D)),c={P:0,H:0,A:0,un:0};for(const s of L){const v=rec(M,day,s.id).s;if(!v)c.un++;else if(c[v]!==undefined)c[v]++}const lim=M===months[0]?t:M+"-"+dim(M);
+  return top+`<div class="bar"><button class="btn sm alt" id="pv" ${D<=M+"-01"?"disabled":""} aria-label="Previous day">◀</button><input type="date" class="sel" id="dt" value="${D}" min="${M}-01" max="${lim}"><button class="btn sm alt" id="nx" ${D>=lim?"disabled":""} aria-label="Next day">▶</button>${D===t?'<span class="chip ok">Today</span>':""}</div>
+  ${kp([["Present",c.P],["Half-Day",c.H],["Absent",c.A],["Unmarked",c.un]])}
+  <div class="tw"><table class="t"><thead><tr><th>Staff</th><th class="n">Mark</th></tr></thead><tbody>${L.map(s=>{const r=rec(M,day,s.id);return `<tr class="rw"><td><div class="nm">${esc(s.name)}</div><div class="ct">${esc(tm(r)||[s.desig,s.shiftStart&&"Shift "+s.shiftStart+(s.shiftEnd?"–"+s.shiftEnd:"")].filter(Boolean).join(" · "))}</div></td><td>${sBtns(r,s.id,day,can)}</td></tr>`}).join("")||'<tr><td class="empty">No staff in service on this day.</td></tr>'}</tbody></table></div>
+  ${can&&c.un?`<div class="sbar"><button class="btn" id="allp">Mark ${c.un} Unmarked As Present</button></div>`:""}`}
+/* one person, one day: every status and the four times */
+function attSheet(sid,day){const s=staff.find(x=>x.id===sid),ds=M+"-"+String(day).padStart(2,"0"),can=editable(M).ok&&ds<=today();if(!s)return;
+  const h=()=>{const r=rec(M,day,sid);return `<h2>${esc(s.name)} <span class="mut">· ${esc(dLabel(ds))}</span></h2><div class="big6">${ST.map(([k,l])=>`<button class="s-${k}" data-k="${k}" aria-pressed="${r.s===k}" ${can?"":"disabled"}>${l}</button>`).join("")}</div>
+   <div class="grid2">${[["in","In"],["out","Out"],["in2","In 2"],["out2","Out 2"]].map(([f,l])=>`<div><label>${l}</label><input type="time" data-f="${f}" value="${esc(r[f]||"")}" ${can?"":"disabled"}></div>`).join("")}</div>
+   ${can&&ds===today()?'<div class="quick"><button data-now="in">In Now</button><button data-now="out">Out Now</button></div>':""}<button class="btn" id="aOk">Done</button>`};
+  const wire=()=>{const B=$("sbox");B.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const cur=rec(M,day,sid).s;setField(M,day,sid,"s",cur===b.dataset.k?null:b.dataset.k);re()});B.querySelectorAll("[data-f]").forEach(i=>i.onchange=()=>{setField(M,day,sid,i.dataset.f,i.value||null);re()});
+    B.querySelectorAll("[data-now]").forEach(b=>b.onclick=()=>{setField(M,day,sid,b.dataset.now,ist().toISOString().slice(11,16));re()});$("aOk").onclick=()=>closeSheet()};
+  const re=()=>{$("sbox").innerHTML=h();wire()};openSheet(h());wire()}
 async function setField(m,day,sid,f,v){
-  const ed=editable(m);if(!ed.ok){toast(ed.why);return render()}
-  const dstr=m+"-"+String(day).padStart(2,"0");if(dstr>today()){toast("Attendance Cannot Be Marked For A Future Day.");return render()}
+  const ed=editable(m);if(!ed.ok){toast(ed.why);return draw()}
+  const dstr=m+"-"+String(day).padStart(2,"0");if(dstr>today()){toast("Attendance Cannot Be Marked For A Future Day.");return draw()}
   const cur=rec(m,day,sid);const prev=cur[f]??"";const u={[f]:v,auto:null,autoT:null};if(f==="in"&&v&&!cur.s)u.s="P";
   const nm=me.email?me.email.split("@")[0]:"care";
   const entry={at:Date.now(),by:nm,sid,day:+day,f,from:prev,to:v||""};
-  const before=JSON.stringify(att[m]);att[m]=att[m]||{id:m,days:{}};att[m].days=att[m].days||{};att[m].days[String(day)]=att[m].days[String(day)]||{};att[m].days[String(day)][sid]={...cur,...u};render();
+  const before=JSON.stringify(att[m]);att[m]=att[m]||{id:m,days:{}};att[m].days=att[m].days||{};att[m].days[String(day)]=att[m].days[String(day)]||{};att[m].days[String(day)][sid]={...cur,...u};draw();
   try{
     await db.collection("attendance").doc(m).set({id:m,days:{[String(day)]:{[sid]:u}},cclog:firebase.firestore.FieldValue.arrayUnion(entry)},{merge:true});
     if(f==="in"&&u.s)toast("Marked Present");
-  }catch(e){att[m]=JSON.parse(before);render();toast(/permission/i.test(e.message||"")?"Not Allowed — This Month's Salary May Already Be Processed.":"Could Not Save: "+(e.message||e))}
+  }catch(e){att[m]=JSON.parse(before);draw();toast(/permission/i.test(e.message||"")?"Not Allowed — This Month's Salary May Already Be Processed.":"Could Not Save: "+(e.message||e))}
 }
 async function markAll(){
   const ed=editable(M);if(!ed.ok)return toast(ed.why);const day=+D.slice(8);const todo=staff.filter(s=>inSvc(s,D)&&!rec(M,day,s.id).s);if(!todo.length)return;
   if(!confirm("Mark "+todo.length+" Unmarked Staff As Present For "+dLabel(D)+"?"))return;
   const nm=me.email?me.email.split("@")[0]:"care";const days={[String(day)]:{}};const logs=[];
   for(const s of todo){days[String(day)][s.id]={s:"P",auto:null,autoT:null};logs.push({at:Date.now(),by:nm,sid:s.id,day,f:"s",from:"",to:"P"})}
-  const before=JSON.stringify(att[M]);att[M]=att[M]||{id:M,days:{}};att[M].days=att[M].days||{};att[M].days[String(day)]={...(att[M].days[String(day)]||{})};for(const s of todo)att[M].days[String(day)][s.id]={...rec(M,day,s.id),s:"P"};render();
+  const before=JSON.stringify(att[M]);att[M]=att[M]||{id:M,days:{}};att[M].days=att[M].days||{};att[M].days[String(day)]={...(att[M].days[String(day)]||{})};for(const s of todo)att[M].days[String(day)][s.id]={...rec(M,day,s.id),s:"P"};draw();
   try{await db.collection("attendance").doc(M).set({id:M,days,cclog:firebase.firestore.FieldValue.arrayUnion(...logs)},{merge:true});toast(todo.length+" Marked Present")}
-  catch(e){att[M]=JSON.parse(before);render();toast("Could Not Save: "+(e.message||e))}
+  catch(e){att[M]=JSON.parse(before);draw();toast("Could Not Save: "+(e.message||e))}
 }
 
-/* ================= Customer Care ================= */
+
+/* ---------- customer care ---------- */
 async function loadCC(manual){
-  if(ccBusy)return;ccBusy=true;$("ccstat").innerHTML='<span class="chip">Loading…</span>';
+  if(ccBusy)return;ccBusy=true;
   try{
     const [cs,fs,ss]=await Promise.all([db.collection("clients").get(),db.collection("feedback").get(),db.collection("meta").doc("settings").get()]);
     clients=cs.docs.map(d=>({id:d.id,...d.data()}));fbs=fs.docs.map(d=>({id:d.id,...d.data()}));cfg=ss.exists?ss.data():{};ccLoaded=true;
-    $("ccstat").innerHTML=`<span class="chip ok" title="Clients loaded">${clients.length} Clients</span>`;if(manual)toast("Customer Care Data Refreshed");
-  }catch(e){$("ccstat").innerHTML='<span class="chip bad">Could Not Load</span>';toast(/permission/i.test(e.message||"")?"This Login Is Not Allowed To Read Clients.":"Could Not Load: "+(e.message||e))}
-  finally{ccBusy=false;renderCC()}
+    if(manual)toast("Customer Care Data Refreshed");
+  }catch(e){ccErr="Could not load. Tap ⋮ → Reload.";toast(/permission/i.test(e.message||"")?"This Login Is Not Allowed To Read Clients.":"Could Not Load: "+(e.message||e))}
+  finally{ccBusy=false;draw()}
 }
 const earns=c=>arr(c.pts).filter(p=>p.type==="earn");
 const bills=()=>clients.flatMap(c=>earns(c).map(p=>({c,p})));
@@ -304,71 +281,39 @@ const tpl=k=>(cfg.waTpl||{})[k]||DEF_TPL[k];
 function waText(k,c,b){const lb=b||{};const val=+cfg.rewardValue||1;const per=+cfg.rewardPer||100;const pts=bal(c);
   return tpl(k).replace(/\{(\w+)\}/g,(_,x)=>({name:(c.name||"").split(" ")[0]||"Guest",points:inr0.format(pts),worth:inr0.format(pts*val),bill:lb.bill||"",amount:inr0.format(+lb.amt||0),date:lb.date||"",review:cfg.reviewLink||"",business:cfg.business||"Joshi's Corner",per:String(per)})[x]??"")}
 const waLink=(c,k,b)=>{const d=digits(c.wa||c.phone);return d?"https://wa.me/"+d+"?text="+encodeURIComponent(waText(k,c,b)):""};
-function renderCC(){
-  $("cs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===cv));
-  if(tab!=="cc")return;const root=$("ccv");
-  if(!ccLoaded){root.innerHTML='<div class="list"><div class="card">Loading Clients…</div></div>';return}
-  root.innerHTML=cv==="bills"?vBills():cv==="top"?vTop():vFb();wireCC(root);
-}
-function vBills(){
-  const all=bills();const d=bd||all.map(x=>x.p.date).sort().at(-1)||today();
-  const list=all.filter(x=>x.p.date===d).sort((a,b)=>(b.p.time||"").localeCompare(a.p.time||""));
-  const tot=list.reduce((s,x)=>s+(+x.p.amt||0),0);
-  return `<div class="day"><button data-a="bd-" aria-label="Previous Day">‹</button><input type="date" id="bdate" value="${d}"><button data-a="bd+" aria-label="Next Day">›</button></div>
-  <div class="tiles"><div class="tile" title="Bills on ${esc(dLabel(d))}"><b>${list.length}</b><span>Bills</span></div><div class="tile" title="Total sales of these bills"><b>${money0(tot)}</b><span>Sales</span></div>
-  <div class="tile" title="Thank-you messages already sent for these bills"><b>${list.filter(x=>arr(x.c.msgs).some(m=>m.kind==="thanks"&&m.bill===x.p.bill)).length}</b><span>Thanked</span></div>
-  <div class="tile" title="Google reviews logged against these bills"><b>${list.filter(x=>arr(x.c.reviews).some(r=>r.bill===x.p.bill)).length}</b><span>Reviews</span></div></div>
-  ${cfg.reviewLink?"":'<div class="note">Google Review Link Is Not Set — Ask The Owner To Add It In The Suite (Customer Care → Messages &amp; Review Link) So Thank-You Messages Include It.</div>'}
-  <div class="list">${list.map(({c,p})=>{const sent=arr(c.msgs).some(m=>m.kind==="thanks"&&m.bill===p.bill);const rev=arr(c.reviews).find(r=>r.bill===p.bill);const l=waLink(c,"thanks",p);
-    return `<div class="card"><div class="top"><div><h3>${esc(c.name)}</h3><div class="sub">${esc(c.code||"")} · ${esc(c.phone||"")}</div><div class="sub">Bill ${esc(p.bill||"")} · ${esc(p.time||"")} · ${p.points||0} Pts</div></div><div class="amt">${money0(p.amt)}</div></div>
-    <div class="row2">${l?`<a class="btn sm ${sent?"done":"wa"}" href="${l}" target="_blank" rel="noopener" data-a="wa" data-c="${esc(c.id)}" data-b="${esc(p.bill||"")}">${sent?"Thanked ✓ Again":"WhatsApp Thanks"}</a>`:'<span class="hint">No Mobile</span>'}
-    ${rev?`<span class="chip ok" title="Review logged">Review ${esc((rev.at||"").replace("T"," "))}${rev.stars?" · "+rev.stars+"★":""}</span>`:`<button class="btn sm alt" data-a="rev" data-c="${esc(c.id)}" data-b="${esc(p.bill||"")}">Log Review</button>`}
-    <button class="btn sm alt" data-a="fbn" data-c="${esc(c.id)}" data-b="${esc(p.bill||"")}">Feedback</button></div></div>`}).join("")||'<div class="card">No Bills On This Day.</div>'}</div>
-  <p class="hint" style="margin:8px 14px">Bills Come From The Petpooja Sales Upload Done By The Owner In The Suite.</p>`}
-function vTop(){
-  const t=today();const pre=lb==="day"?t:lb==="month"?t.slice(0,7):t.slice(0,4);const byc={};
-  for(const {c,p} of bills())if((p.date||"").startsWith(pre)){const x=byc[c.id]??={c,amt:0,n:0,pts:0};x.amt+=+p.amt||0;x.n++;x.pts+=+p.points||0}
-  const rows=Object.values(byc).sort((a,b)=>b.amt-a.amt).slice(0,25);
-  return `<div class="bar" style="padding-top:0"><div class="seg">${[["day","Today"],["month","This Month"],["year","This Year"]].map(([v,l])=>`<button data-a="lb" data-v="${v}" aria-pressed="${lb===v}">${l}</button>`).join("")}</div></div>
-  <div class="list">${rows.map((r,i)=>{const l=waLink(r.c,"points");return `<div class="card"><div class="top"><div><h3>${i<3?["🥇","🥈","🥉"][i]:i+1+"."} ${esc(r.c.name)}</h3><div class="sub">${esc(r.c.code||"")} · ${esc(r.c.phone||"")}</div><div class="sub">${r.n} Bills · ${inr0.format(r.pts)} Pts Earned · Balance ${inr0.format(bal(r.c))}</div></div><div class="amt">${money0(r.amt)}</div></div>
-    ${l?`<div class="row2"><a class="btn sm wa" href="${l}" target="_blank" rel="noopener" data-a="wa" data-c="${esc(r.c.id)}" data-k="points" data-b="">WhatsApp Points</a></div>`:""}</div>`}).join("")||'<div class="card">No Sales In This Period.</div>'}</div>`}
-function vFb(){
-  const q=fq.toLowerCase();const list=fbs.filter(f=>(!fst||f.status===fst)&&(!q||[f.bill,f.phone,f.clientName,f.code,f.food,f.service].join(" ").toLowerCase().includes(q))).sort((a,b)=>(b.at||"").localeCompare(a.at||""));
-  const cnt=s=>fbs.filter(f=>f.status===s).length;const rated=fbs.filter(f=>f.rating);
-  return `<div class="tiles"><div class="tile" title="All feedback entries"><b>${fbs.length}</b><span>Feedback</span></div><div class="tile" title="To act on"><b>${cnt("Open")}</b><span>Open</span></div><div class="tile"><b>${cnt("In progress")}</b><span>In Progress</span></div><div class="tile" title="${rated.length} rated"><b>${rated.length?(rated.reduce((s,f)=>s+f.rating,0)/rated.length).toFixed(1)+"★":"—"}</b><span>Average</span></div></div>
-  <div class="day"><input id="fq" placeholder="Search Bill, Mobile, Client, Text" value="${esc(fq)}" style="text-align:left"><button data-a="fbn" aria-label="New Feedback" style="color:var(--pri);font-weight:700">＋</button></div>
-  <div class="bar" style="padding-top:0"><div class="seg">${[["","All"],...FST.map(s=>[s,s])].map(([v,l])=>`<button data-a="fst" data-v="${v}" aria-pressed="${fst===v}">${l}</button>`).join("")}</div></div>
-  <div class="list">${list.map(f=>`<div class="card"><div class="top"><div><h3>${esc(f.clientName||f.phone||"Unknown Client")}</h3><div class="sub">Bill ${esc(f.bill)} · ${esc((f.at||"").replace("T"," "))}</div></div><div><span class="stars">${stars(f.rating)}</span></div></div>
-    ${f.food?`<div class="sub"><b>Food:</b> ${esc(f.food.slice(0,160))}</div>`:""}${f.service?`<div class="sub"><b>Service:</b> ${esc(f.service.slice(0,160))}</div>`:""}
-    <div class="row2"><span class="chip ${f.status==="Resolved"?"ok":f.status==="Open"?"warn":""}">${esc(f.status)}</span><button class="btn sm alt" data-a="fbe" data-id="${esc(f.id)}">Edit</button></div>${f.resolution?`<div class="hint">${esc(f.resolution.slice(0,100))}</div>`:""}</div>`).join("")||'<div class="card">No Feedback Yet.</div>'}</div>`}
-function wireCC(root){
-  const bdate=root.querySelector("#bdate");if(bdate)bdate.onchange=()=>{bd=bdate.value||null;renderCC()};
-  const fqi=root.querySelector("#fq");if(fqi)fqi.oninput=()=>{fq=fqi.value;clearTimeout(wireCC.t);wireCC.t=setTimeout(()=>{renderCC();const n=$("fq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
-  root.querySelectorAll("[data-a]").forEach(el=>el.addEventListener("click",()=>{const a=el.dataset.a;
-    if(a==="bd-"||a==="bd+"){const cur=bd||bills().map(x=>x.p.date).sort().at(-1)||today();const d=new Date(cur+"T12:00:00");d.setDate(d.getDate()+(a==="bd+"?1:-1));bd=d.toISOString().slice(0,10);renderCC()}
-    else if(a==="lb"){lb=el.dataset.v;renderCC()}
-    else if(a==="fst"){fst=el.dataset.v;renderCC()}
-    else if(a==="wa")logMsg(el.dataset.c,el.dataset.k||"thanks",el.dataset.b);
-    else if(a==="rev")reviewSheet(el.dataset.c,el.dataset.b);
-    else if(a==="fbn")fbSheet(null,el.dataset.c,el.dataset.b);
-    else if(a==="fbe")fbSheet(el.dataset.id)}));
-}
+
+const bDay=()=>bd||bills().map(x=>x.p.date).sort().at(-1)||today();
+function vBills(){const d=bDay(),L=bills().filter(x=>x.p.date===d).sort((a,b)=>(b.p.time||"").localeCompare(a.p.time||""));const th=x=>arr(x.c.msgs).some(m=>m.kind==="thanks"&&m.bill===x.p.bill),rv=x=>arr(x.c.reviews).find(r=>r.bill===x.p.bill);
+  return `<div class="bar"><button class="btn sm alt" id="bP" aria-label="Previous day">◀</button><input type="date" class="sel" id="bdate" value="${d}" max="${today()}"><button class="btn sm alt" id="bN" ${d>=today()?"disabled":""} aria-label="Next day">▶</button></div>
+  ${kp([["Bills",L.length],["Sales",money0(L.reduce((s,x)=>s+(+x.p.amt||0),0))],["Thanked",L.filter(th).length],["Reviews",L.filter(rv).length]])}
+  ${cfg.reviewLink?"":'<div class="ban warn">The Google review link is not set. The owner adds it in JCGG Suite → Customer Care → Messages &amp; review link.</div>'}
+  <div class="tw"><table class="t"><thead><tr><th>Client</th><th class="n">Bill ₹</th><th class="n">Thanks</th></tr></thead><tbody>${L.map(x=>{const {c,p}=x,l=waLink(c,"thanks",p),s=th(x),r=rv(x);const k=`data-c="${esc(c.id)}" data-b="${esc(p.bill||"")}"`;
+   return `<tr class="rw"><td data-open="1" ${k}><div class="nm">${esc(c.name)}</div><div class="ct">Bill ${esc(p.bill||"")} · ${esc(p.time||"")} · ${esc(c.phone||"")}</div>${r?`<span class="chip ok">Review${r.stars?" "+r.stars+"★":""}</span>`:""}</td><td class="n"><span class="q">${inr0.format(+p.amt||0)}</span></td><td class="n">${l?`<a class="btn sm ${s?"done":"wa"}" href="${l}" target="_blank" rel="noopener" data-wa="thanks" ${k}>${s?"✓ Again":"WhatsApp"}</a>`:'<span class="ct">No mobile</span>'}</td></tr>`}).join("")||'<tr><td colspan="3" class="empty">No bills on this day.</td></tr>'}</tbody></table></div>
+  <p class="mut" style="margin:6px 12px">Tap a client for review and feedback. Bills come from the Petpooja sales in JCGG Suite.</p>`}
+function cliSheet(cid,bill){const c=clients.find(x=>x.id===cid);if(!c)return;const p=earns(c).find(x=>x.bill===bill)||{};const n=earns(c).length;
+  openSheet(`<h2>${esc(c.name)}</h2><table class="t"><tbody><tr><td>Client</td><td>${esc(c.code||"")} · ${esc(c.phone||"")}</td></tr><tr><td>Bill</td><td>${esc(bill)} · ${esc(p.date||"")} ${esc(p.time||"")} · <b>${money0(p.amt)}</b></td></tr><tr><td>Points</td><td>${p.points||0} on this bill · balance ${inr0.format(bal(c))}</td></tr><tr><td>Visits</td><td>${n} bill${n===1?"":"s"} in all</td></tr></tbody></table><button class="btn" id="cR">★ Log Google Review</button><button class="btn alt" id="cF">Bill Feedback</button><button class="btn alt" id="cX">Close</button>`);
+  $("cR").onclick=()=>reviewSheet(cid,bill);$("cF").onclick=()=>{const f=fbs.find(z=>z.bill===bill&&z.clientId===cid);fbSheet(f?f.id:null,cid,bill)};$("cX").onclick=()=>closeSheet()}
+function vTop(){const t=today(),pre=lb==="day"?t:lb==="month"?t.slice(0,7):t.slice(0,4),B={};for(const {c,p} of bills())if((p.date||"").startsWith(pre)){const x=B[c.id]??={c,amt:0,n:0};x.amt+=+p.amt||0;x.n++}const R=Object.values(B).sort((a,b)=>b.amt-a.amt).slice(0,25);
+  return `<div class="bar"><div class="seg" id="lb">${[["day","Today"],["month","This Month"],["year","This Year"]].map(([v,l])=>`<button data-v="${v}" aria-pressed="${lb===v}">${l}</button>`).join("")}</div></div>
+  <div class="tw"><table class="t"><thead><tr><th>#</th><th>Client</th><th class="n">Sales ₹</th><th class="n">Points</th></tr></thead><tbody>${R.map((r,i)=>{const l=waLink(r.c,"points");return `<tr class="rw"><td>${["🥇","🥈","🥉"][i]||i+1}</td><td><div class="nm">${esc(r.c.name)}</div><div class="ct">${esc(r.c.phone||"")} · ${r.n} bill${r.n===1?"":"s"} · balance ${inr0.format(bal(r.c))}</div></td><td class="n"><span class="q">${inr0.format(r.amt)}</span></td><td class="n">${l?`<a class="btn sm wa" href="${l}" target="_blank" rel="noopener" data-wa="points" data-c="${esc(r.c.id)}" data-b="">Send</a>`:""}</td></tr>`}).join("")||'<tr><td colspan="4" class="empty">No sales in this period.</td></tr>'}</tbody></table></div>`}
+function vFb(){const q=fq.toLowerCase(),L=fbs.filter(f=>(!fst||f.status===fst)&&(!q||[f.bill,f.phone,f.clientName,f.code,f.food,f.service].join(" ").toLowerCase().includes(q))).sort((a,b)=>(b.at||"").localeCompare(a.at||"")),n=s=>fbs.filter(f=>f.status===s).length,rt=fbs.filter(f=>f.rating);
+  return `<div class="bar"><input class="srch" id="fq" type="search" placeholder="Search bill, mobile, client, text…" value="${esc(fq)}"></div><div class="bar"><div class="seg" id="fst">${[["","All"],...FST.map(s=>[s,s==="In progress"?"In Progress":s])].map(([v,l])=>`<button data-v="${v}" aria-pressed="${fst===v}">${l}</button>`).join("")}</div></div>
+  ${kp([["Feedback",fbs.length],["Open",n("Open")],["In Progress",n("In progress")],["Average",rt.length?(rt.reduce((s,f)=>s+f.rating,0)/rt.length).toFixed(1)+"★":"—"]])}
+  <div class="tw"><table class="t"><thead><tr><th>Client</th><th>Feedback</th><th>Status</th></tr></thead><tbody>${L.map(f=>`<tr class="rw" data-fb="${esc(f.id)}"><td><div class="nm">${esc(f.clientName||f.phone||"Unknown")}</div><div class="ct">Bill ${esc(f.bill)} · ${esc((f.at||"").replace("T"," "))}</div></td><td><span class="stars">${f.rating?f.rating+"★":""}</span> <span class="ct" style="color:var(--ink)">${esc([f.food,f.service].filter(Boolean).join(" · ").slice(0,90))}</span></td><td><span class="chip ${f.status==="Resolved"?"ok":f.status==="Open"?"warn":""}">${esc(f.status)}</span></td></tr>`).join("")||'<tr><td colspan="3" class="empty">No feedback here.</td></tr>'}</tbody></table></div><div class="sbar"><button class="btn" id="fN">＋ New Feedback</button></div>`}
 // WhatsApp opens through the link itself; here the send is logged on the client (same record as the Suite's ccWa)
 async function logMsg(cid,kind,bill){const c=clients.find(x=>x.id===cid);if(!c)return;const m={at:Date.now(),kind,bill:bill||"",by:by()};
-  c.msgs=[...arr(c.msgs),m];setTimeout(renderCC,400);
+  c.msgs=[...arr(c.msgs),m];setTimeout(draw,400);
   try{await db.collection("clients").doc(cid).update({id:cid,msgs:firebase.firestore.FieldValue.arrayUnion(m)})}catch(e){toast("Could Not Log The Message: "+(e.message||e))}}
-function openSheet(html){$("sbox").innerHTML=html;$("sheet").classList.remove("hide")}
-function closeSheet(){$("sheet").classList.add("hide");$("sbox").innerHTML=""}
 function reviewSheet(cid,bill){const c=clients.find(x=>x.id===cid);if(!c)return;
   openSheet(`<h2>Log Google Review</h2><div class="hint">${esc(c.name)} · ${esc(c.code||"")} · ${esc(c.phone||"")}</div>
   <label>Against Bill</label><input id="r-bill" value="${esc(bill||"")}"><label>Review Date &amp; Time</label><input id="r-at" type="datetime-local" value="${nowLocal()}">
   <label>Stars</label><select id="r-st"><option value="">—</option>${[5,4,3,2,1].map(n=>`<option>${n}</option>`).join("")}</select><label>Review Text / Link (Optional)</label><textarea id="r-note" rows="2"></textarea>
   <div class="acts"><button class="btn alt" id="x">Cancel</button><button class="btn" id="ok">Save Review</button></div>`);
-  $("x").onclick=closeSheet;
+  $("x").onclick=()=>closeSheet();
   $("ok").onclick=async()=>{const at=$("r-at").value;if(!at)return toast("Enter The Review Date And Time.");
     const r={id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at,bill:$("r-bill").value.trim(),stars:$("r-st").value?+$("r-st").value:null,note:$("r-note").value.trim(),by:by(),loggedAt:Date.now()};
     $("ok").disabled=true;
-    try{await db.collection("clients").doc(cid).update({id:cid,reviews:firebase.firestore.FieldValue.arrayUnion(r),lastReviewAt:at,lastReviewBill:r.bill});c.reviews=[...arr(c.reviews),r];closeSheet();toast("Review Logged");renderCC()}
+    try{await db.collection("clients").doc(cid).update({id:cid,reviews:firebase.firestore.FieldValue.arrayUnion(r),lastReviewAt:at,lastReviewBill:r.bill});c.reviews=[...arr(c.reviews),r];closeSheet();toast("Review Logged");draw()}
     catch(e){$("ok").disabled=false;toast("Could Not Save: "+(e.message||e))}}}
 function fbSheet(id,cid,bill){
   const f=id?fbs.find(x=>x.id===id):{at:nowLocal(),rating:"",status:"Open"};if(!f)return;const c=id?clients.find(x=>x.id===f.clientId):clients.find(x=>x.id===cid);
@@ -381,7 +326,7 @@ function fbSheet(id,cid,bill){
   <label>Resolution Status</label><select id="f-st">${FST.map(s=>`<option ${s===(f.status||"Open")?"selected":""}>${s}</option>`).join("")}</select><label>Action Taken / Resolution</label><textarea id="f-res" rows="2">${esc(f.resolution||"")}</textarea>
   ${arr(f.history).length?`<ul class="fh">${arr(f.history).map(h=>`<li>${new Date(h.at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})} · ${esc(h.by)} · ${esc(h.text)}</li>`).join("")}</ul>`:""}
   <div class="acts"><button class="btn alt" id="x">Cancel</button><button class="btn" id="ok">Save Feedback</button></div>`);
-  $("x").onclick=closeSheet;
+  $("x").onclick=()=>closeSheet();
   $("ok").onclick=async()=>{const w=$("f-who").value.trim();const bill2=$("f-bill").value.trim();if(!bill2)return toast("Enter The Bill Number.");
     const ph=w.replace(/\D/g,"").slice(-10);const cl=clients.find(x=>(ph.length===10&&String(x.phone||"").replace(/\D/g,"").slice(-10)===ph)||(x.code&&x.code.toLowerCase()===w.toLowerCase()));
     const fd={rating:$("f-rt").value,status:$("f-st").value,resolution:$("f-res").value.trim(),food:$("f-food").value.trim(),service:$("f-svc").value.trim()};
@@ -390,8 +335,25 @@ function fbSheet(id,cid,bill){
       rating:fd.rating?+fd.rating:null,food:fd.food,service:fd.service,status:fd.status,resolution:fd.resolution,updatedAt:now,updatedBy:by(),
       history:[...arr(f.history),...(changes.length?[{at:now,by:by(),text:changes.join("; ")}]:[])],...(fd.status==="Resolved"&&f.status!=="Resolved"?{resolvedAt:now,resolvedBy:by()}:{})};
     $("ok").disabled=true;
-    try{await db.collection("feedback").doc(rec2.id).set(rec2);const i=fbs.findIndex(x=>x.id===rec2.id);if(i>=0)fbs[i]=rec2;else fbs.push(rec2);closeSheet();toast(cl?"Feedback Saved For "+cl.name:"Feedback Saved — No Client With This Number Yet");renderCC()}
+    try{await db.collection("feedback").doc(rec2.id).set(rec2);const i=fbs.findIndex(x=>x.id===rec2.id);if(i>=0)fbs[i]=rec2;else fbs.push(rec2);closeSheet();toast(cl?"Feedback Saved For "+cl.name:"Feedback Saved — No Client With This Number Yet");draw()}
     catch(e){$("ok").disabled=false;toast("Could Not Save: "+(e.message||e))}}}
+
+function openSheet(h){const was=!$("sheet").classList.contains("hide");$("sbox").innerHTML=h;$("sbox").scrollTop=0;$("sheet").classList.remove("hide");if(!was)history.pushState({sheet:1},"")}
+function closeSheet(pop){if($("sheet").classList.contains("hide"))return;$("sheet").classList.add("hide");$("sbox").innerHTML="";if(!pop){skipPop=true;history.back()}draw()}
+/* ---------- manual ---------- */
+function vMan(){const T=(h,R)=>`<div class="tw"><table class="t man"><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?esc(c):"<b>"+esc(c)+"</b>"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="card"><h3>How JCGG CC Works — One Page</h3></div>${T(["You Do","The App Does By Itself"],[["Attendance → Day: tap P, H or A for each person. ⋯ for leave, week off and in / out times.","Saves at once with your login and the time. Entering In marks the person Present."],["Mark Unmarked As Present: one tap for everyone left.","Only people with no mark on that day are changed."],["Last month: correct it only while Salary shows Draft.","Locks by itself when the salary is processed or paid."],["Bills & Thanks: tap WhatsApp for each guest, then send.","Opens the message ready to send and notes that the guest was thanked."],["Tap a client: Log Google Review, or Bill Feedback.","The owner sees it in JCGG Suite → Customer Care, on the client's record."],["Feedback: update the status until it is Resolved.","Keeps who changed what, and when."]])}
+  <div class="card"><p class="mut" style="margin:0">Everything saves straight to the books. JCGG Suite need not be open. To install: open this page in Chrome → ⋮ → Add to Home screen. Version ${VER}.</p></div>`}
+/* ---------- events ---------- */
+function bind(){const v=$("view"),on=(s,f)=>v.querySelectorAll(s).forEach(e=>e.onclick=()=>f(e.dataset,e));const step=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+  const goDay=d=>{const lim=M===months[0]?today():M+"-"+dim(M);D=d>lim?lim:d<M+"-01"?M+"-01":d;aq="day";draw()};
+  on("#ms button",d=>{M=d.m;D=M===months[0]?today():M+"-"+dim(M);draw()});on("#vs button",d=>{aq=d.v;draw()});on("[data-day]",d=>goDay(M+"-"+String(d.day).padStart(2,"0")));
+  if($("pv")){$("pv").onclick=()=>goDay(step(D,-1));$("nx").onclick=()=>goDay(step(D,1));$("dt").onchange=e=>{if(e.target.value)goDay(e.target.value)}}
+  if($("ssel"))$("ssel").onchange=e=>{SID=e.target.value;draw()};if($("allp"))$("allp").onclick=markAll;
+  on("[data-more]",d=>attSheet(d.more,+d.d));on(".sb [data-s]",d=>{const cur=rec(M,+d.d,d.s).s;setField(M,+d.d,d.s,"s",cur===d.k?null:d.k)});
+  if($("bdate")){$("bdate").onchange=e=>{bd=e.target.value||null;draw()};$("bP").onclick=()=>{bd=step(bDay(),-1);draw()};$("bN").onclick=()=>{bd=step(bDay(),1);draw()}}
+  on("[data-open]",d=>cliSheet(d.c,d.b));v.querySelectorAll("[data-wa]").forEach(a=>a.addEventListener("click",()=>logMsg(a.dataset.c,a.dataset.wa,a.dataset.b)));
+  on("#lb button",d=>{lb=d.v;draw()});on("#fst button",d=>{fst=d.v;draw()});on("[data-fb]",d=>fbSheet(d.fb));if($("fN"))$("fN").onclick=()=>fbSheet(null);if($("fq"))$("fq").oninput=e=>{fq=e.target.value;draw()}}
 init();
 })();
 </script>

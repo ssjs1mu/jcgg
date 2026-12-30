@@ -18,7 +18,7 @@ jobs:
       - name: Build
         working-directory: android-store
         env:
-          KEYSTORE_FILE: ${{ github.workspace }}/android/care.jks
+          KEYSTORE_FILE: ${{ github.workspace }}/android-store/care.jks
           KEY_PASS: jcggcare
         run: gradle --no-daemon assembleRelease -PvCode=${{ github.run_number }}
       - name: Publish

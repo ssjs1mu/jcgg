@@ -2,7 +2,7 @@
    The store phone app (store/, also wrapped as an Android APK) never reads the books. It reads:
      storestock/c0…cN  a masked copy of the JCGG stock items only (qty in hand, batches with bill no., MFG, expiry, MRP,
                        rack, reorder level, 30-day use, picture link) — no purchase rates, no Personal / MKJ / Family items;
-     storestock/kot, kotday, kottot   for Staff KOT: who takes staff food, the staff dishes (no rates), the KOTs of the last 7 days and each day's total;
+     storestock/kot, krate, kotday, kamt   for Staff KOT: who takes staff food, the staff dishes, their rates, the KOTs of the last 7 days and their line rates (the phone totals by itself);
      storestock/meta   when the copy was made, the bills that just added stock, and the store outs already counted in it.
    This file keeps that copy up to date: after every derive (a bill upload, a stock out, any change) only the changed
    parts are written, so the phones see new stock within seconds and each change costs a few database reads.
@@ -73,7 +73,7 @@ async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
   catch(e){console.warn("store copy",e)}finally{busy=false}}
 J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched()},60000);
 
-/* ---------- Staff KOT copy: names, dishes and the last 7 days, no rates. It does not load the menu / KOT book just for this, unless the copy is missing or a day old ---------- */
+/* ---------- Staff KOT copy: names, dishes, staff rates and the last 7 days. It does not load the menu / KOT book just for this, unless the copy is missing or a day old ---------- */
 /* f.kot = new entry, f.kx = change / delete of one KOT (its own name, so an older open Suite can never take it for a new entry) */
 const isKot=e=>!!(e.f?.kot||e.f?.kx),kf=e=>e.f?.kot||e.f?.kx||{};
 let kbusy=false;
@@ -82,7 +82,7 @@ async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)
     if(!(await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)))return;
     const f=F(),b=f.batch();let n=0;const day=today();const R=J.skStoreRef(),K={k:J.skStoreDays()};if(!R.menu.length)return;
     const put=(id,x,o)=>{if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;b.set(f.collection("storestock").doc(id),{id,...x,day,chk:Date.now()});SS.set(id,{id,...x,day,chk:Date.now()});n++};
-    put("kot",R,old);put("kotday",K,od);put("kottot",{t:J.skStoreTotals()},SS.get("kottot"));if(n){await b.commit();J.dbCount?.("w",n)}}
+    put("kot",R,old);put("kotday",K,od);put("krate",{r:J.skStoreRates()},SS.get("krate"));put("kamt",{a:J.skStoreAmts()},SS.get("kamt"));if(n){await b.commit();J.dbCount?.("w",n)}}
   catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
 /* the database gives the fields of an object back in another order, so they are compared field by field */
 const same=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>same(a[x],b[x]))};
@@ -122,7 +122,7 @@ J.storeAlertCount=()=>flagged().length+edits().length+(J.countWaiting?.()||0);
 const iname=id=>J.get("items",id)?.name||"(item removed)";
 const when=ms=>ms?new Date(ms).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:true}):"";
 const btn=(a,l,x,c)=>`<button class="btn small ${c||""}" data-a="${a}" data-x="${esc(x)}">${l}</button>`;
-const kotText=e=>{const x=kf(e),by=new Map();const wl=x.was?`<br><span class="hint">Before: ${esc(x.was.sn||"")} · ${arr(x.was.l).map(l=>esc(l.n)+" × "+qf.format(+l.q||0)).join(", ")}</span>`:"";if(x.op==="del")return `${fmtDate(x.d)}<br><b>Delete ${esc(x.no||"KOT")}</b>${wl}`;for(const l of arr(x.lines)){if(!by.has(l.s))by.set(l.s,{n:l.sn||J.get("accounts",l.s)?.name||"",l:[]});by.get(l.s).l.push(esc(l.n)+" × "+qf.format(+l.q||0))}return fmtDate(x.d)+(x.op?`<br><b>Change ${esc(x.no||"KOT")}</b>`:"")+"<br>"+[...by.values()].map(p=>`<b>${esc(p.n)}</b>: ${p.l.join(", ")}`).join("<br>")+(x.note?`<br><span class="hint">${esc(x.note)}</span>`:"")+wl};
+const kotText=e=>{const x=kf(e),by=new Map();const wl=x.was?`<br><span class="hint">Before: ${esc(x.was.sn||"")} · ${arr(x.was.l).map(l=>esc(l.n)+" × "+qf.format(+l.q||0)).join(", ")}</span>`:"";if(x.op==="del")return `${fmtDate(x.d)}<br><b>Delete ${esc(x.no||"KOT")}</b>${wl}`;for(const l of arr(x.lines)){if(!by.has(l.s))by.set(l.s,{n:l.sn||J.get("accounts",l.s)?.name||"",l:[]});by.get(l.s).l.push(esc(l.n)+" × "+qf.format(+l.q||0)+(l.r?" @₹"+qf.format(l.r):""))}return fmtDate(x.d)+(x.op?`<br><b>Change ${esc(x.no||"KOT")}</b>`:"")+"<br>"+[...by.values()].map(p=>`<b>${esc(p.n)}</b>: ${p.l.join(", ")}`).join("<br>")+(x.note?`<br><span class="hint">${esc(x.note)}</span>`:"")+wl};
 function editText(e){const x=e.f||{};if(isKot(e))return kotText(e);const p=[];if("shelf" in x)p.push("Rack → "+esc(x.shelf||"—"));if("reorder" in x)p.push("Reorder at → "+qf.format(+x.reorder||0));if(x.sp)p.push("New picture");
   if(e.batch){for(const k of ["mfg","exp","mrp"])if(e.batch[k])p.push(k.toUpperCase()+" → "+esc(k==="mrp"?"₹"+e.batch[k]:fmtDate(e.batch[k])));p.push('<span class="hint">batch '+esc(e.batch.bl||e.batch.k)+"</span>")}
   if(e.kind==="count")p.push("Counted "+qf.format(+e.counted||0)+" "+esc(e.u||"")+" (app showed "+qf.format(+e.shown||0)+")");return p.join("<br>")}
