@@ -147,7 +147,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}.btn.wa{backgr
    • Bills & thank-you WhatsApp, Google-review log, top clients, bill feedback — the same records the Suite shows
      (clients.msgs / clients.reviews, feedback/<id>). Everything saves straight to the database; JCGG Suite need not be open. */
 (()=>{
-const VER="20261231d";
+const VER="20261231f";
 const $=id=>document.getElementById(id);
 const ST=[["P","Present"],["H","Half-Day"],["A","Absent"],["L","Paid Leave"],["W","Week Off"],["WW","Worked On Week Off"]];
 const STN=Object.fromEntries(ST);
@@ -196,6 +196,8 @@ function init(){
 async function checkVer(){try{const r=await fetch("version.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==VER)$("upd").classList.remove("hide")}catch(e){}}
 async function load(){
   $("mwho").textContent=me.email||"";
+  /* a Google login of someone who left: closed from midnight after the last working day */
+  try{const c=await db.collection("ccusers").doc(String(me.email||"").toLowerCase()).get(),u=c.exists&&c.data().until;if(u){if(Date.now()>u){show("noacc");return}if(!load.t)load.t=setInterval(()=>{if(Date.now()>u)location.reload()},30000)}}catch(e){}
   try{const sc=await db.collection("staffcc").get();staff=sc.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))}
   catch(e){if(/permission/i.test((e.code||"")+(e.message||""))){show("noacc");return}toast("Could not load staff: "+(e.message||e))}
   show("app");months.forEach(m=>{att[m]=att[m]||{id:m,days:{}};pay[m]=pay[m]||"DRAFT";

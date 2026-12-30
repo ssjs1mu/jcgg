@@ -62,7 +62,8 @@ J.skClientSync=async m=>{if(J.foodViaHouse(m))return houseSync(m);const L=[];let
 J.act("skBillTo",async el=>{const sid=el.dataset.x;const cur=J.get("meta","settings")||{id:"settings"};const map={...(cur.kotClient||{})};const nm=J.get("accounts",sid)?.name||"";
   if(el.value==="client")map[sid]=await clientAcc(sid);else delete map[sid];
   await J.safe(()=>J.store.put("meta",{...cur,id:"settings",kotClient:map}),el.value==="client"?nm+"'s food goes to client ledger, credited to Sales":nm+"'s food is recovered from salary again");J.H?.syncSoon?.("staff food billing for "+nm+" changed")});
-const inSvcMonth=(s,d)=>{const m=(d||today()).slice(0,7),a=m+"-01",b=m+"-"+String(J.daysInMonth(m)).padStart(2,"0");const st=J.H?.stints(s)||[];return st.length?st.some(x=>(!x.join||x.join<=b)&&(!x.exit||x.exit>=a)):s.active!==false};
+/* who can be picked for a KOT of day d: in service on that very day (from the day after the last working day the name is gone) */
+const inSvcMonth=(s,d)=>{d=d||today();const st=J.H?.stints(s)||[];return st.length?st.some(x=>(!x.join||x.join<=d)&&(!x.exit||x.exit>=d)):s.active!==false};
 J.skInMonth=inSvcMonth;
 const inSvcOn=(s,d)=>J.H?.stints(s).length?J.H.inService(s,d):s.active!==false;
 // one entry per dish name for staff: the STAFF-category item wins, then the one with a staff rate
@@ -218,7 +219,7 @@ J.act("skBillKot",el=>{const [d,no]=el.dataset.x.split("|");if(J.skLocked(d))ret
     await J.store.put("kots",k);toast(k.no+" added · "+money(total));if(J.foodViaHouse(d.slice(0,7)))setTimeout(()=>houseSync(d.slice(0,7)),800);if(d.slice(0,7)<=(J.H?.lastClosedMonth?.()||""))J.H.syncSoon("staff KOT added from bill for "+s2.name)}})});
 // Daily sheet: one day's staff KOTs as an Excel-style table — item rows, one qty column per person, total qty, rate, amount.
 const sheetUi=()=>J.ui("sksheet",{date:""});
-function sheetData(d){const ks=J.all("kots").filter(k=>k.kind==="staff"&&k.date===d);const sid=[...new Map(J.all("kots").filter(k=>k.kind==="staff"&&k.date.slice(0,7)===d.slice(0,7)).map(k=>[k.staff,k.staffName||J.get("accounts",k.staff)?.name||k.staff])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+function sheetData(d){const ks=J.all("kots").filter(k=>k.kind==="staff"&&k.date===d);const sid=[...new Map(J.all("kots").filter(k=>k.kind==="staff"&&k.date.slice(0,7)===d.slice(0,7)).map(k=>[k.staff,k.staffName||J.get("accounts",k.staff)?.name||k.staff])).entries()].filter(([id])=>{const p=J.get("accounts",id);return !p||p.kind!=="staff"||inSvcMonth(p,d)||ks.some(k=>k.staff===id)}).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
   const rows=new Map();for(const k of ks)for(const i of (k.items||[])){const key=i.name+"|"+(+i.rate||0);let r=rows.get(key);if(!r){r={name:i.name,rate:+i.rate||0,q:{},tq:0};rows.set(key,r)}r.q[k.staff]=r2((r.q[k.staff]||0)+(+i.qty||0));r.tq=r2(r.tq+(+i.qty||0))}
   const list=[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.rate-b.rate).map(r=>({...r,amt:r2(r.tq*r.rate)}));
   const sq={},sa={};for(const r of list)for(const [id] of sid){const q=r.q[id]||0;sq[id]=r2((sq[id]||0)+q);sa[id]=r2((sa[id]||0)+q*r.rate)}

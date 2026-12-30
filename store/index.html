@@ -139,7 +139,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them; Staff KOT entries go the same way. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20261231a";
+const VER="20261231f";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -162,7 +162,7 @@ const short=c=>String(c||"").replace(/^JCGG\s*[-–]\s*/i,"");
 function toast(t){const e=$("toast");e.textContent=t;e.classList.remove("hide");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hide"),3000)}
 
 let db,auth,me=null,NAME="",EMAIL="",subs=[],ITEMS=[],BYID=new Map(),META=null,OUTS=new Map(),EDITS=new Map(),PH=new Map();
-let KREF=null,KDAY=[],KRATE={},KAMT={},MATCH={};
+let KREF=null,KDAY=[],KRATE={},KAMT={},MATCH={},LEAVE={};
 let skipPop=false,V={t:"stock"},stack=[],U={kd:"",km:"p",kq:"",cq:"",ca:false,q:"",cat:"",seg:"in",lq:"",ld:"today",lp:""},pendingWarn=null,usage=null;
 const W=()=>!/; wv\)/.test(navigator.userAgent);
 
@@ -203,10 +203,14 @@ async function start(){EMAIL=(me.email||"").toLowerCase();
   try{const d=await db.collection("storeusers").doc(EMAIL).get();su=d.exists?d.data():null}catch(e){}
   try{const d=await db.collection("kitchenusers").doc(EMAIL).get();kit=d.exists?d.data():null}catch(e){}
   try{await db.collection("storestock").doc("meta").get();ok=true}catch(e){why=e.code||""}
+  /* the last working day is over: this link no longer opens */
+  const shut=()=>[su,kit].some(x=>x&&x.until&&Date.now()>x.until);
+  if(shut()){show("noacc");$("nomsg").textContent="Your last working day is over, so this app is closed for you.";log("denied",{reason:"left"});return}
+  if([su,kit].some(x=>x&&x.until))setInterval(()=>{if(shut())location.reload()},30000);
   NAME=(su&&su.name)||(kit&&kit.name)||me.displayName||EMAIL.split("@")[0];
   if(!ok){show("noacc");$("nomsg").innerHTML=su&&su.active===false?"Your store access is switched off. Ask the owner.":!su?"This login has no store access yet. Ask the owner to tick your name in JCGG Suite → Inventory → Usage → Store app.":"Store access is given, but the database rules are not updated yet. Ask the owner.";log("denied",{reason:why||"no-store"});return}
   show("app");$("mwho").textContent=NAME+" · "+EMAIL;log("open");
-  subs.push(db.collection("storestock").onSnapshot(s=>{const ch=[];let m=null;s.docs.forEach(d=>{const x=d.data();if(d.id==="meta")m=x;else if(d.id==="kot")KREF=x;else if(d.id==="kotday")KDAY=arr(x.k);else if(d.id==="krate")KRATE=x.r||{};else if(d.id==="kamt")KAMT=x.a||{};else if(d.id==="matched")MATCH=x.m||{};else if(/^c\d+$/.test(d.id))ch.push([+d.id.slice(1),arr(x.i)])});
+  subs.push(db.collection("storestock").onSnapshot(s=>{const ch=[];let m=null;s.docs.forEach(d=>{const x=d.data();if(d.id==="meta")m=x;else if(d.id==="kot")KREF=x;else if(d.id==="kotday")KDAY=arr(x.k);else if(d.id==="krate")KRATE=x.r||{};else if(d.id==="kamt")KAMT=x.a||{};else if(d.id==="matched")MATCH=x.m||{};else if(d.id==="leave")LEAVE=x.x||{};else if(/^c\d+$/.test(d.id))ch.push([+d.id.slice(1),arr(x.i)])});
     ch.sort((a,b)=>a[0]-b[0]);META=m;ITEMS=ch.flatMap(c=>c[1]);if(m&&m.chunks!=null)ITEMS=ch.filter(c=>c[0]<m.chunks).flatMap(c=>c[1]);BYID=new Map(ITEMS.map(i=>[i.id,i]));render(true)},e=>toast("Stock: "+(e.code||e.message))));
   for(const m of [monthId(0),monthId(-1)])subs.push(db.collection("moves").where("src","==","store").where("m","==",m).onSnapshot(s=>{for(const [k,v] of OUTS)if(v.m===m)OUTS.delete(k);s.docs.forEach(d=>OUTS.set(d.id,{id:d.id,...d.data(),pw:d.metadata.hasPendingWrites}));render(true)},e=>console.warn("outs",e.code)));
   subs.push(db.collection("storeedits").where("open","==",true).onSnapshot(s=>{EDITS=new Map(s.docs.map(d=>[d.id,{id:d.id,...d.data()}]));render(true)},e=>console.warn("edits",e.code)));
@@ -459,7 +463,7 @@ const kAmt=rows=>Math.round(rows.reduce((t,r)=>t+sumA(r.l),0)*100)/100;
 const kR=m=>+(arr(KRATE[m])[0])||0,kB=m=>arr(KRATE[m])[1]||"";/* no rate on the phone yet: a dash, never a false ₹0 */const rs=n=>!(+n>0)&&!Object.keys(KRATE).length?"—":"₹"+qf.format(Math.round((+n||0)*100)/100);
 const sumA=L=>Math.round(L.reduce((t,x)=>t+(+x.q||0)*(+x.r||0),0)*100)/100;
 const sumQ=L=>r3(L.reduce((t,x)=>t+(+x.q||0),0));
-const kPeople=d=>{const S=arr(KREF?.staff).slice(),has=new Set(S.map(x=>x.i));for(const [i,x] of kDay(d))if(!has.has(i)){has.add(i);S.push({i,n:x.n||"?"})}return S.sort((a,b)=>a.n.localeCompare(b.n))};
+const kPeople=d=>{/* gone from the day after the last working day */const S=arr(KREF?.staff).filter(x=>!(LEAVE[x.i]&&LEAVE[x.i]<d)),has=new Set(S.map(x=>x.i));for(const [i,x] of kDay(d))if(!has.has(i)){has.add(i);S.push({i,n:x.n||"?"})}return S.sort((a,b)=>a.n.localeCompare(b.n))};
 function kDishes(d){const M=kMenu(),ids=new Set(arr(KREF?.common).filter(i=>M.has(i)));for(const P of Object.values(kDraft(d)))for(const m in P)if(M.has(m))ids.add(m);return [...ids].map(i=>M.get(i)).sort((a,b)=>a.n.localeCompare(b.n))}
 const kFind=q=>{const w=q.toLowerCase().split(/\s+/).filter(Boolean);return w.length?arr(KREF?.menu).filter(m=>w.every(x=>(m.n+" "+m.c).toLowerCase().includes(x))).slice(0,40):[]};
 function vKot(){if(!KREF)return `<div class="empty">Staff names and dishes are not on the phones yet. They come by themselves once JCGG Suite is opened by the owner.</div>`;

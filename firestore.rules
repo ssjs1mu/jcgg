@@ -41,16 +41,19 @@ service cloud.firestore {
         && (signedInWithGoogle() || (provider() == 'password' && get(kitPath()).data.get('uid', '') == request.auth.uid));
     }
 
+    // a login may carry a closing time ('until', milliseconds): the end of the person's last working day
+    function openTill(d) { return d.get('until', null) == null || request.time.toMillis() < d.until; }
+
     // CUSTOMER_CARE: user ID "jcgg" (email/password account) or a Google account listed by the owner in ccusers/<email>
     function ccPath() { return /databases/$(database)/documents/ccusers/$(email()); }
     function isCC() {
-      return hasEmail() && exists(ccPath()) && get(ccPath()).data.active == true
+      return hasEmail() && exists(ccPath()) && get(ccPath()).data.active == true && openTill(get(ccPath()).data)
         && (signedInWithGoogle() || (provider() == 'password' && get(ccPath()).data.get('uid', '') == request.auth.uid));
     }
     // STORE: storeusers/<email> active, and the person signs in with Google or holds a live kitchen login (which closes on the exit day)
     function storePath() { return /databases/$(database)/documents/storeusers/$(email()); }
     function isStore() {
-      return hasEmail() && exists(storePath()) && get(storePath()).data.active == true && (signedInWithGoogle() || isKitchen());
+      return hasEmail() && exists(storePath()) && get(storePath()).data.active == true && openTill(get(storePath()).data) && (signedInWithGoogle() || isKitchen());
     }
     // month ids in India time: this month and the previous month, e.g. "2026-10" and "2026-09"
     function ist() { return request.time + duration.value(330, 'm'); }

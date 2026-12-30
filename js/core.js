@@ -211,7 +211,7 @@ J.boot=async()=>{
     const kitOk=!!kit&&kit.active===true&&(!kit.until||Date.now()<kit.until)&&(google||(pw&&kit.uid===u.uid));
     // Customer Care: user ID "jcgg" (or a Google account the owner listed) with a record in ccusers/<email>
     let cc=null;if(email&&!S.me.owner&&!kitOk){try{const d=await fdb.collection("ccusers").doc(email).get();if(d.exists)cc=d.data()}catch(e){}}
-    const ccOk=!!cc&&cc.active===true&&(google||(pw&&cc.uid===u.uid));if(ccOk){S.me.cc=true;S.me.name=cc.name||"Customer Care";S.me.ccId=cc.userId||email.split("@")[0]}
+    const ccOk=!!cc&&cc.active===true&&!(cc.until&&Date.now()>cc.until)&&(google||(pw&&cc.uid===u.uid));if(ccOk){S.me.cc=true;S.me.name=cc.name||"Customer Care";S.me.ccId=cc.userId||email.split("@")[0]}
     if(kitOk){S.me.kitchen=true;S.me.name=kit.name||S.me.name;S.me.staffId=kit.staffId||"";S.me.kitCode=kit.code||"";S.me.kitUntil=kit.until||0}
     if(!google&&!kitOk&&!ccOk){const why=cc?"cc-disabled":kit&&kit.active!==true?"revoked":kit&&kit.until&&Date.now()>=kit.until?"expired":"no-access";
       await J.logLogin("denied",{reason:why});await auth.signOut();J.gate("login",why==="no-access"?"This login has no access. Kitchen staff sign in with the Gmail ID and PAN registered in their staff record.":why==="cc-disabled"?"The Customer Care login is switched off. Contact the owner.":"Your kitchen login has been closed. Contact the owner.");return}

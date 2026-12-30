@@ -77,13 +77,15 @@ J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched();if(SE.size)
 /* f.kot = new entry, f.kx = change / delete of one KOT (its own name, so an older open Suite can never take it for a new entry) */
 const isKot=e=>!!(e.f?.kot||e.f?.kx),kf=e=>e.f?.kot||e.f?.kx||{};
 let kbusy=false;
+/* last working days (60 days back, and those ahead): the phone drops the name by itself at midnight, even when no Suite is open */
+const leaveMap=()=>{const o={},f=J.addDays(today(),-60);for(const s of J.staffList(true)){const c=J.H.current(s);if(c?.exit&&c.exit>=f)o[s.id]=c.exit}return o};
 async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)return;kbusy=true;
   try{const f=F(),b=f.batch();let n=0;const day=today();
     const put=(id,x)=>{const o=SS.get(id);if(o&&o.day===day&&Object.keys(x).every(k=>same(o[k],x[k])))return;const z={id,...x,day,chk:Date.now()};b.set(f.collection("storestock").doc(id),z);SS.set(id,z);n++};
     const fresh=(...L)=>L.every(k=>SS.get(k)&&Date.now()-(+SS.get(k).chk||0)<20*36e5);
     /* the KOTs and their amounts need the KOT book only (loaded at every opening); names, dishes and rates also need the Kitchen menu: loaded for this once a day, or when it is open anyway */
     const kd=force||J.loaded("kotday")||!fresh("kotday","kamt"),mn=force||J.loaded("menu")||!fresh("kot","krate");
-    if(kd&&await J.whenSynced?.(["accounts","kotday"],60000)){if(J.matchedMap&&S.synced.has("meta"))put("matched",{m:J.matchedMap()});put("kotday",{k:J.skStoreDays()});put("kamt",{a:J.skStoreAmts()})}
+    if(kd&&await J.whenSynced?.(["accounts","kotday"],60000)){if(J.matchedMap&&S.synced.has("meta"))put("matched",{m:J.matchedMap()});put("kotday",{k:J.skStoreDays()});const lv=leaveMap();if(Object.keys(lv).length||SS.get("leave"))put("leave",{x:lv});put("kamt",{a:J.skStoreAmts()})}
     if(mn&&await J.whenSynced?.(["accounts","meta","menu","kotday"],60000)){const R=J.skStoreRef();if(R.menu.length){put("kot",R);put("krate",{r:J.skStoreRates()})}}
     if(n){await b.commit();J.dbCount?.("w",n)}}
   catch(e){console.warn("staff kot copy",e)}finally{kbusy=false}}
@@ -155,6 +157,14 @@ J.act("steAccept",el=>{const e=SE.get(el.dataset.x);if(!e)return;const it=J.get(
 J.act("steUndo",el=>{const e=SE.get(el.dataset.x);if(!e)return;const it=J.get("items",e.item);if(!it)return;
   J.safe(async()=>{const p={...e.prev};await J.store.patch("items",it.id,p);await eref(e.id).set({open:false,st:"undone",rv:{by:S.me.email,at:Date.now(),undo:true}},{merge:true})},"Edit undone")});
 
+/* ---------- logins of people who leave: the closing time is written as soon as the last working day is known, and the login is switched off after it ---------- */
+J.leaverAccess=async()=>{if(!cloud()||!F()||!isAdmin())return;const f=F(),roles=J.get("meta","roles")?.map||{};const st=J.staffList(true);
+  const end=id=>{if(id===S.me.email||roles[id])return undefined;const L=st.filter(s=>String(s.email||"").trim().toLowerCase()===id);if(!L.length)return undefined;const E=L.map(s=>J.H.current(s)?.exit||"");return E.some(x=>!x)?null:Date.parse(E.sort().at(-1)+"T23:59:59+05:30")};
+  const go=async(col,u,set)=>{if(!u.active)return;const t=end(u.id);if(t===undefined)return;const over=t!=null&&t<Date.now();if(!over&&(u.until||null)===t)return;
+    await set({until:t,...(over?{active:false,why:"Left",closedAt:Date.now()}:{})});if(over)J.logLogin?.("access-revoked",{for:u.id,forName:u.name||"",reason:"Left: "+col})};
+  for(const u of SU.values())await go("Store app",u,p=>f.collection("storeusers").doc(u.id).set(p,{merge:true}));
+  if(S.synced?.has("ccusers"))for(const u of J.all("ccusers").filter(x=>x.google))await go("Customer Care",u,p=>J.store.patch("ccusers",u.id,p))};
+
 /* ---------- store logins ---------- */
 function vLogins(){const K=J.all("kitchenusers").filter(k=>k.active).sort((a,b)=>(a.name||"").localeCompare(b.name||""));const extra=[...SU.values()].filter(u=>!K.some(k=>k.id===u.id));
   const row=(id,name,kind,ok)=>{const u=SU.get(id);return `<tr><td><input type="checkbox" data-ach="stUser" data-x="${esc(id)}" data-n="${esc(name)}" ${u?.active?"checked":""} ${isAdmin()?"":"disabled"} aria-label="Store access for ${esc(name)}"></td><td>${esc(name)}</td><td>${esc(id)}</td><td>${kind}</td><td>${ok?'<span class="chip ok">Active</span>':'<span class="chip bad">Closed</span>'}</td><td>${u?.active?when(u.at):""}</td></tr>`};
@@ -162,7 +172,7 @@ function vLogins(){const K=J.all("kitchenusers").filter(k=>k.active).sort((a,b)=
   ${K.map(k=>row(k.id,k.name||k.id,"Gmail ID + PAN (kitchen login)",true)).join("")}${extra.map(u=>row(u.id,u.name||u.id,"Google account",u.active)).join("")}
   ${K.length||extra.length?"":`<tr><td colspan="6" class="muted">No kitchen logins yet. Staff get one from Staff → Team.</td></tr>`}</tbody></table></div>
   ${isAdmin()?`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><input id="st-gmail" placeholder="Add a Google account (Gmail)" style="min-width:240px"><button class="btn small" data-a="stAddG">Give store access</button></div>`:""}`}
-J.act("stUser",async el=>{const id=el.dataset.x;const f=F();if(!f)return;await J.safe(()=>f.collection("storeusers").doc(id).set({email:id,name:el.dataset.n||id,active:el.checked,by:S.me.email,at:Date.now()},{merge:true}),el.checked?"Store access given":"Store access closed")});
+J.act("stUser",async el=>{const id=el.dataset.x;const f=F();if(!f)return;await J.safe(()=>f.collection("storeusers").doc(id).set({email:id,name:el.dataset.n||id,active:el.checked,...(el.checked?{until:null,why:""}:{}),by:S.me.email,at:Date.now()},{merge:true}),el.checked?"Store access given":"Store access closed")});
 J.act("stAddG",async()=>{const v=String(document.getElementById("st-gmail")?.value||"").trim().toLowerCase();if(!/^[^@\s]+@gmail\.com$/.test(v))return toast("Enter a Gmail address");
   await J.safe(()=>F().collection("storeusers").doc(v).set({email:v,name:v.split("@")[0],active:true,google:true,by:S.me.email,at:Date.now()},{merge:true}),"Store access given")});
 
