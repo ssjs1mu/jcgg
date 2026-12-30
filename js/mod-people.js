@@ -19,16 +19,18 @@ H.inService=(s,date)=>!!H.stintOn(s,date);
 H.inServiceRange=(s,from,to)=>H.stints(s).some(x=>x.join<=to&&(!x.exit||x.exit>=from));
 H.salaryOn=(s,date)=>{const st=H.stintOn(s,date)||H.stints(s).filter(x=>x.join<=date).pop();if(!st)return +s?.sal?.gross||0;let v=+st.startSal||0;for(const r of H.revisions(s))if(r.date>=st.join&&r.date<=date&&(!st.exit||r.date<=st.exit)&&r.kind!=="join")v=+r.to||v;return v};
 /* a rejoining may be recorded before its day: until then the person stays on the last period, with the old code; the new one waits in H.upcoming */
-H.upcoming=s=>{const st=H.stints(s),t=today();return st.some(x=>x.join<=t)?st.find(x=>x.join>t)||null:null};
+H.upcoming=s=>{const t=today();return H.stints(s).find(x=>x.join>t)||null};
+/* first joining still ahead: neither active nor former until the day */
+H.notYet=s=>{const st=H.stints(s);return !!st.length&&st[0].join>today()};
 H.current=s=>{const st=H.stints(s),t=today(),on=st.filter(x=>x.join<=t);return on[on.length-1]||st[0]||null};
-H.isActive=s=>{const c=H.current(s);return !!c&&(!c.exit||c.exit>=today())};
+H.isActive=s=>{const c=H.current(s);return !!c&&c.join<=today()&&(!c.exit||c.exit>=today())};
 // y/m/d between two dates, counting both ends (a same-day stint is 1 day)
 H.ymd=(a,b)=>{const A=J.parseISO(a),B=J.parseISO(addDays(b,1));let y=B.getFullYear()-A.getFullYear(),m=B.getMonth()-A.getMonth(),d=B.getDate()-A.getDate();if(d<0){m--;d+=new Date(B.getFullYear(),B.getMonth(),0).getDate()}if(m<0){y--;m+=12}return {y,m,d,days:daysBetween(a,b)+1}};
 H.tenureText=(a,b)=>{if(!a)return "—";const t=H.ymd(a,b||today());const p=[];if(t.y)p.push(t.y+(t.y>1?" yrs":" yr"));if(t.m)p.push(t.m+(t.m>1?" mos":" mo"));if(t.d||!p.length)p.push(t.d+(t.d===1?" day":" days"));return p.join(" ")};
-H.summary=s=>{const st=H.stints(s),t=today();if(!st.length)return {stints:[],count:0,served:0,increments:0};const first=st[0],on=st.filter(x=>x.join<=t),cur=on[on.length-1]||st[0],up=on.length?st.find(x=>x.join>t)||null:null,active=!cur.exit||cur.exit>=t;
+H.summary=s=>{const st=H.stints(s),t=today();if(!st.length)return {stints:[],count:0,served:0,increments:0};const first=st[0],on=st.filter(x=>x.join<=t),cur=on[on.length-1]||st[0],up=st.find(x=>x.join>t)||null,fresh=!on.length,active=!fresh&&(!cur.exit||cur.exit>=t);
   let served=0;st.forEach((x,i)=>{x.days=Math.max(0,daysBetween(x.join,x.exit&&x.exit<t?x.exit:t)+1);x.gap=i?daysBetween(st[i-1].exit||st[i-1].join,x.join)-1:null;served+=Math.max(0,x.days)});
-  const revs=H.revisions(s).filter(r=>r.kind!=="join");return {stints:st,first,cur,up,active,count:st.length,served,span:daysBetween(first.join,active?t:cur.exit)+1,code:cur.code,lwd:active?"":cur.exit,
-    increments:revs.filter(r=>+r.to>+r.from).length,decrements:revs.filter(r=>+r.to<+r.from).length,gross:H.salaryOn(s,active?t:cur.exit),servedText:on.length===1?H.tenureText(first.join,active?t:cur.exit):H.servedText(served)}};
+  const revs=H.revisions(s).filter(r=>r.kind!=="join");return {stints:st,first,cur,up,fresh,active,count:st.length,served,span:fresh?0:daysBetween(first.join,active?t:cur.exit)+1,code:cur.code,lwd:active?"":cur.exit,
+    increments:revs.filter(r=>+r.to>+r.from).length,decrements:revs.filter(r=>+r.to<+r.from).length,gross:fresh?+cur.startSal||0:H.salaryOn(s,active?t:cur.exit),servedText:fresh?"Not joined yet":on.length===1?H.tenureText(first.join,active?t:cur.exit):H.servedText(served)}};
 H.servedText=days=>{const y=Math.floor(days/365),m=Math.floor(days%365/30.4375),d=Math.round(days-y*365-m*30.4375);return [y&&y+(y>1?" yrs":" yr"),m&&m+(m>1?" mos":" mo"),(d||(!y&&!m))&&d+(d===1?" day":" days")].filter(Boolean).join(" ")};
 // keep the denormalised fields (code, active, doj, desig, dept, gross) in step with the history
 /* the terms asked at a rejoining (weekly off, shift, deposit) come into force on the joining day, once, so the old period is not touched */
@@ -72,8 +74,8 @@ J.act("revDel",async el=>{if(!el.dataset.armed){el.dataset.armed="1";el.textCont
 
 // ---------- profile sections ----------
 H.historyHtml=s=>{const sm=H.summary(s);const revs=H.revisions(s);const stint=r=>H.stints(s).find(x=>r.date>=x.join&&(!x.exit||r.date<=x.exit));
-  return `<dl class="kv"><dt>Staff code</dt><dd><b class="mono">${esc(sm.code||"—")}</b>${sm.count>1?` <span class="muted">(base ${esc(s.baseCode||"")})</span>`:""}</dd><dt>Status</dt><dd>${sm.active?'<span class="chip ok">Active</span>':`<span class="chip plain">Left ${fmtDate(sm.lwd)}</span>`}</dd>
-    ${sm.up?`<dt>Rejoins</dt><dd><span class="chip warn">${fmtDate(sm.up.join)} as ${esc(sm.up.code)}</span> · ${money0(sm.up.startSal)} a month</dd>`:""}
+  return `<dl class="kv"><dt>Staff code</dt><dd><b class="mono">${esc(sm.code||"—")}</b>${sm.count>1?` <span class="muted">(base ${esc(s.baseCode||"")})</span>`:""}</dd><dt>Status</dt><dd>${sm.active?'<span class="chip ok">Active</span>':sm.fresh?`<span class="chip warn">Joins ${fmtDate(sm.cur.join)}</span>`:`<span class="chip plain">Left ${fmtDate(sm.lwd)}</span>`}</dd>
+    ${sm.up&&!sm.fresh?`<dt>Rejoins</dt><dd><span class="chip warn">${fmtDate(sm.up.join)} as ${esc(sm.up.code)}</span> · ${money0(sm.up.startSal)} a month</dd>`:""}
     <dt>1st joining</dt><dd>${fmtDate(sm.first?.join)}</dd><dt>Current / last stint</dt><dd>${fmtDate(sm.cur?.join)} – ${sm.active?"working now":fmtDate(sm.cur?.exit)} · ${H.tenureText(sm.cur?.join,sm.active?today():sm.cur?.exit)}</dd>
     <dt>Total service</dt><dd>${sm.served} days (${esc(sm.servedText)}) across ${sm.count} stint${sm.count>1?"s":""}</dd><dt>First join to ${sm.active?"today":"last exit"}</dt><dd>${H.tenureText(sm.first?.join,sm.active?today():sm.lwd)} (${sm.span} days)</dd>
     <dt>Salary now</dt><dd>${money(sm.gross)} / month · ${money0(sm.gross*12)} a year · ${sm.increments} increment${sm.increments===1?"":"s"}${sm.decrements?", "+sm.decrements+" reduction"+(sm.decrements>1?"s":""):""}</dd></dl>
