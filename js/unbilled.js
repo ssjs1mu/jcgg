@@ -135,7 +135,7 @@ const ledgers=()=>{const cc=ccDocs().map(m=>m.ledger).filter(Boolean);const card
   const seen=J.divsSeen?J.divsSeen():null;const vis=a=>!seen||!J.divOf||seen.has(J.divOf(a));
   return [...cards.sort((a,b)=>(cc.includes(b.id)-cc.includes(a.id))||a.name.localeCompare(b.name)),...wal.sort((a,b)=>a.name.localeCompare(b.name))].filter(vis)};
 function entriesOf(L,cy){const D=doc();const byV=new Map(arr(D.items).filter(i=>i.vid).map(i=>[i.vid,i]));
-  const pend=new Set(kind(L)==="card"?arr(D.items).filter(i=>i.acc===L&&i.vid&&["posted","notOnStmt"].includes(i.state)).map(i=>i.vid):[]);
+  const pend=new Set(kind(L)==="card"&&!cy.miss?arr(D.items).filter(i=>i.acc===L&&i.vid&&["posted","notOnStmt"].includes(i.state)).map(i=>i.vid):[]);
   return posts(L).filter(p=>p.date>=cy.from||pend.has(p.v.id)).map(p=>{const v=p.v;const o=v.lines.find(l=>l.a!==L)||{};const it=byV.get(v.id);
     const src=it?"Alert":/^cct-|^cc-p-/.test(v.id)?"Statement":v.imp?"Statement":v.src?.label||"Entry";
     const pay=p.dr>0&&(isPayDesc(v.narr+" "+(v.lines.find(l=>l.a===L)?.n||""))||["bank","cash"].includes(kind(o.a))||kind(L)==="wallet"&&kind(o.a)==="card"||v.type==="payment"&&kind(L)==="card");
@@ -144,7 +144,7 @@ const short=a=>{const x=J.get("accounts",a);if(!x)return "";const n=String(x.nam
 const drcr=(v,neg)=>{const x=r2(v);if(!x)return "—";const cr=neg?x>0:x<0;return `<span style="color:${cr?"#c0392b":"#1f5fa8"}">${inr.format(Math.abs(x))} ${cr?"Cr":"Dr"}</span>`};
 function rowData(a){const cy=cycleOf(a.id);const E=entriesOf(a.id,cy);const sp=E.filter(e=>e.p.cr>0),cr=E.filter(e=>e.p.dr>0&&!e.pay),pay=E.filter(e=>e.p.dr>0&&e.pay);
   const al=arr(doc().items).filter(i=>i.acc===a.id&&(i.d>=cy.from||i.state==="posted"));const att=arr(doc().items).filter(i=>i.acc===a.id&&i.state==="notOnStmt");
-  /* owe now = the ledger; what is not a spend of this cycle is the last bill still to be paid. A balance in his favour shows as Dr */
+  /* a bill whose statement is not uploaded yet: its spends belong to Bill Unpaid, not to the new cycle. Owe now = the ledger; what is not a spend of this cycle is the last bill still to be paid. A balance in his favour shows as Dr */
   const owe=r2(-J.balanceOf(a.id)),net=r2(sp.reduce((t,e)=>t+e.p.cr,0)-cr.reduce((t,e)=>t+e.p.dr,0)),isC=a.kind==="card";
   return {owe,bill:isC?r2(owe-net):0,chk:bankChk(a.id),a,cy,E,sp:r2(sp.reduce((t,e)=>t+e.p.cr,0)),nsp:sp.length,cr:r2(cr.reduce((t,e)=>t+e.p.dr,0)),pay:r2(pay.reduce((t,e)=>t+e.p.dr,0)),nal:al.filter(i=>i.state==="posted"||i.state==="billed").length,ncls:E.filter(e=>e.cls).length,att:att.length,held:al.filter(i=>i.state==="held")}}
 J._ubRows=()=>ledgers().map(rowData);

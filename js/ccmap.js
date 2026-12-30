@@ -45,7 +45,9 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
   return out}
 async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let wrote=0,del=0;
   // manual remaps found on posted vouchers become saved rules, so they also carry to new statements
-  const kept=P.items.filter(x=>x.rule?.kept&&!x.ex&&x.key&&x.key.length>=4);if(kept.length){const RR={...rules()};let ch=false;for(const x of kept)if(!RR[x.key]){RR[x.key]={a:x.rule.a,s:x.rule.s||"",own:"biz",label:String(x.t.desc||"").slice(0,50),at:Date.now()};ch=true}if(ch)await saveRules(RR)}
+  // only a real merchant seen at least twice, every time on the same ledger: one entry, or a payment route (bank, Amazon Pay, UPI, fee) proves nothing about the next one
+  const byK={};for(const x of P.items)if(x.rule?.kept&&!x.ex&&x.key&&x.key.length>=4)(byK[x.key]||(byK[x.key]=[])).push(x);
+  const kept=Object.entries(byK).filter(([k,L])=>L.length>1&&!/bank|amazon|asspl|flipkart|upi|payment|paid|redeem|decline|charge|\bfee|gst|\bpay\b|^emi/i.test(k)&&L.every(x=>x.rule.a===L[0].rule.a&&x.rule.s===L[0].rule.s)).map(([,L])=>L[0]);if(kept.length){const RR={...rules()};let ch=false;for(const x of kept)if(!RR[x.key]){RR[x.key]={a:x.rule.a,s:x.rule.s||"",own:"biz",label:String(x.t.desc||"").slice(0,50),at:Date.now()};ch=true}if(ch)await saveRules(RR)}
   const sus=P.items.some(x=>!x.ex&&x.tgt==="classify")?await J.ensureAcc("Card spends to classify","suspense"):"";
   // a spend typed by hand that the statement now confirms: the statement's date and wording replace what was typed
   for(const it of P.items){if(!it.ex||it.sign<0)continue;const v=J.get("vouchers",it.ex);if(!v||v.cardStmt===it.id)continue;
