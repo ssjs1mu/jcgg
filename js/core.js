@@ -115,10 +115,10 @@ const lockHit=(col,id,d,del)=>{let m=null;if(col==="attendance")m=id;else if(col
   return null};
 const lockErr=m=>{const e=new Error("🔒 "+m+" is locked — attendance and payroll cannot change until it is unlocked (Staff & Payroll → Employee month → Unlock).");e.locked=m;return e};
 const store={
-  async put(col,doc){doc=clean(doc);{const m=lockHit(col,doc.id,col==='payroll'?undefined:doc);if(m)throw lockErr(m)}if(db&&col==="kots"){S.c.kots.set(doc.id,doc);return store.patch("kotday",doc.date,{m:doc.date.slice(0,7),date:doc.date,orders:{[doc.id]:doc}})}if(db)await db.collection(col).doc(doc.id).set(doc);else{S.c[col].set(doc.id,doc);local.save();J.refresh()}},
+  async put(col,doc){doc=clean(doc);{const m=lockHit(col,doc.id,col==='payroll'?undefined:doc);if(m)throw lockErr(m)}if(col==="kots")J.skGuard?.(doc);if(db&&col==="kots"){S.c.kots.set(doc.id,doc);return store.patch("kotday",doc.date,{m:doc.date.slice(0,7),date:doc.date,orders:{[doc.id]:doc}})}if(db)await db.collection(col).doc(doc.id).set(doc);else{S.c[col].set(doc.id,doc);local.save();J.refresh()}},
   async patch(col,id,patch){patch=clean(patch);{const m=lockHit(col,id,patch);if(m)throw lockErr(m)}if(db){await db.collection(col).doc(id).update({id,...patch})}
     else{const cur=S.c[col].get(id)||{id};S.c[col].set(id,deepMerge(cur,patch));local.save();J.refresh()}},
-  async del(col,id){{const m=lockHit(col,id,null,true);if(m)throw lockErr(m)}if(db&&col==="kots"){const o=S.c.kots.get(id);if(o){S.c.kots.delete(id);return store.patch("kotday",o.date,{orders:{[id]:null}})}return}if(db)await db.collection(col).doc(id).delete();else{S.c[col].delete(id);local.save();J.refresh()}}
+  async del(col,id){{const m=lockHit(col,id,null,true);if(m)throw lockErr(m)}if(col==="kots")J.skGuard?.(S.c.kots.get(id));if(db&&col==="kots"){const o=S.c.kots.get(id);if(o){S.c.kots.delete(id);return store.patch("kotday",o.date,{orders:{[id]:null}})}return}if(db)await db.collection(col).doc(id).delete();else{S.c[col].delete(id);local.save();J.refresh()}}
 };
 J.store=store;
 // one-off read of records in a collection that is not kept in memory (e.g. attached files)
