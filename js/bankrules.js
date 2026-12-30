@@ -12,13 +12,15 @@ const sig=s=>norm(String(s||"").replace(/\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}/g," ").
 const hit=(when,desc)=>{const d=" "+norm(desc)+" ";return String(when||"").split("|").map(norm).filter(Boolean).some(w=>d.includes(" "+w+" "))};
 /* one same answer from at least two earlier lines, or nothing */
 const agree=L=>L.length>=2&&new Set(L).size===1?L[0]:"";
-const api={norm,sig,hit,agree};window.BANKRULES=api;if(!J.act)return;
+/* money added to the Amazon Pay wallet (payee …load@apl): it moves to the wallet, it pays no bill */
+const topUp=desc=>/load@[ry]?apl\b/i.test(String(desc||""));
+const api={norm,sig,hit,agree,topUp};window.BANKRULES=api;if(!J.act)return;
 const list=()=>arr(J.get("meta","bankRules")?.list).filter(r=>J.get("accounts",r.bank));
 const isBank=a=>J.get("accounts",a)?.kind==="bank";const fam=a=>J.divOf(J.get("accounts",a))==="fam";
 const sa=()=>J.myRole()==="Super Admin";
 function earlier(bank,desc){const k=sig(desc);if(k.length<8)return "";const out=[];for(const p of J.D.post?.get(bank)||[]){if(!(p.cr>0))continue;const v=p.v;if(sig(v.bank?.desc||v.narr)!==k)continue;const x=J.bankXfer?.(v);out.push(x&&x.from===bank&&isBank(x.to)?x.to:"")}return agree(out)}
 /* called by the statement upload for each line: r.out / r.desc, c = what it guessed, ib = own bank found by account number */
-J.bankRule=(target,r,c,ib)=>{if(!r.out)return null;for(const R of list()){if(R.off||R.bank!==target)continue;
+J.bankRule=(target,r,c,ib)=>{if(!r.out)return null;if(topUp(r.desc)){const w=J.all("accounts").find(a=>/^amazon pay balance$/i.test(a.name)&&J.isWallet?.(a.id));if(w)return {a:w.id,by:"wallet top-up"}}for(const R of list()){if(R.off||R.bank!==target)continue;
     if(R.type==="family"){const a=ib?.id||earlier(target,r.desc);if(a&&a!==target)return {a,by:"own bank transfer"+(fam(a)?" · "+(R.tag||"HHExp"):"")};continue}
     if(J.get("accounts",R.to)&&hit(R.when,r.desc))return {a:R.to,by:"bank rule"}}return null};
 J.hhTag=v=>{const x=J.bankXfer?.(v);if(!x||!isBank(x.to)||!fam(x.to))return "";const R=list().find(R=>R.type==="family"&&!R.off&&R.bank===x.from);return R?(R.tag||"HHExp"):""};
