@@ -1,5 +1,5 @@
 /* JCGG Attendance - the Google part (script.google.com, in the owner's Google account).
-   Keeps the attendance files in Google Drive > "JCGG Attendance": one small file a day, the selfies beside it, the staff list, the PC's sign of life.
+   Keeps the attendance files in Google Drive > "JCGG Attendance": one small file a day, the staff list, the PC's sign of life.
    The restaurant PC may only save its day and read the staff list. Reading, approving and clearing need JCGG Suite's own key.
    Only fingerprints of the two keys are in this code. Drive access is limited to files this script made (drive.file, see appsscript.json). */
 var PC_SHA = '__PC_SHA__', SUITE_SHA = '__SUITE_SHA__', ROOT = 'JCGG Attendance';
@@ -56,7 +56,6 @@ function pc(b) {
   if (b.op !== 'day' || !DAY.test(b.d) || !b.data) return {err: 'not allowed'};
   var m = b.d.slice(0, 7);
   save('day/' + b.d, [ROOT, m], b.data);
-  if (b.photos && Object.keys(b.photos).length) save('ph/' + b.d + ' selfies', [ROOT, m], b.photos);
   var v = JSON.parse(P.getProperty('ver') || '{}');
   v[b.d] = Date.now();
   P.setProperty('ver', JSON.stringify(v));
@@ -71,13 +70,12 @@ function suite(b) {
     Object.keys(v).sort().slice(-62).forEach(function (d) { if (h[d] !== v[d]) { var x = read('day/' + d); if (x) D[d] = {v: v[d], x: x}; } });
     return {ok: 1, days: D, all: Object.keys(v), st: JSON.parse(P.getProperty('st') || '{}'), sv: P.getProperty('sv') || '', now: Date.now()};
   }
-  if (b.op === 'photos' && DAY.test(b.d)) return {ok: 1, photos: read('ph/' + b.d + ' selfies') || {}};
   if (b.op === 'staff' && b.data && b.data.v) { save('staff', [ROOT], b.data); P.setProperty('sv', String(b.data.v)); return {ok: 1}; }
   if (b.op === 'purge' && /^\d{4}-\d{2}$/.test(b.m)) {      // the month's folder goes to the Drive trash (kept there 30 days)
     var k = 'f:' + ROOT + '/' + b.m, id = P.getProperty(k), n = 0;
     if (id) Drive.Files.update({trashed: true}, id);
     P.deleteProperty(k);
-    Object.keys(v).forEach(function (d) { if (d.slice(0, 7) === b.m) { delete v[d]; P.deleteProperty('d:day/' + d); P.deleteProperty('d:ph/' + d + ' selfies'); n++; } });
+    Object.keys(v).forEach(function (d) { if (d.slice(0, 7) === b.m) { delete v[d]; P.deleteProperty('d:day/' + d); n++; } });
     P.setProperty('ver', JSON.stringify(v));
     return {ok: 1, n: n};
   }

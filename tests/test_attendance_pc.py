@@ -16,7 +16,7 @@ def go(f, t, macs, skip=()):
 H = lambda h, m=0: h * 60 + m
 S = lambda: b.d["p"].get("s1", {}).get("s")
 go(H(5, 50), H(6, 0), []); assert S() is None
-go(H(6), H(9), lambda m: [] if H(7) <= m < H(7, 14) else [A]); assert S() == [[H(6), None]], S()              # 14 min: ignored
+go(H(6), H(9), lambda m: [] if H(7) <= m < H(7, 9) else [A]); assert S() == [[H(6), None]], S()              # 9 min: ignored
 go(H(9), H(9, 40), []); assert S() == [[H(6), H(8, 59)]], S()                                                   # out at the minute last seen
 go(H(9, 40), H(11, 30), [A, B, C]); assert S()[-1] == [H(9, 40), None]; assert "s2" not in b.d["p"]             # left staff and strangers: nothing
 go(H(11, 30), H(17, 30), []); go(H(17, 30), H(24, 20), [A], skip=[(H(19), H(20))])                              # PC off for an hour while she worked
@@ -26,8 +26,12 @@ assert d["p"]["s1"]["s"] == [[360, 539], [580, 689], [1050, 1459]] and d["done"]
 assert b.day == "2027-01-01" and b.d["p"] == {}
 b.st["tick"] = "2027-01-01T06:00:00"; b.tick(datetime(2027, 1, 1, 6, 1), [A]); b.st["tick"] = "2027-01-01T06:01:00"
 b.tick(datetime(2027, 1, 1, 9, 0), []); assert S()[-1][1] is None                                               # PC back after 3 h, phone away: not out at once
-for i in range(1, 16): b.tick(datetime(2027, 1, 1, 9, i), [])
+for i in range(1, 11): b.tick(datetime(2027, 1, 1, 9, i), [])
 assert S()[-1] == [361, 361], S()
 b2 = a.Book(); assert b2.d == b.d and b2.miss == b.miss                                                         # restart keeps all
 assert a.wifi_text('Jo;s', 'a:b"c') == 'WIFI:T:WPA;S:Jo\\;s;P:a\\:b\\"c;;'
+D = "dd:00:00:00:00:04"; b.ask(D, "044"); t = datetime.now(); m0 = a.minute(t, b.day)                                        # scanned, waiting: time counts from the scan
+b.tick(t + timedelta(minutes=5), [D]); assert b.d["p"]["m:" + D]["s"] == [[m0, None]]
+b.take_staff({"v": "2", "staff": [{"i": "s4", "c": "T-044", "n": "Dev"}], "links": {D: "s4"}}); assert b.d["p"]["s4"]["s"] == [[m0, None]] and "m:" + D not in b.d["p"] and D not in b.req
+b.ask(C, "001"); b.take_staff({"v": "3", "staff": [], "links": {C: ""}}); assert "m:" + C not in b.d["p"]                          # refused: nothing stays
 print("attendance PC: all passed")

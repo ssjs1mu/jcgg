@@ -5,10 +5,10 @@
    time typed by hand and never in a locked month. The files of a month are cleared a month after it ended, and only when its salary is paid.
    meta/wifiAtt (members only): {u: web address, kp: key of the PC, ks: key of this app, links: {phone: staff id or ""}, mode, from} */
 (()=>{
-const J=window.J,{S,esc,fmtDate,today,addDays,toast,fld,txt,uid}=J,R=J.R,H=J.H,AWAY=15;
+const J=window.J,{S,esc,fmtDate,today,addDays,toast,fld,txt,uid}=J,R=J.R,H=J.H,AWAY=10;
 const c0=()=>J.get("meta","wifiAtt")||{};const isAdmin=()=>!!S.me&&(S.me.owner||["Super Admin","Admin"].includes(J.myRole()));const sa=()=>!!S.me&&(S.me.owner||J.myRole()==="Super Admin");
 const may=()=>S.ready&&S.mode==="cloud"&&isAdmin()&&!J.limited?.()&&!J.isCC?.()&&!J.readOnly?.();
-const U=()=>J.ui("wfa",{d:""});let DAYS={},ALL=[],ST={},PH={},err="",at=0,busy=false,sv="";
+const U=()=>J.ui("wfa",{d:""});let DAYS={},ALL=[],ST={},err="",at=0,busy=false,sv="";
 const put=async p=>{const n={...c0(),id:"wifiAtt",...p};await J.store.put("meta",n);S.c.meta.set("wifiAtt",n);return n};
 const call=async d=>{const c=c0();const r=await fetch(c.u,{method:"POST",body:JSON.stringify({k:c.ks,...d})});const j=await r.json();if(j.err)throw new Error(j.err);return j};
 const shown=()=>!!document.querySelector('[data-ui="wfa.d"],[data-a="wfSetup"]')&&!document.getElementById("drawerForm");
@@ -16,10 +16,10 @@ const hm=m=>m==null?"":String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%
 /* 4 AM to 4 AM, like the PC */
 const dayNow=()=>new Date(Date.now()+(330-240)*60000).toISOString().slice(0,10);
 
-/* ---------- one person's day: first in, breaks over 15 minutes, last out; the longest break of 45 minutes or more is the rest between the two spells ---------- */
+/* ---------- one person's day: first in, breaks over 10 minutes, last out; the longest break of 45 minutes or more is the rest between the two spells ---------- */
 const read=(p,gaps)=>{const s=(p?.s||[]).filter(x=>x[0]!=null);if(!s.length)return null;const br=[];for(let i=1;i<s.length;i++)if(s[i-1][1]!=null&&s[i][0]-s[i-1][1]>AWAY)br.push([s[i-1][1],s[i][0]]);
-  const end=s.at(-1)[1],ph=k=>(p.ph||[]).find(x=>x[1]===k)?.[0]??null,po=ph("out");const long=br.filter(b=>b[1]-b[0]>=45).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0]||null;const rest=br.filter(b=>b!==long);
-  return {in:s[0][0],out:end,here:end==null,br,long,rest,away:rest.reduce((t,b)=>t+b[1]-b[0],0),pin:ph("in"),pout:po,off:(gaps||[]).some(g=>g[1]-g[0]>AWAY&&g[1]>s[0][0]&&(end==null||g[0]<end+60))}};
+  const end=s.at(-1)[1];const long=br.filter(b=>b[1]-b[0]>=45).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0]||null;const rest=br.filter(b=>b!==long);
+  return {in:s[0][0],out:end,here:end==null,br,long,rest,away:rest.reduce((t,b)=>t+b[1]-b[0],0),off:(gaps||[]).some(g=>g[1]-g[0]>AWAY&&g[1]>s[0][0]&&(end==null||g[0]<end+60))}};
 J.wfRead=read;
 const times=x=>x.long?{in:hm(x.in),out:hm(x.long[0]),in2:hm(x.long[1]),out2:hm(x.out)}:{in:hm(x.in),out:hm(x.out),in2:"",out2:""};J.wfTimes=times;
 const recOf=(sid,d)=>J.get("attendance",d.slice(0,7))?.days?.[String(+d.slice(8))]?.[sid]||{};
@@ -32,7 +32,7 @@ const staffDoc=()=>{const c=c0(),t=today();const L=J.staffList(true).filter(s=>{
 /* ---------- read from Drive when the app opens, then every 10 minutes ---------- */
 J.wfSync=async force=>{const c=c0();if(busy||!c.u||!may()||(!force&&Date.now()-at<9.5*60000))return;busy=true;
   try{if(!(await J.whenSynced(["accounts","meta","attendance"],60000)))return;const have={};for(const d in DAYS)have[d]=DAYS[d].v;const j=await call({op:"get",have});
-    Object.assign(DAYS,j.days);ALL=j.all;for(const d in DAYS)if(!ALL.includes(d))delete DAYS[d];for(const d in j.days)delete PH[d];ST={...j.st,ago:j.st?.at?Math.max(0,Math.round((j.now-j.st.at)/60000)):null};sv=j.sv;err="";at=Date.now();
+    Object.assign(DAYS,j.days);ALL=j.all;for(const d in DAYS)if(!ALL.includes(d))delete DAYS[d];ST={...j.st,ago:j.st?.at?Math.max(0,Math.round((j.now-j.st.at)/60000)):null};sv=j.sv;err="";at=Date.now();
     const s=staffDoc();if(s.v!==sv){await call({op:"staff",data:s});sv=s.v}
     await fill();await clear()}
   catch(e){err=e.message||String(e);at=Date.now()-8*60000;console.warn("wifi attendance",e)}finally{busy=false;if(shown())J.render()}};
@@ -51,19 +51,16 @@ function vWifi(){const c=c0();if(!isAdmin())return `<div class="panel"><div clas
   if(!c.u)return `<div class="panel"><div class="empty"><strong>Not set up yet</strong><span>The restaurant PC notes when each staff phone joins and leaves the restaurant Wi-Fi.</span>${sa()?'<button class="btn primary" data-a="wfSetup">Set Up</button>':""}</div></div>`;
   if(!at&&!err)setTimeout(()=>J.wfSync(true),50);
   const d=U().d||dayNow(),D=DAYS[d]?.x,live=c.mode==="live",on=ST.ago!=null&&ST.ago<=15,Q=reqs();const staff=J.staffList(true).filter(s=>H.inService(s,d)).sort((a,b)=>(H.current(a)?.code||"")<(H.current(b)?.code||"")?-1:1);const linked=new Set(Object.values(c.links||{}).filter(Boolean));
-  if(D&&!PH[d]&&Object.values(D.p||{}).some(p=>(p.ph||[]).length)){PH[d]={};call({op:"photos",d}).then(j=>{PH[d]=j.photos||{};if(shown())J.render()}).catch(()=>{})}
-  const pic=(s,k,t)=>{const src=PH[d]?.[s.id+"|"+k];return t==null?'<span class="muted">—</span>':`${src&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(src)?`<button type="button" class="linkbtn" data-a="wfPic" data-x="${esc(d+"|"+s.id+"|"+k)}"><img src="${src}" alt="Selfie of ${esc(s.name)}" style="width:34px;height:34px;object-fit:cover;border-radius:8px;vertical-align:middle"></button> `:""}${hm(t)}`};
   const row=s=>{const p=D?.p?.[s.id],x=read(p,D?.gaps),r=recOf(s.id,d);const app=[[r.in,r.out],[r.in2,r.out2]].filter(a=>a[0]||a[1]).map(a=>(a[0]||"?")+"–"+(a[1]||"?")).join(", ")||(r.s?({P:"Present",A:"Absent",W:"Week off",H:"Half-day",L:"Leave",WW:"Worked on off",O:"—"})[r.s]||r.s:"");
-    const st=!linked.has(s.id)?chip("Phone Not Linked"):!x?(d===dayNow()?chip("Not Seen Yet"):chip("Not Seen · Decide","warn")):x.here?chip("Here Now","ok"):x.off?chip("PC Was Off · Check","warn"):x.pin==null?chip("No Selfie In","warn"):chip("Complete","ok");
-    const t=x&&!x.here?times(x):null;return `<tr><td><b>${esc(s.name)}</b> <span class="hint mono">${esc(H.current(s)?.code||"")}</span></td><td class="num">${x?hm(x.in):""}</td><td>${x?.long?hm(x.long[0])+"–"+hm(x.long[1]):""}</td><td class="num">${x&&x.away?`<span title="${esc(x.rest.map(b=>hm(b[0])+"–"+hm(b[1])).join(", "))}">${x.away} min · ${x.rest.length}×</span>`:""}</td><td class="num">${x&&!x.here?hm(x.out):""}</td><td>${x?pic(s,"in",x.pin):""}</td><td>${x?pic(s,"out",x.pout):""}</td><td>${st}</td><td>${esc(app)}${r.wf?" "+chip("Wi-Fi","ok"):""}</td><td>${t&&d<dayNow()&&!same(r,t)?(J.monthLocked(d.slice(0,7),s.id)?"🔒":`<button class="btn small" data-a="wfUse" data-x="${esc(s.id+"|"+d)}">Use Wi-Fi Times</button>`):""}</td></tr>`};
+    const st=!linked.has(s.id)?chip("Phone Not Linked"):!x?(d===dayNow()?chip("Not Seen Yet"):chip("Not Seen · Decide","warn")):x.here?chip("Here Now","ok"):x.off?chip("PC Was Off · Check","warn"):chip("Complete","ok");
+    const t=x&&!x.here?times(x):null;return `<tr><td><b>${esc(s.name)}</b> <span class="hint mono">${esc(H.current(s)?.code||"")}</span></td><td class="num">${x?hm(x.in):""}</td><td>${x?.long?hm(x.long[0])+"–"+hm(x.long[1]):""}</td><td class="num">${x&&x.away?`<span title="${esc(x.rest.map(b=>hm(b[0])+"–"+hm(b[1])).join(", "))}">${x.away} min · ${x.rest.length}×</span>`:""}</td><td class="num">${x&&!x.here?hm(x.out):""}</td><td>${st}</td><td>${esc(app)}${r.wf?" "+chip("Wi-Fi","ok"):""}</td><td>${t&&d<dayNow()&&!same(r,t)?(J.monthLocked(d.slice(0,7),s.id)?"🔒":`<button class="btn small" data-a="wfUse" data-x="${esc(s.id+"|"+d)}">Use Wi-Fi Times</button>`):""}</td></tr>`};
   return `<div class="filters"><label class="f">Date<input type="date" data-ui="wfa.d" value="${d}" max="${dayNow()}"></label>${on?chip("Restaurant PC On · "+(ST.ago<2?"now":ST.ago+" min ago"),"ok"):chip(ST.ago==null?"Restaurant PC Not Connected Yet":"Restaurant PC Silent For "+(ST.ago<120?ST.ago+" min":Math.round(ST.ago/60)+" h"),"bad")}${chip(live?"Live From "+fmtDate(c.from):"Trial · Attendance Not Changed",live?"ok":"warn")}${err?chip("Drive: "+esc(err).slice(0,60),"bad"):""}<span class="row" style="margin-left:auto;gap:6px"><button class="btn small" data-a="wfNow">↻ Read Drive</button>${sa()?`<button class="btn small ${live?"":"primary"}" data-a="wfMode">${live?"Back To Trial":"Go Live"}</button><button class="btn small" data-a="wfPhones">Phones (${Object.keys(c.links||{}).length})</button><button class="btn small" data-a="wfSetup">Set Up</button>`:""}</span></div>
   ${D?.ipnew?`<div class="note">The restaurant PC got a new network address. Print the QR page again (Staff_QR.html on that PC), and fix the PC's address in the router.</div>`:""}
   ${Q.length?`<section class="panel"><h2>Phones Waiting For Approval</h2><div class="tbl-wrap"><table class="fit"><thead><tr><th>Asked</th><th>Code Typed</th><th>Phone</th><th>Staff</th><th></th></tr></thead><tbody>${Q.map(([m,q])=>{const g=staff.find(s=>new RegExp("-"+String(q.code).padStart(3,"0")+"(-[A-Z]+)?$").test(H.current(s)?.code||""));return `<tr><td>${esc(String(q.at||"").replace("T"," "))}</td><td class="mono">${esc(q.code)}</td><td class="mono">…${esc(m.slice(-5))}</td><td><select id="wf-${m.replace(/:/g,"")}"><option value="">Choose…</option>${staff.map(s=>`<option value="${s.id}" ${s===g?"selected":""}>${esc((H.current(s)?.code||"")+" · "+s.name)}</option>`).join("")}</select></td><td><button class="btn small primary" data-a="wfOk" data-x="${esc(m)}">Approve</button> <button class="btn small danger" data-a="wfNo" data-x="${esc(m)}">Refuse</button></td></tr>`}).join("")}</tbody></table></div></section>`:""}
-  <div class="panel"><div class="tbl-wrap"><table class="fit"><thead><tr><th>Staff</th><th class="num">First In</th><th>Rest</th><th class="num">Away Over 15 Min</th><th class="num">Final Out</th><th>Selfie In</th><th>Selfie Out</th><th>Wi-Fi Status</th><th>In The App Now</th><th></th></tr></thead><tbody>${staff.map(row).join("")||'<tr><td colspan="10" class="muted">Nobody in service on this day.</td></tr>'}</tbody></table></div></div>
+  <div class="panel"><div class="tbl-wrap"><table class="fit"><thead><tr><th>Staff</th><th class="num">First In</th><th>Rest</th><th class="num">Away Over 10 Min</th><th class="num">Final Out</th><th>Wi-Fi Status</th><th>In The App Now</th><th></th></tr></thead><tbody>${staff.map(row).join("")||'<tr><td colspan="8" class="muted">Nobody in service on this day.</td></tr>'}</tbody></table></div></div>
   ${(D?.gaps||[]).length?`<p class="hint">Restaurant PC was off: ${D.gaps.map(g=>hm(g[0])+"–"+hm(g[1])).join(", ")}. These minutes count against nobody.</p>`:""}`}
 
 J.act("wfNow",async()=>{await J.wfSync(true);toast(err?"Drive: "+err:"Read from Google Drive")});
-J.act("wfPic",el=>{const [d,s,k]=el.dataset.x.split("|");const src=PH[d]?.[s+"|"+k];if(src)J.drawer({title:(J.get("accounts",s)?.name||"")+" · "+fmtDate(d)+" · "+(k==="in"?"First In":"Final Out"),body:`<img src="${src}" alt="Selfie" style="max-width:100%;border-radius:14px">`})});
 J.act("wfUse",async el=>{const [sid,d]=el.dataset.x.split("|");const x=read(DAYS[d]?.x.p?.[sid],DAYS[d]?.x.gaps);if(!x||x.here||J.monthLocked(d.slice(0,7),sid))return;if(await J.safe(()=>use([[sid,d,x]],"used"),"Wi-Fi times taken into attendance"))J.render()});
 const link=async(m,sid)=>{await put({links:{...(c0().links||{}),[m]:sid}});const s=staffDoc();await call({op:"staff",data:s});sv=s.v};
 J.act("wfOk",async el=>{const m=el.dataset.x,sid=document.getElementById("wf-"+m.replace(/:/g,""))?.value;if(!sid)return toast("Choose the staff member");if(await J.safe(()=>link(m,sid),"Phone linked to "+(J.get("accounts",sid)?.name||"")+". The PC knows it within 10 minutes"))J.render()});
@@ -82,7 +79,7 @@ J.act("wfSetup",()=>{if(!sa())return;const c=c0();J.drawer({title:"Set Up Wi-Fi 
   <tr><td>1</td><td>script.google.com</td><td>The Google part: keeps the attendance in your Google Drive</td><td><button type="button" class="btn small" data-a="wfCopyG">Copy Google Code</button></td></tr>
   <tr><td>2</td><td>Here</td><td>Paste its web address below and save</td><td>${c.u?chip("Connected","ok"):chip("Waiting","warn")}</td></tr>
   <tr><td>3</td><td>Restaurant PC</td><td>Download, unzip to C:\\JCGG-Attendance, open Setup.bat, paste the code</td><td><a class="btn small primary" href="attendance/JCGG_Attendance_PC.zip" download>Download</a> <button type="button" class="btn small" data-a="wfCopyP" ${c.u?"":"disabled"}>Copy Code</button></td></tr>
-  <tr><td>4</td><td>Staff phones</td><td>Scan QR 1 (Wi-Fi), then QR 2 (attendance), type the staff code</td><td></td></tr>
+  <tr><td>4</td><td>Staff phones</td><td>Once only: scan QR 1 (Wi-Fi), then QR 2 and type the staff code. After that In and Out come by themselves</td><td></td></tr>
   <tr><td>5</td><td>Here</td><td>Approve each phone once</td><td></td></tr></tbody></table></div>
   <div class="form">${fld("Web Address Of The Google Part",txt("u",c.u||"","https://script.google.com/macros/s/…/exec"))}</div><p class="hint">The code for the PC is private: it lets that PC save attendance, nothing else.</p>`,
   onSubmit:async fd=>{const u=String(fd.u||"").trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))return "The address starts with https://script.google.com/macros/s/ and ends with /exec";const c=c0();if(!c.ks)return "Copy the Google code first (step 1).";

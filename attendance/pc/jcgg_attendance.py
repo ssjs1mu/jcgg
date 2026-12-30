@@ -5,9 +5,9 @@
   py jcgg_attendance.py qr       makes the QR page again
   pyw jcgg_attendance.py         the background program (Windows starts it)
 
-Every minute it looks which linked staff phones answer on the Wi-Fi. Away up to 15 minutes is ignored; longer = out, at the minute last seen;
-back = in again. The page behind the attendance QR is served by this PC, so it opens only inside the Wi-Fi: link the phone once with the
-staff code, then a selfie at first in and final out. The day is kept on this PC and copied to Google Drive; JCGG Suite reads it there.
+Every minute it looks which linked staff phones answer on the Wi-Fi. Away up to 10 minutes is ignored; longer = out, at the minute last seen;
+back = in again. The page behind the attendance QR is served by this PC, so it opens only inside the Wi-Fi. It is needed once: scan, type the
+staff code, and attendance counts from that minute; the owner approves the phone once. After that nobody scans anything. The day is kept on this PC and copied to Google Drive; JCGG Suite reads it there.
 A phone that is off is never marked absent, and minutes when this PC was off are noted, never counted against anybody."""
 from __future__ import annotations
 import base64, html, http.server, ipaddress, json, os, re, socket, subprocess, sys, threading, time, traceback, urllib.request
@@ -18,7 +18,7 @@ VER = "1"
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("JCGG_ATT_DATA") or HERE / "data")
 PORT = int(os.environ.get("JCGG_ATT_PORT") or 8788)
-AWAY = 15            # minutes
+AWAY = 10            # minutes
 CUT = 4 * 60         # the staff day ends at 4 AM (night shift, late closing)
 KEEP = 45            # days kept on this PC
 WIN = os.name == "nt"
@@ -158,9 +158,6 @@ class Book:
     def load(self, day):
         return jload(DATA / "days" / f"{day}.json", {"d": day, "p": {}, "gaps": []})
 
-    def photos(self, day=None):
-        return jload(DATA / "photos" / f"{day or self.day}.json", {})
-
     def save(self):
         jsave(DATA / "days" / f"{self.day}.json", self.d)
         jsave(DATA / "state.json", {"tick": self.st.get("tick"), "day": self.day, "miss": self.miss, "req": self.req})
@@ -170,8 +167,13 @@ class Book:
         p = next((s for s in self.staff.get("staff", []) if s["i"] == sid), None) if sid else None
         return p if p and not (p.get("x") and p["x"] < self.day) else None
 
+    def key(self, mac):
+        """Whose line: the staff member, or 'm:<phone>' while a scanned phone waits for approval (its time is not lost)."""
+        p = self.who(mac)
+        return p["i"] if p else "m:" + mac if mac in self.req and mac not in self.staff.get("links", {}) else None
+
     def rec(self, sid):
-        return self.d["p"].setdefault(sid, {"s": [], "l": None, "ph": []})
+        return self.d["p"].setdefault(sid, {"s": [], "l": None})
 
     def roll(self, now):
         day = day_of(now)
@@ -185,7 +187,7 @@ class Book:
         old = self.day
         self.day, self.d, self.miss = day, self.load(day), {}
         self.dirty = True
-        for p in list((DATA / "days").glob("*.json")) + list((DATA / "photos").glob("*.json")) + list((DATA / "logs").glob("*.log")):
+        for p in list((DATA / "days").glob("*.json")) + list((DATA / "logs").glob("*.log")):
             if p.stem < (now - timedelta(days=KEEP)).strftime("%Y-%m-%d"):
                 p.unlink(missing_ok=True)
         return old
@@ -200,7 +202,7 @@ class Book:
             if gone > 5 and not rolled and last and day_of(datetime.fromisoformat(last)) == self.day:
                 self.d["gaps"].append([minute(datetime.fromisoformat(last), self.day), m])
             step = min(max(gone, 0), 3) if last else 1  # minutes when this PC was off count for nobody
-            here = {p["i"] for p in map(self.who, set(macs)) if p}
+            here = {k for k in map(self.key, set(macs)) if k}
             for sid in here:
                 r = self.rec(sid)
                 if not r["s"] or r["s"][-1][1] is not None:
@@ -224,29 +226,32 @@ class Book:
         with LOCK:
             if mac not in self.req and len(self.req) >= 30:
                 return False
-            self.req[mac] = {"code": code, "at": datetime.now().isoformat(timespec="minutes")}
+            now = datetime.now()
+            self.req[mac] = {"code": code, "at": now.isoformat(timespec="minutes")}
+            self.roll(now)
+            m, r = minute(now, self.day), self.rec("m:" + mac)      # attendance is booked from the scan itself
+            if not r["s"] or r["s"][-1][1] is not None:
+                r["s"].append([m, None])
+            r["l"] = m
             self.dirty = True
             self.save()
             return True
 
-    def punch(self, p, kind, img, now):
-        with LOCK:
-            self.roll(now)
-            m = minute(now, self.day)
-            r = self.rec(p["i"])
-            if not r["s"] or r["s"][-1][1] is not None:
-                r["s"].append([m, None])
-            r["l"] = m
-            self.miss[p["i"]] = 0
-            r["ph"] = [x for x in r["ph"] if x[1] != kind or (kind == "in" and x[1] == "in")]
-            if not (kind == "in" and any(x[1] == "in" for x in r["ph"])):     # the first In of the day stands, the last Out counts
-                r["ph"].append([m, kind])
-                ph = self.photos()
-                ph[p["i"] + "|" + kind] = img
-                jsave(DATA / "photos" / f"{self.day}.json", ph)
-            self.dirty = True
-            self.save()
-            return m
+    def hand_over(self, mac):
+        """The phone was approved (or refused): its time since the scan goes to the staff member (or away)."""
+        w, p = self.d["p"].pop("m:" + mac, None), self.who(mac)
+        self.miss.pop("m:" + mac, None)
+        if not w or not p:
+            return
+        r = self.rec(p["i"])
+        out = []
+        for a, z in sorted(r["s"] + w["s"], key=lambda x: x[0]):
+            if out and (out[-1][1] is None or a - out[-1][1] <= AWAY):
+                out[-1][1] = None if z is None or out[-1][1] is None else max(z, out[-1][1])
+            else:
+                out.append([a, z])
+        r["s"], r["l"] = out, max(r["l"] or 0, w["l"] or 0)
+        self.miss[p["i"]] = 0
 
     def take_staff(self, s):
         with LOCK:
@@ -256,6 +261,7 @@ class Book:
                 for m in list(self.req):
                     if m in s.get("links", {}):
                         self.req.pop(m)
+                        self.hand_over(m)
                 self.dirty = True
 
 
@@ -276,7 +282,7 @@ def post(c, d, timeout=60):
 class Sync:
     """Sends a change within a minute, a sign of life every 10 minutes; without internet it keeps everything here and sends it later."""
     def __init__(self, book):
-        self.b, self.last, self.sent_ph, self.old, self.bad = book, 0, None, set(), 0
+        self.b, self.last, self.old, self.bad = book, 0, set(), 0
 
     def once(self, ip, force=False):
         b = self.b
@@ -288,15 +294,13 @@ class Sync:
         with LOCK:
             day, d = b.day, json.loads(json.dumps(b.d))
             st = {"at": int(time.time() * 1000), "ip": ip, "ver": VER, "req": dict(b.req)}
-            ph = b.photos()
             b.dirty = False
         try:
             for o in sorted(self.old):                  # days that closed, or that could not be sent
-                post(c, {"op": "day", "d": o, "data": b.load(o), "photos": b.photos(o)})
+                post(c, {"op": "day", "d": o, "data": b.load(o)})
                 self.old.discard(o)
-            sig = json.dumps(sorted((k, len(v)) for k, v in ph.items())) + day
-            j = post(c, {"op": "day", "d": day, "data": d, "st": st, "have": b.staff.get("v"), **({"photos": ph} if ph and sig != self.sent_ph else {})})
-            self.sent_ph, self.last, self.bad = sig, time.time(), 0
+            j = post(c, {"op": "day", "d": day, "data": d, "st": st, "have": b.staff.get("v")})
+            self.last, self.bad = time.time(), 0
             b.take_staff(j.get("staff"))
         except Exception as e:
             b.dirty = True
@@ -311,35 +315,25 @@ CSS = """*{box-sizing:border-box}body{margin:0;background:#f4f1ea;font:17px syst
 .b{display:block;width:100%;padding:17px;margin:12px 0 0;border:0;border-radius:14px;font-size:19px;font-weight:700;color:#fff;background:#15803d}.o{background:#b45309}
 input[type=text]{width:100%;padding:14px;font-size:24px;text-align:center;border:2px solid #cbd5e1;border-radius:12px}small{color:#5b6472}table{width:100%;border-collapse:collapse}td{padding:7px;border-top:1px solid #e5e7eb;font-size:18px}
 .t{font-size:15px;color:#5b6472;margin:2px 0}"""
-JS = """function pick(k){var f=document.getElementById('f');f.onchange=function(){var x=f.files[0];if(!x)return;var i=new Image();i.onload=function(){var s=Math.min(1,260/Math.max(i.width,i.height)),c=document.createElement('canvas');
-c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);say('Saving...');fetch('/punch',{method:'POST',body:JSON.stringify({k:k,img:c.toDataURL('image/jpeg',.6)})}).then(function(r){return r.json()}).then(function(j){if(j.ok)location.replace('/?ok='+k);else say(j.err)}).catch(function(){say('Not saved. Are you on the restaurant Wi-Fi?')})};
-i.onerror=function(){say('Photo could not be read')};i.src=URL.createObjectURL(x)};f.value='';f.click()}function say(t){document.getElementById('m').textContent=t}"""
-
-
 def page(body):
-    return f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>JCGG Attendance</title><style>{CSS}</style><body>{body}<script>{JS}</script></body></html>"
+    return f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>JCGG Attendance</title><style>{CSS}</style><body>{body}</body></html>"
 
 
-def home(b, mac, ok=""):
+def home(b, mac):
     p = b.who(mac) if mac else None
     if not p:
         w = b.req.get(mac)
         refused = mac in b.staff.get("links", {})
         if w and not refused:
-            return page(f"<div class=c><h1>Request Sent</h1><p>Staff code <b>{html.escape(w['code'])}</b></p><p>Waiting for the owner's approval.</p><p class=t>मालिक की मंज़ूरी का इंतज़ार है</p><p class=t>মালিকের অনুমোদনের অপেক্ষায়</p></div>")
+            return page(f"<div class=c><h1>Request Sent</h1><p>Staff code <b>{html.escape(w['code'])}</b></p><p style='font-weight:700;color:#15803d'>Your attendance is counted from now ✓</p><p>Waiting for the owner's approval, once only.</p><p class=t>मालिक की मंज़ूरी का इंतज़ार है</p><p class=t>মালিকের অনুমোদনের অপেক্ষায়</p></div>")
         return page("<div class=c><h1>JCGG Attendance</h1><p>Link this phone once. Type your staff code number (JCGG-<b>043</b>).</p><p class=t>अपना स्टाफ कोड नंबर लिखें</p><p class=t>আপনার স্টাফ কোড নম্বর লিখুন</p>"
                     "<form method=post action=/link><input type=text name=code inputmode=numeric maxlength=3 pattern='[0-9]{1,3}' required autocomplete=off><button class=b>Link My Phone</button></form>"
                     "<p><small>This page sees only that your phone is on the restaurant Wi-Fi. It does not follow you outside.</small></p></div>")
-    r = b.d["p"].get(p["i"], {"s": [], "ph": []})
-    f = lambda k: next((hm(x[0]) for x in r["ph"] if x[1] == k), None)
-    a, z = f("in"), f("out")
+    r = b.d["p"].get(p["i"], {"s": []})
     t = "".join(f"<tr><td>{hm(i)}</td><td>{hm(o) if o is not None else 'Here Now'}</td></tr>" for i, o in r["s"])
-    note = {"in": "In marked ✓", "out": "Out marked ✓"}.get(ok, "")
     return page(f"<div class=c><h1>{html.escape(p['n'])}</h1><small>{html.escape(p.get('c', ''))} · {datetime.now():%d %b %Y}</small>"
-                f"<p id=m style='font-weight:700;color:#15803d;min-height:22px'>{note}</p><input id=f type=file accept='image/*' capture=user hidden>"
-                + (f"<p>First In <b>{a}</b></p>" if a else "<button class=b onclick=\"pick('in')\">📷 Selfie &amp; Mark In</button>")
-                + f"<button class='b o' onclick=\"pick('out')\">📷 Selfie &amp; Final Out{' · ' + z if z else ''}</button>"
-                "<p class=t>आने पर In, छुट्टी के समय Final Out</p><p class=t>আসার সময় In, ছুটির সময় Final Out</p></div>"
+                "<p style='font-weight:700;color:#15803d'>Phone linked ✓ No need to scan again</p><p>Keep Wi-Fi on. In and Out are marked by themselves.</p>"
+                "<p class=t>वाई-फ़ाई चालू रखें, दोबारा स्कैन की ज़रूरत नहीं</p><p class=t>ওয়াই-ফাই চালু রাখুন, আবার স্ক্যান করার দরকার নেই</p></div>"
                 + (f"<div class=c><table><tr><td><b>In</b></td><td><b>Out</b></td></tr>{t}</table></div>" if t else ""))
 
 
@@ -380,13 +374,12 @@ def serve(b, stop=None):
             if not m:
                 return self.send(page("<div class=c><h1>JCGG Attendance</h1><p>The program is running on this PC.</p></div>" if self.client_address[0] in ("127.0.0.1", my_ip()) and not fake
                                       else "<div class=c><h1>Please Join The Restaurant Wi-Fi</h1><p>Switch mobile data off, join the Wi-Fi with the first QR code, then scan again.</p></div>"))
-            q = re.search(r"[?&]ok=(in|out)\b", self.path)
-            self.send(home(b, m, q.group(1) if q else ""))
+            self.send(home(b, m))
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
             og, ho = self.headers.get("Origin"), self.headers.get("Host")
-            if not self.near() or n > 300_000 or (og and og != "null" and og.split("//")[-1] != ho):
+            if not self.near() or n > 2000 or (og and og != "null" and og.split("//")[-1] != ho):
                 return self.send("", 403)
             raw = self.rfile.read(n).decode("utf-8", "replace")
             m = self.mac()
@@ -398,18 +391,6 @@ def serve(b, stop=None):
                     self.send_header("Content-Length", "0")
                     return self.end_headers()
                 return self.send(page("<div class=c><p>Not possible. Ask the owner.</p></div>"), 400)
-            if self.path == "/punch":
-                p = b.who(m) if m else None
-                try:
-                    j = json.loads(raw)
-                    img = str(j.get("img", ""))
-                    good = j.get("k") in ("in", "out") and re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{200,120000}", img)
-                except ValueError:
-                    good = False
-                if not p or not good:
-                    return self.send(json.dumps({"err": "This phone is not linked" if not p else "Photo not received, try again"}), 400, "application/json")
-                b.punch(p, j["k"], img, datetime.now())
-                return self.send('{"ok":1}', kind="application/json")
             self.send("", 404)
 
     s = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H)
@@ -440,7 +421,7 @@ def qr_page(ip, wifi=None):
     f.write_text('<!doctype html><meta charset="utf-8"><title>Staff Attendance QR</title><style>@page{size:A4;margin:10mm}body{font:16px Segoe UI,Arial;text-align:center;max-width:180mm;margin:auto}svg{height:88mm;width:auto}</style>'
                  "<h1 style='margin:4px 0 10px'>Joshi's Corner · Staff Attendance</h1>"
                  + (card("#0077b6", "1. Join The Wi-Fi", f"<!--w-->{w}<!--/w-->", f"<b><!--n-->{name}<!--/n--></b><br>पहले वाई-फ़ाई जोड़ें · প্রথমে ওয়াই-ফাই যুক্ত করুন") if w else "")
-                 + card("#15803d", "2. Mark Attendance", qr_svg(f"http://{ip}:{PORT}/"), "Scan at first In and at Final Out<br>आने पर और छुट्टी के समय स्कैन करें · আসার সময় ও ছুটির সময় স্ক্যান করুন"), encoding="utf-8")
+                 + card("#15803d", "2. Link Your Phone · Once Only", qr_svg(f"http://{ip}:{PORT}/"), "Scan once and type your staff code. After that keep Wi-Fi on: In and Out are marked by themselves.<br>सिर्फ़ एक बार स्कैन करें, फिर वाई-फ़ाई चालू रखें · শুধু একবার স্ক্যান করুন, তারপর ওয়াই-ফাই চালু রাখুন"), encoding="utf-8")
     return f
 
 
