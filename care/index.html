@@ -114,6 +114,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}.btn.wa{backgr
   <button class="btn" id="gob">Sign In</button>
   <button class="btn alt" id="gg">Sign In With Google</button>
   <div class="err" id="err"></div>
+  <p class="mut">Forgot the password? The owner sets a new one in JCGG Suite: Settings, Logins &amp; devices, Customer Care login, <b>Forgot Password</b>.</p>
 </div>
 <div id="noacc" class="hide card" style="max-width:420px;margin:12vh auto 0"><h3>No Customer Care Access</h3><p>This login cannot open JCGG CC. Ask the owner to switch it on in JCGG Suite → Settings → Logins &amp; devices.</p><button class="btn alt" id="so2">Sign Out</button></div>
 
@@ -146,7 +147,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}.btn.wa{backgr
    • Bills & thank-you WhatsApp, Google-review log, top clients, bill feedback — the same records the Suite shows
      (clients.msgs / clients.reviews, feedback/<id>). Everything saves straight to the database; JCGG Suite need not be open. */
 (()=>{
-const VER="20261231a";
+const VER="20261231d";
 const $=id=>document.getElementById(id);
 const ST=[["P","Present"],["H","Half-Day"],["A","Absent"],["L","Paid Leave"],["W","Week Off"],["WW","Worked On Week Off"]];
 const STN=Object.fromEntries(ST);
@@ -178,8 +179,9 @@ function init(){
   let pers=null;const persist=async u=>pers||(pers=(async()=>{if(!u.providerData.some(p=>p.providerId==="google.com"))try{await db.enablePersistence({synchronizeTabs:true})}catch(e){}})());
   if(!W())$("gg").classList.add("hide");
   auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];if(!u){me=null;loaded=ccLoaded=false;show("login");return}me=u;await persist(u);await load()});
+  try{const x=localStorage.getItem("ccuid");if(x)$("uid").value=x}catch(e){}
   $("gob").onclick=async()=>{const id=$("uid").value.trim().toLowerCase(),pw=$("pw").value;$("err").textContent="";if(!id||!pw){$("err").textContent="Enter the user ID and password.";return}
-    $("gob").disabled=true;try{await auth.signInWithEmailAndPassword(id.includes("@")?id:id+"@"+CC_DOMAIN,pw)}catch(e){$("err").textContent=/invalid|wrong|user-not-found|credential/.test(e.code||"")?"User ID or password is not correct.":/network/.test(e.code||"")?"No internet connection.":(e.message||"Sign-in failed.")}finally{$("gob").disabled=false}};
+    $("gob").disabled=true;try{await auth.signInWithEmailAndPassword(id.includes("@")?id:id+"@"+CC_DOMAIN,pw);try{localStorage.setItem("ccuid",id)}catch(e){}}catch(e){$("err").textContent=/invalid|wrong|user-not-found|credential/.test(e.code||"")?"User ID or password is not correct.":/network/.test(e.code||"")?"No internet connection.":(e.message||"Sign-in failed.")}finally{$("gob").disabled=false}};
   $("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("gob").click()});
   $("gg").onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){$("err").textContent=/popup-closed/.test(e.code||"")?"":"Google sign-in failed here. Use the user ID and password."}};
   const out=async()=>{try{await auth.signOut()}catch(e){}location.reload()};$("so").onclick=out;$("so2").onclick=out;$("rfb").onclick=()=>location.reload();$("manb").onclick=()=>go({t:"man"});
