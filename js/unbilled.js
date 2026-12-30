@@ -45,6 +45,17 @@ function ruleOf(desc){const K=C();const R=J.get("meta","maprules")?.rules||{};co
   return null}
 /* ---------- the books' own entries on a ledger ---------- */
 const posts=L=>J.D.post?.get(L)||[];
+/* ---------- petrol: the pump's UPI id is masked and changes with every machine, so its name cannot be known before the statement. On a card that
+   has bought petrol before, an amount in paise that is exactly (litres to 2 decimals × a rate typed in Vehicle Mileage) is a petrol fill; so is one paid to a
+   Pine Labs machine id close to the usual fill. f.fuel marks it: the statement still has the last word ---------- */
+const FUEL="exp-fuel-petrol";
+function fuelLike(L,x){if(x.dir!=="out"||!vpaKey(x.desc)||!J.get("accounts",FUEL)||Number.isInteger(x.amt))return false;
+  const past=posts(FUEL).filter(p=>p.dr>0&&p.date<=x.d&&(p.v?.lines||[]).some(l=>l.a===L&&+l.cr>0)).slice(-12).map(p=>p.dr).sort((p,q)=>p-q);if(past.length<3)return false;
+  const mid=past[Math.floor(past.length/2)];if(x.amt<mid*0.75||x.amt>mid*1.3)return false;
+  if(/@pineaxis$/i.test(String(x.desc).trim()))return true;
+  const rates=[...new Set(Object.values(J.get("meta","mileage")?.fills||{}).map(f=>+f.r).filter(r=>r>0))];
+  return rates.some(r=>Math.abs(r2(Math.round(x.amt/r*100)/100*r)-x.amt)<0.006)}
+J._ubFuelLike=fuelLike;
 const isAlertV=v=>!!v?.f?.alert;
 /* ---------- statement lines of a card (for "already billed") ---------- */
 function stmtTx(L){const c=ccOf(L);if(!c)return [];const out=[];for(const per of Object.keys(c.stmts||{}))for(const t of arr(c.stmts[per].tx))out.push({...t,per,to:c.stmts[per].to||""});return out}
@@ -73,17 +84,18 @@ J.alertIngest=async list=>{if(J.readOnly?.())throw new Error("Read-only login");
     // 3. wallet top-up / transfer from a bank: the bank statement brings it
     if(x.other&&J.get("accounts",x.other)&&["bank","cash"].includes(kind(x.other))){items.push({...it,state:"held",other:x.other,note:"Waits for the bank statement"});have.add(x.k);rep.held++;continue}
     // 4. post
-    const r=ruleOf(x.desc||"");let to="",s="";
+    const r=ruleOf(x.desc||"");let to="",s="",fuel=false;
     /* money put into a wallet from a card is not an expense: card → wallet */
     const load=x.dir==="out"&&kind(L)==="card"?(x.toWallet||(/payzapp\s*wallet/i.test(x.desc||"")?"PayZapp Wallet":"")):"";if(load&&!x.to){const w=J.all("accounts").find(a=>a.kind==="wallet"&&String(a.name||"").toLowerCase().includes(load.toLowerCase()));if(w)x.to=w.id}
     if(x.to&&J.get("accounts",x.to)){to=x.to;s=x.s||""}
     else if(r?.own==="per")to=await J.ensureAcc("Owner's drawings – personal card spends","capital");
     else if(r?.a){to=r.a;s=r.s||""}
+    else if(fuelLike(L,x)){to=FUEL;fuel=true}
     else to=await J.ensureAcc("Card spends to classify","suspense");
     const a=J.get("accounts",L);const tag=a?.kind==="card"?"Card …"+(ccOf(L)?.last4||String(a.name||"").replace(/\D/g,"").slice(-4)):(a?.name||"Wallet");
     const nar=tag+" · "+(x.desc||"spend")+" (mail alert)";const id=vidOf(x.k);
     const lines=x.dir==="out"?[{a:to,dr:x.amt,cr:0,n:x.desc,...(s?{s}:{})},{a:L,dr:0,cr:x.amt,n:x.desc}]:[{a:L,dr:x.amt,cr:0,n:"Refund · "+x.desc},{a:to,dr:0,cr:x.amt,n:x.desc,...(s?{s}:{})}];
-    try{await J.postVoucher({id,type:"journal",noTwin:true,date:x.d,lines,party:L,narr:nar,ref:x.t?x.d+" "+x.t:"",src:{col:"meta",id:ID,label:"Mail alert"},f:{alert:x.k,by:it.by}});items.push({...it,state:"posted",vid:id,to});have.add(x.k);rep.posted++;await save({...D,items})}
+    try{await J.postVoucher({id,type:"journal",noTwin:true,date:x.d,lines,party:L,narr:nar,ref:x.t?x.d+" "+x.t:"",src:{col:"meta",id:ID,label:"Mail alert"},f:{alert:x.k,by:it.by,...(fuel?{fuel:1}:{})}});items.push({...it,state:"posted",vid:id,to,...(fuel?{note:"Petrol: matched by amount and rate"}:{})});have.add(x.k);rep.posted++;await save({...D,items})}
     catch(e){rep.bad.push(x.k+": "+(e.message||e))}}});
   await save({...D,items});J._ccPlanCache=null;try{J.render()}catch(e){}return rep};
 /* the robot tells at every run when it read the mailbox, the time of the newest alert mail, and what the bank itself called outstanding (EMI offer mails) */
@@ -103,7 +115,7 @@ J._ubOnStmt=async(c,per)=>{const s=c?.stmts?.[per];const L=c?.ledger;if(!s||!L)r
     if(!hit)hit=cand.find(({t})=>Math.abs(t.amt-it.amt)<=Math.max(2,it.amt*0.025)&&(C().mkey?C().mkey(t.desc).slice(0,6)===C().mkey(it.desc).slice(0,6):false));
     if(hit){used.add(hit.ix);const t=hit.t;const amt=r2(t.amt);
       /* an entry still waiting in "to classify" takes the ledger the statement line maps to */
-      let re=null;const oth=v.lines.find(l=>l.a!==L);const sr=ruleOf(t.desc||"");if(sr&&!sr.by)learn.push([it.desc,sr,t.desc]);if(oth&&kind(oth.a)==="suspense"){const r=sr;if(r?.own==="per")re={a:await J.ensureAcc("Owner's drawings – personal card spends","capital"),s:""};else if(r?.a&&kind(r.a)!=="suspense")re={a:r.a,s:r.s||""}}
+      let re=null;const oth=v.lines.find(l=>l.a!==L);const sr=ruleOf(t.desc||"");if(sr&&!sr.by)learn.push([it.desc,sr,t.desc]);if(oth&&(kind(oth.a)==="suspense"||v.f?.fuel&&oth.a===FUEL)){const r=sr;if(r?.own==="per")re={a:await J.ensureAcc("Owner's drawings – personal card spends","capital"),s:""};else if(r?.a&&kind(r.a)!=="suspense")re={a:r.a,s:r.s||""}}
       const lines=v.lines.map(l=>{const b={...l,dr:l.dr>0?amt:0,cr:l.cr>0?amt:0,n:l.a===L?t.desc:l.n};if(re&&l.a!==L){b.a=re.a;if(re.s)b.s=re.s;else delete b.s}return b});
       await J.postVoucher({...v,id:v.id,noTwin:true,date:t.d,lines,narr:"Card …"+c.last4+" · "+t.desc,ref:per,f:{...(v.f||{}),stmt:per,...(it.amt!==amt?{alertAmt:it.amt}:{})}});
       items[i]={...it,state:"billed",per,stmtAmt:amt,stmtD:t.d,note:(it.amt!==amt?"Statement amount "+inr.format(amt)+" replaced alert "+inr.format(it.amt):"Matched to statement "+per)+(re?" · mapped from statement":"")};ch=true;continue}
