@@ -15,6 +15,11 @@ const cards=()=>C.docs();
 // statement lines dated before the books start (Settings → start month) are carried in the card's opening balance, not posted
 const BOOKS=()=>(J.get("meta","settings")?.startMonth||"2000-01")+"-01";
 const adm=()=>["Super Admin","Admin","Manager","Accountant"].includes(J.myRole?.());
+/* an entry already standing on a proper ledger stays there: a rule never moves back what was moved by hand or matched to a bill.
+   Only a change made just now in the map dialog (FOC) moves entries: this one spend, or those that still stand where the old rule put them */
+let FOC=null;
+const standing=(id,L,key,at)=>{const v=J.get("vouchers",id);const o=v&&v.lines.find(l=>l.a!==L);const a=o&&J.get("accounts",o.a);if(!a||a.kind==="suspense")return null;
+  if(FOC&&(FOC.one?FOC.one===at:FOC.key===key&&FOC.was===o.a))return null;return {a:o.a,s:o.s||"",own:"biz",kept:1}};
 function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,matched:0,fresh:0,classify:0,personal:0},amt:{posted:0,matched:0,fresh:0,classify:0,personal:0}};if(!L)return out;
   const R=rules();const claimed=new Set();
   const mine=id=>String(id).startsWith("cct-"+c.last4+"-")||String(id).startsWith("cc-p-"+c.last4+"-");
@@ -26,9 +31,10 @@ function plan(c){const L=c.ledger;const out={items:[],personal:{},cnt:{posted:0,
       let rule=t.map||R[key]||R[C.mkeyOld(t.desc)]||null;if(!rule&&!t.cr&&(t.type==="CHARGE"||/surcharge|^(cgst|sgst|igst|gst)\b|annual fee|joining fee|late (payment )?fee|fin(ance)? charge|processing fee|forex|markup|mark-up|\bchg\b|\bchrg\b|sms ?charge/i.test(t.desc))){const fx=/forex|mark-?up/i.test(t.desc)?J.all("accounts").find(a=>/forex markup/i.test(a.name)):null;const ch=fx||J.get("accounts","exp-charges");if(ch)rule={a:ch.id,own:"biz"}}
       // points / stars redeemed against the bill: the card liability falls and the reward is income (Dr card, Cr Card Reward & Cashback)
       if(!rule&&t.cr&&(t.type==="POINTS"||/cash ?back|reward points? (credit|redeem)/i.test(t.desc||""))){const rw=J.all("accounts").find(a=>a.kind==="income"&&/reward/i.test(a.name));if(rw)rule={a:rw.id,own:"biz"}}
+      const stay=standing(id,L,key,per+"|"+i);if(stay)rule=stay;
       // a spend already moved by hand off Suspense (any screen, any ledger kind) keeps that mapping: the statement never overrides a manual remap
       if(!rule){const c0=J.get("vouchers",id);const o=c0&&c0.lines.find(l=>l.a!==L);const oa=o&&J.get("accounts",o.a);if(oa&&oa.kind!=="suspense")rule={a:o.a,s:o.s||"",own:"biz",kept:1}}
-      if(!rule&&!t.cr){const sv=J.svcMatch?.(t.desc);if(sv&&J.get("accounts",sv.a))rule={a:sv.a,s:sv.svc,own:"biz"}}const own=t.own||rule?.own||"";const sign=t.cr?-1:1;
+      if(!rule&&!t.cr){const sv=J.svcMatch?.(t.desc);if(sv&&J.get("accounts",sv.a))rule={a:sv.a,s:sv.svc,own:"biz"}}const own=rule?.kept?"biz":t.own||rule?.own||"";const sign=t.cr?-1:1;
       let ex=null;if(t.cr){ex=candPay.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.dr-l.cr,0)-t.amt)<=12&&days(v.date,t.d)<=5)||null;if(ex)claimed.add(ex.id)}
       if(!t.cr){ex=cand.find(v=>!claimed.has(v.id)&&Math.abs(v.lines.filter(l=>l.a===L).reduce((a,l)=>a+l.cr-l.dr,0)-t.amt)<0.011&&days(v.date,t.d)<=4)||null;if(ex)claimed.add(ex.id)}
       const cur=J.get("vouchers",id);let state=ex?"matched":cur?"posted":"fresh";let tgt="";
@@ -46,7 +52,7 @@ async function push(c){const L=c.ledger;const P=plan(c);const keep=new Set();let
     const nar="Card …"+c.last4+" · "+it.t.desc;
     await J.postVoucher({...v,id:v.id,noTwin:true,date:it.t.d,narr:nar,ref:it.per,lines:v.lines.map(l=>l.a===L?{...l,n:it.t.desc}:l),cardStmt:it.id,hand:{narr:v.narr||"",date:v.date,ref:v.ref||"",at:Date.now()}});wrote++}
   for(const it of P.items){if(it.ex||it.tgt==="personal")continue;const acc=it.tgt==="classify"?sus:it.tgt;if(!J.get("accounts",acc))continue;keep.add(it.id);
-    const s=it.tgt==="classify"?"":(it.t.map?.s||it.rule?.s||"");const cur=J.get("vouchers",it.id);
+    const s=it.tgt==="classify"?"":(it.t.map?.s||it.rule?.s||"");const cur=J.get("vouchers",it.id);if(cur&&it.rule?.kept)continue;
     const pay=it.sign<0&&isPay(it.t.desc);const dl=it.sign>0?{a:acc,dr:it.t.amt,cr:0,n:it.t.desc,...(s?{s}:{})}:{a:L,dr:it.t.amt,cr:0,n:(pay?"Payment received · ":"Refund · ")+(it.t.desc||"credit")};const cl=it.sign>0?{a:L,dr:0,cr:it.t.amt,n:it.t.desc}:{a:acc,dr:0,cr:it.t.amt,n:it.t.desc,...(s?{s}:{})};
     const same=cur&&cur.date===it.t.d&&cur.lines.some(l=>l.a===acc&&(s?l.s===s:!l.s))&&cur.lines.some(l=>l.a===L)&&Math.abs(J.vAmount(cur)-it.t.amt)<0.011;if(same)continue;
     await J.postVoucher({id:it.id,type:"journal",noTwin:true,date:it.t.d,lines:[dl,cl],party:L,narr:"Card …"+c.last4+" · "+it.t.desc,ref:it.per,src:{col:"meta",id:c.id,label:"Card statement"}});wrote++}
@@ -68,12 +74,12 @@ J.act("ccMap",el=>{const c=C.getDoc(C.ui().id);const [per,ix]=el.dataset.x.split
   ${fld("Expense ledger (category › sub-category)",J.selA("head",["expense"],r.a||"","— choose —"))}${J.svcField?J.svcField(r.s||"",r.a||""):""}
   ${fld("Apply to",`<select name="scope"><option value="all">All similar spends (this merchant)</option><option value="one">Only this spend</option></select>`)}</div>
   <p class="hint">Not in the list? Choose “＋ Add new” in the ledger list to create the expense ledger and its category, then add micro-categories (restaurant, meter, branch…) from Accounts.</p>`,
-  onSubmit:async fd=>{if(fd.own!=="per"&&!fd.head)return "Choose the expense ledger (or Personal).";const rule={a:fd.own==="per"?"":fd.head,s:fd.own==="per"?"":(fd.svc||""),own:fd.own,label:t.desc.slice(0,50),at:Date.now()};
+  onSubmit:async fd=>{if(fd.own!=="per"&&!fd.head)return "Choose the expense ledger (or Personal).";const foc={key,was:r.a||"",one:fd.scope==="one"?per+"|"+ix:""};const rule={a:fd.own==="per"?"":fd.head,s:fd.own==="per"?"":(fd.svc||""),own:fd.own,label:t.desc.slice(0,50),at:Date.now()};
     if(fd.scope==="one"){const tx=c.stmts[per].tx.slice();tx[+ix]={...t,map:rule,own:fd.own};await C.save({...c,stmts:{...c.stmts,[per]:{...c.stmts[per],tx}}})}
     else{const R={...rules(),[key]:rule};await saveRules(R);
       for(const cc of cards()){const st={...cc.stmts};let ch=false;for(const p of Object.keys(st)){const tx=st[p].tx.map(x=>!x.cr&&C.mkey(x.desc)===key&&x.own!==rule.own?(ch=true,{...x,own:rule.own}):x);st[p]={...st[p],tx}}if(ch)await C.save({...cc,stmts:st})}
       if(rule.a){const a=J.get("accounts",rule.a);const al=key;if(a&&!arr(a.aliases).includes(al)&&al.length>=4)try{await J.store.patch("accounts",a.id,{aliases:[...arr(a.aliases),al].slice(-12)});S.c.accounts.set(a.id,{...a,aliases:[...arr(a.aliases),al].slice(-12)})}catch(e){}}}
-    J._ccPlanCache=null;const c2=C.getDoc(c.id);if(c2.autoPost){let n=0;for(const cc of cards()){if(cc.autoPost&&cc.ledger){const r=await push(C.getDoc(cc.id));n+=r.wrote}}toast("Mapped · "+n+" entries posted to accounts")}else toast("Mapped — open Mapping & posting and press Push to accounts")}})});
+    J._ccPlanCache=null;const c2=C.getDoc(c.id);if(c2.autoPost){let n=0;FOC=foc;try{for(const cc of cards()){if(cc.autoPost&&cc.ledger&&(!foc.one||cc.id===c.id)){const r=await push(C.getDoc(cc.id));n+=r.wrote}}}finally{FOC=null}toast("Mapped · "+n+" entries posted to accounts")}else toast("Mapped — open Mapping & posting and press Push to accounts")}})});
 // ---------- view ----------
 function vMap(c){J._ccPlanCache=null;const P=plan(c);const R=rules();const keys=Object.keys(R);const ro=J.readOnly?.();const n=k=>P.cnt[k],a=k=>money0(P.amt[k]);const total=P.items.length;
   const count=k=>Object.values(cards()).reduce((s,cc)=>s+Object.values(cc.stmts||{}).reduce((q,st)=>q+arr(st.tx).filter(t=>!t.cr&&C.mkey(t.desc)===k).length,0),0);
