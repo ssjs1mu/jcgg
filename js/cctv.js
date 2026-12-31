@@ -30,13 +30,14 @@ const hang=()=>{for(const k in line){line[k].then(c=>c.lost(),()=>{});delete lin
 /* A try can miss on lines that change ports, so the next one starts before the first has failed; the first to get through is kept. */
 const dial=l=>line[l.pc]??=race(l).catch(e=>{delete line[l.pc];throw e});
 const race=l=>new Promise((ok,no)=>{let over=false,n=0,left=0,last,tm;const X=[];const end=()=>{over=true;clearTimeout(tm);X.forEach(x=>x.kill?.())};
-  const go=()=>{if(over||n>=5)return;n++;left++;const x={};X.push(x);ring(l,x).then(c=>{if(over)return c.pc.close();x.kill=null;end();c.on=true;ok(c)},e=>{left--;if(over)return;if(!last||e.again)last=e;if(e.stop||(!left&&n>=5)){end();no(e.stop?e:last)}});tm=setTimeout(go,n<3?1800:3500)};go()});
+  const go=()=>{if(over||n>=5)return;n++;left++;const x={};X.push(x);ring(l,x).then(c=>{if(over)return c.pc.close();x.kill=null;end();c.on=true;ok(c)},e=>{left--;if(over)return;if(!last||e.again)last=e;if(e.stop||(!left&&n>=5)){end();no(e.stop?e:last)}});tm=setTimeout(go,n<3?2200:3500)};go()});
 /* after a pause (screen off, other network) a line can look open and be dead: ask first */
 const fresh=async l=>{const c=await dial(l);if(Date.now()-c.last<8000)return c;let tm;try{await Promise.race([send(c,"/info",null,null,keys[kid(l)]),new Promise((_,no)=>{tm=setTimeout(()=>no(new Error("Line lost")),3000)})]);return c}catch(e){c.lost();return dial(l)}finally{clearTimeout(tm)}};
 /* Some internet lines give each destination a new port, so the camera PC's reply would miss this device. Those ports mostly run in sequence:
-   when two finder servers saw two different ports, the next ones are offered as well and the reply lands. */
+   when two finder servers saw two different ports, the ones between, just above and just below are offered as well and the reply lands (measured: 15 of 16 tries, before 4 of 7). */
 const guess=(sdp,cs)=>{const v=cs.filter(c=>c.type==="srflx"&&/^\d+\.\d+\.\d+\.\d+$/.test(c.address||"")),ip=v[0]?.address,ps=[...new Set(v.filter(c=>c.address===ip).map(c=>c.port))];if(ps.length<2)return sdp;
-  const top=Math.max(...ps),L=[];for(let i=1;i<=30&&top+i<65536;i++)L.push(`a=candidate:${900000+i} 1 udp ${1600000000-i} ${ip} ${top+i} typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n`);return sdp.replace("a=ice-ufrag",()=>L.join("")+"a=ice-ufrag")};
+  const top=Math.max(...ps),low=Math.min(...ps),P=[],L=[];for(let i=low+1;i<top&&P.length<20;i++)if(!ps.includes(i))P.push(i);for(let i=1;i<=24;i++){P.push(top+i);if(i<7)P.push(low-i)}
+  P.filter(p=>p>1023&&p<65536).forEach((p,i)=>L.push(`a=candidate:${900001+i} 1 udp ${1600000000-i} ${ip} ${p} typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n`));return sdp.replace("a=ice-ufrag",()=>L.join("")+"a=ice-ufrag")};
 const ring=(l,x)=>(async()=>{const f=await quick();if(!f)throw Object.assign(new Error("Sign in first"),{stop:1});const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
   try{return await new Promise(async(ok,no)=>{x.kill=()=>no(new Error("Not needed"));tm=setTimeout(()=>no(new Error(pc?NOWAY:"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),14000);
     let got=false;off=ref.onSnapshot(async s=>{const d=s.data();if(!d?.offer||got)return;got=true;try{
