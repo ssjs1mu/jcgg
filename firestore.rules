@@ -57,7 +57,7 @@ service cloud.firestore {
     }
     // CCTV: a camera PC signed in with its own login, for a call addressed to it
     function isCam(r) {
-      return authed() && provider() == 'password' && r != null && r.data.pc == request.auth.uid
+      return authed() && provider() == 'password' && r.data.pc == request.auth.uid
         && exists(/databases/$(database)/documents/cctv/$(request.auth.uid));
     }
     // month ids in India time: this month and the previous month, e.g. "2026-10" and "2026-09"
