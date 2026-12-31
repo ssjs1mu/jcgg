@@ -884,3 +884,5 @@ table.ps .linkbtn{text-align:left}
 tr.psn td{border-top:2px solid var(--line,#cfd4dc);background:rgba(127,127,127,.07)}
 @media (max-width:1400px){table.ps{font-size:12.5px}table.ps th,table.ps td{padding:6px 5px}table.ps thead th{white-space:normal;font-size:10.5px;letter-spacing:0;line-height:1.15;vertical-align:bottom}}
 table.ps td .chip{white-space:nowrap}
+table.ps td.num .chip{display:table;margin:2px 0 0 auto}
+@media (max-width:1400px){table.ps th,table.ps td{padding:6px 4px}}
