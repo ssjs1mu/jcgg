@@ -68,8 +68,8 @@ async function sync(){if(busy||!cloud()||!ssGot)return;busy=true;
     for(const [id] of SS)if(/^c\d+$/.test(id)&&+id.slice(1)>=chunks.length){b.delete(f.collection("storestock").doc(id));n++}
     if(OB&&!(SS.get("open")&&same(SS.get("open").b,OB.b)&&same(SS.get("open").s,OB.s))){b.set(f.collection("storestock").doc("open"),{id:"open",...OB,at:Date.now()});n++}
     const M=SS.get("meta")||{};const meta={id:"meta",v:VER,n:B.items.length,chunks:chunks.length,bills:B.bills,so:B.so};
-    const same=M.v===meta.v&&M.n===meta.n&&M.chunks===meta.chunks&&JSON.stringify(M.bills)===JSON.stringify(meta.bills)&&arr(M.so).join()===meta.so.join();
-    if(n||!same){b.set(f.collection("storestock").doc("meta"),{...meta,at:Date.now(),by:S.me.email});n++}
+    const sameM=M.v===meta.v&&M.n===meta.n&&M.chunks===meta.chunks&&JSON.stringify(M.bills)===JSON.stringify(meta.bills)&&arr(M.so).join()===meta.so.join();
+    if(n||!sameM){b.set(f.collection("storestock").doc("meta"),{...meta,at:Date.now(),by:S.me.email});n++}
     if(n){await b.commit();J.dbCount?.("w",n)}lastSig=sig}
   catch(e){console.warn("store copy",e)}finally{busy=false}}
 J.onDerive(()=>{listen();sched()});setInterval(()=>{listen();sched();if(SE.size)J.matchApply?.()},60000);
