@@ -23,32 +23,38 @@ const addr=u=>{const x=st(()=>new URL(/^https?:/i.test(u)?u:"https://"+u));if(!x
 const NOWAY="This internet line blocks a direct view of the camera PC. Try another Wi-Fi, or add a Mobile Relay under Linked PCs.";
 const keys={};/* proof of the owner password for this visit only, never stored */const kid=l=>l.pc||l.u;
 const db=()=>S.mode==="cloud"&&J.fdb?.();const line={};
-const hang=()=>{for(const k in line){line[k].then(c=>c.pc.close(),()=>{});delete line[k]}};
-const dial=l=>line[l.pc]??=(async()=>{for(let i=1;;i++)try{return await ring(l,i)}catch(e){if(!e.again||i>3){delete line[l.pc];throw e}}})();
+const hang=()=>{for(const k in line){line[k].then(c=>c.lost(),()=>{});delete line[k]}};
+/* A try can miss on lines that change ports, so the next one starts before the first has failed; the first to get through is kept. */
+const dial=l=>line[l.pc]??=race(l).catch(e=>{delete line[l.pc];throw e});
+const race=l=>new Promise((ok,no)=>{let over=false,n=0,left=0,last,tm;const X=[];const end=()=>{over=true;clearTimeout(tm);X.forEach(x=>x.kill?.())};
+  const go=()=>{if(over||n>=5)return;n++;left++;const x={};X.push(x);ring(l,x).then(c=>{if(over)return c.pc.close();x.kill=null;end();c.on=true;ok(c)},e=>{left--;if(over)return;if(!last||e.again)last=e;if(e.stop||(!left&&n>=5)){end();no(e.stop?e:last)}});tm=setTimeout(go,n<3?1800:3500)};go()});
+/* after a pause (screen off, other network) a line can look open and be dead: ask first */
+const fresh=async l=>{const c=await dial(l);if(Date.now()-c.last<8000)return c;let tm;try{await Promise.race([send(c,"/info",null,null,keys[kid(l)]),new Promise((_,no)=>{tm=setTimeout(()=>no(new Error("Line lost")),3000)})]);return c}catch(e){c.lost();return dial(l)}finally{clearTimeout(tm)}};
 /* Some internet lines give each destination a new port, so the camera PC's reply would miss this device. Those ports mostly run in sequence:
    when two finder servers saw two different ports, the next ones are offered as well and the reply lands. */
 const guess=(sdp,cs)=>{const v=cs.filter(c=>c.type==="srflx"&&/^\d+\.\d+\.\d+\.\d+$/.test(c.address||"")),ip=v[0]?.address,ps=[...new Set(v.filter(c=>c.address===ip).map(c=>c.port))];if(ps.length<2)return sdp;
   const top=Math.max(...ps),L=[];for(let i=1;i<=30&&top+i<65536;i++)L.push(`a=candidate:${900000+i} 1 udp ${1600000000-i} ${ip} ${top+i} typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n`);return sdp.replace("a=ice-ufrag",()=>L.join("")+"a=ice-ufrag")};
-const ring=(l,i)=>(async()=>{const f=db();if(!f)throw new Error("Sign in first");const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
-  try{return await new Promise(async(ok,no)=>{tm=setTimeout(()=>no(new Error(pc?NOWAY:"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),30000);
+const ring=(l,x)=>(async()=>{const f=db();if(!f)throw Object.assign(new Error("Sign in first"),{stop:1});const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
+  try{return await new Promise(async(ok,no)=>{x.kill=()=>no(new Error("Not needed"));tm=setTimeout(()=>no(new Error(pc?NOWAY:"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),14000);
     let got=false;off=ref.onSnapshot(async s=>{const d=s.data();if(!d?.offer||got)return;got=true;try{
       pc=new RTCPeerConnection({iceServers:[...JSON.parse(d.ice),...(l.t?[{urls:l.t.u,username:l.t.n,credential:l.t.p}]:[])]});const cs=[];pc.addEventListener("icecandidate",e=>e.candidate&&cs.push(e.candidate));
-      pc.addEventListener("connectionstatechange",()=>pc.connectionState==="failed"&&no(Object.assign(new Error(NOWAY),{again:1})));pc.ondatachannel=e=>{const dc=e.channel,c={pc,dc,n:0,w:{}};dc.binaryType="arraybuffer";
-        const lost=()=>{if(line[l.pc]){delete line[l.pc]}for(const k in c.w)c.w[k].fail(new Error("Line lost"));c.w={};pc.close()};
-        dc.onclose=lost;pc.onconnectionstatechange=()=>["failed","closed"].includes(pc.connectionState)&&lost();
-        dc.onmessage=m=>{if(typeof m.data==="string"){const j=JSON.parse(m.data);c.w[j.id]?.msg(j)}else c.w[new DataView(m.data).getUint32(0)]?.bytes(new Uint8Array(m.data,4))};
+      pc.addEventListener("connectionstatechange",()=>pc.connectionState==="failed"&&no(Object.assign(new Error(NOWAY),{again:1})));pc.ondatachannel=e=>{const dc=e.channel,c={pc,dc,n:0,w:{},last:Date.now()};dc.binaryType="arraybuffer";
+        const lost=c.lost=()=>{if(c.on&&!c.gone)delete line[l.pc];c.gone=true;for(const k in c.w)c.w[k].fail(new Error("Line lost"));c.w={};pc.close()};
+        dc.onclose=lost;let gap=0;pc.onconnectionstatechange=()=>{clearTimeout(gap);if(["failed","closed"].includes(pc.connectionState))lost();else if(pc.connectionState==="disconnected")gap=setTimeout(lost,4000)};
+        dc.onmessage=m=>{c.last=Date.now();if(typeof m.data==="string"){const j=JSON.parse(m.data);c.w[j.id]?.msg(j)}else c.w[new DataView(m.data).getUint32(0)]?.bytes(new Uint8Array(m.data,4))};
         const go=()=>ok(c);dc.readyState==="open"?go():dc.onopen=go};
       await pc.setRemoteDescription({type:"offer",sdp:d.offer});await pc.setLocalDescription(await pc.createAnswer());
-      await new Promise(r=>{if(pc.iceGatheringState==="complete")return r();pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());setTimeout(r,l.t?3000:1500)});
-      await ref.update({answer:guess(pc.localDescription.sdp,cs)});setTimeout(()=>no(Object.assign(new Error(NOWAY),{again:1})),i===1?6000:i===2?10000:16000)}catch(e){no(e)}},no);
+      await new Promise(r=>{if(pc.iceGatheringState==="complete")return r();pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());let k=0;pc.addEventListener("icecandidate",e=>e.candidate?.type===(l.t?"relay":"srflx")&&++k&&setTimeout(r,k>1||l.t?100:500));setTimeout(r,l.t?3000:1500)});
+      await ref.update({answer:guess(pc.localDescription.sdp,cs)});setTimeout(()=>no(Object.assign(new Error(NOWAY),{again:1})),12000)}catch(e){no(e)}},no);
     ref.set({pc:l.pc,at:firebase.firestore.FieldValue.serverTimestamp()}).catch(no)})}
-  catch(e){pc?.close();if(e.code==="permission-denied")throw new Error("The database rules for CCTV are not published yet.");throw e}finally{clearTimeout(tm);off();ref.delete().catch(()=>{})}})();
-async function far(l,path,data,signal){const c=await dial(l);const id=++c.n;return new Promise((ok,no)=>{let out,ctl;const over=e=>{delete c.w[id];signal?.removeEventListener("abort",ab)};
+  catch(e){pc?.close();if(e.code==="permission-denied")throw Object.assign(new Error("The database rules for CCTV are not published yet."),{stop:1});throw e}finally{clearTimeout(tm);off();ref.delete().catch(()=>{})}})();
+const far=async(l,path,data,signal)=>send(await fresh(l),path,data,signal,keys[kid(l)]);
+function send(c,path,data,signal,key){const id=++c.n;return new Promise((ok,no)=>{let out,ctl;const over=e=>{delete c.w[id];signal?.removeEventListener("abort",ab)};
     const ab=()=>{over();try{c.dc.send(JSON.stringify({stop:id}))}catch(e){}const e=new DOMException("stopped","AbortError");no(e);try{ctl?.error(e)}catch(x){}};
     if(signal?.aborted)return ab();signal?.addEventListener("abort",ab);
     c.w[id]={fail:e=>{over();no(e);try{ctl?.error(e)}catch(x){}},bytes:b=>{try{ctl?.enqueue(b)}catch(e){}},
       msg:j=>{if(j.end&&ctl){over();try{ctl.close()}catch(e){}return}if(j.j){over();return ok({ok:j.s===200,status:j.s,json:async()=>j.j})}out=new ReadableStream({start:x=>{ctl=x},cancel:ab});ok({ok:j.s===200,status:j.s,json:async()=>({}),body:out})}};
-    try{c.dc.send(JSON.stringify({id,path,key:keys[kid(l)]||"",...(data?{data}:{})}))}catch(e){c.w[id].fail(new Error("Line lost"))}})}
+    try{c.dc.send(JSON.stringify({id,path,key:key||"",...(data?{data}:{})}))}catch(e){c.w[id].fail(new Error("Line lost"))}})}
 
 /* ---------- signed requests ---------- */
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -63,7 +69,11 @@ const ask=async(l,p,d)=>(await call(l,p,d)).json();
 
 /* ---------- player: one line per PC carries all its cameras ---------- */
 class Tile{constructor(v,say){this.v=v;this.say=say;this.q=[];v.muted=true;v.playsInline=true;v.autoplay=true}
-  open(init){let c="avc1.42E01F",au=false;for(let i=4;i<init.length-8;i++)if(init[i]===97&&init[i+1]===118&&init[i+2]===99&&init[i+3]===67){c="avc1."+hex(init.slice(i+5,i+8));break}
+  /* the browser gave up on the picture: start it again from the last beginning */
+  again(){if(Date.now()-(this.ro||0)<2500)return;this.ro=Date.now();const i=this.last;this.close();if(i)this.open(i)}
+  /* called every 3 seconds: pictures arrive but nothing moves = hanging */
+  check(){const t=this.v.currentTime,n=this.n||0;if(this.ms&&n>(this.n0||0)+1&&t===this.t0){this.v.paused?this.v.play().catch(()=>{}):0;if(++this.bad>1){this.bad=0;this.again()}}else this.bad=0;if(t!==this.t0||this.bad===0)this.n0=n;this.t0=t}
+  open(init){this.last=init;let c="avc1.42E01F",au=false;for(let i=4;i<init.length-8;i++)if(init[i]===97&&init[i+1]===118&&init[i+2]===99&&init[i+3]===67){c="avc1."+hex(init.slice(i+5,i+8));break}
     for(let i=4;i<init.length-4&&!au;i++)au=init[i]===109&&init[i+1]===112&&init[i+2]===52&&init[i+3]===97&&init[i-4]===0;if(au)c+=",mp4a.40.2";
     /* the camera came back: go on in the same picture, so it stands still for a moment instead of going black */
     if(this.b&&this.c===c&&this.ms?.readyState==="open"){this.q=this.q.filter(x=>x.init);this.q.push({init});this.next();return}
@@ -71,22 +81,25 @@ class Tile{constructor(v,say){this.v=v;this.say=say;this.q=[];v.muted=true;v.pla
     const M=window.MediaSource||window.ManagedMediaSource;if(!M){this.say("This browser cannot show live video. Use Chrome.");return}
     const ms=this.ms=new M();if(window.ManagedMediaSource&&!window.MediaSource)this.v.disableRemotePlayback=true;this.url=URL.createObjectURL(ms);this.v.src=this.url;this.q=[init];
     ms.addEventListener("sourceopen",()=>{if(this.ms!==ms)return;try{this.b=ms.addSourceBuffer(`video/mp4; codecs="${c}"`);this.b.addEventListener("updateend",()=>this.next());this.next()}catch(e){this.say("Video type not supported")}},{once:true})}
-  add(d){if(!this.ms)return;this.q.push(d);if(this.q.length>40)this.q=[...this.q.slice(0,-20).filter((x,i)=>x.init||i===0&&!this.b),...this.q.slice(-20)];this.next()}
+  add(d){this.n=(this.n||0)+1;if(!this.ms)return;this.q.push(d);if(this.q.length>40)this.q=[...this.q.slice(0,-20).filter((x,i)=>x.init||i===0&&!this.b),...this.q.slice(-20)];this.next()}
   next(){const b=this.b,v=this.v;if(!b||b.updating||this.ms?.readyState!=="open")return;
-    try{const r=v.buffered;if(r.length){const end=r.end(r.length-1);if(v.currentTime<r.start(r.length-1)||end-v.currentTime>4)v.currentTime=Math.max(r.start(r.length-1),end-1);if(v.paused)v.play().catch(()=>{});
+    try{const r=v.buffered;if(r.length){const end=r.end(r.length-1);if(v.currentTime<r.start(r.length-1)||end-v.currentTime>4)v.currentTime=Math.max(r.start(r.length-1),end-1);v.playbackRate=end-v.currentTime>3?1.15:1;if(v.paused)v.play().catch(()=>{});
       if(end-r.start(0)>30){b.remove(0,end-12);return}}
-      const d=this.q[0];if(!d)return;if(d.init){b.abort();b.timestampOffset=r.length?r.end(r.length-1)+.05:0;this.q.shift();b.appendBuffer(d.init);return}this.q.shift();b.appendBuffer(d)}catch(e){this.q=[];if(v.error)this.close()}}
+      const d=this.q[0];if(!d)return;if(d.init){b.abort();b.timestampOffset=r.length?r.end(r.length-1)+.05:0;this.q.shift();b.appendBuffer(d.init);return}this.q.shift();b.appendBuffer(d)}catch(e){this.q=[];if(v.error||this.ms?.readyState!=="open")this.again()}}
   close(){if(this.url)URL.revokeObjectURL(this.url);this.ms=this.b=this.url=this.c=null;this.q=[]}}
-async function play(l,ids,hd,tiles,signal){const r=await call(l,"/live?c="+ids.join(",")+"&hd="+(hd?1:0),null,signal),rd=r.body.getReader();let parts=[],n=0;
+const LV=["Very Light","Light","Medium","Full"];let now=st(()=>JSON.parse(sessionStorage.getItem(KEY+"-lv")));const qual=()=>st(()=>localStorage.getItem(KEY+"-q"))||"auto";
+const level=q=>{if(q===now)return;now=q;st(()=>sessionStorage.setItem(KEY+"-lv",q));count()};
+const want=()=>{if(qual()!=="auto")return qual();const n=navigator.connection;return "a"+(now??(n&&(n.saveData||/2g|3g/.test(n.effectiveType))?1:3))};
+async function play(l,ids,hd,tiles,signal){const r=await call(l,"/live?c="+ids.join(",")+"&hd="+(hd?1:0)+"&q="+want(),null,signal),rd=r.body.getReader();let parts=[],n=0,beat=false;
   const take=k=>{const o=new Uint8Array(k);let i=0;while(i<k){const p=parts[0],m=Math.min(p.length,k-i);o.set(p.subarray(0,m),i);i+=m;if(m===p.length)parts.shift();else parts[0]=p.subarray(m)}n-=k;return o};
-  const fill=async k=>{while(n<k){let to;const x=await Promise.race([rd.read(),new Promise((_,no)=>{to=setTimeout(()=>no(new Error("Line lost")),20000)})]).finally(()=>clearTimeout(to));if(x.done)throw new Error("Line lost");parts.push(x.value);n+=x.value.length}};
-  try{for(;;){await fill(6);const h=take(6),len=new DataView(h.buffer).getUint32(2);await fill(len);const d=take(len),t=tiles[h[1]];if(!t)continue;if(h[0]===0)t.open(d);else if(h[0]===1)t.add(d);else if(h[0]===2)t.say(new TextDecoder().decode(d))}}
+  const fill=async k=>{while(n<k){let to;const x=await Promise.race([rd.read(),new Promise((_,no)=>{to=setTimeout(()=>{if(l.pc&&!l.u)line[l.pc]?.then(c=>c.lost(),()=>{});no(new Error("Line lost"))},beat?8000:20000)})]).finally(()=>clearTimeout(to));if(x.done)throw new Error("Line lost");parts.push(x.value);n+=x.value.length}};
+  try{for(;;){await fill(6);const h=take(6),len=new DataView(h.buffer).getUint32(2);await fill(len);const d=take(len),t=tiles[h[1]];if(h[0]===3&&len){beat=true;level(JSON.parse(new TextDecoder().decode(d)).q);continue}if(!t)continue;if(h[0]===0)t.open(d);else if(h[0]===1)t.add(d);else if(h[0]===2)t.say(new TextDecoder().decode(d))}}
   finally{rd.cancel().catch(()=>{})}}
 
 /* ---------- the wall: kept alive while the page redraws around it ---------- */
 let info={},wall=null,ctl=null,cams=[],err={},busy=false,big=null,run=0;const cols=()=>st(()=>localStorage.getItem(KEY+"-cols"))||"auto";
-const dot=(el,s)=>{const c=el.querySelector(".cv-st");c.textContent=s==="live"?"Live":s==="connecting"?"Connecting":s==="reconnecting"?"Reconnecting":s;c.className="cv-st "+(s==="live"?"on":"");count()};
-const count=()=>{const e=document.getElementById("cvCount");if(e)e.textContent=`${wall?wall.querySelectorAll(".cv-t .cv-st.on").length:0} of ${cams.length} Live`};
+const dot=(el,s)=>{const c=el.querySelector(".cv-st");c.textContent=s==="live"?"Live":s==="connecting"?"Connecting":s==="reconnecting"?"Camera Reconnecting":s==="line"?"Internet Reconnecting":s;c.className="cv-st "+(s==="live"?"on":"");count()};
+const count=()=>{const e=document.getElementById("cvCount");if(e)e.textContent=`${wall?wall.querySelectorAll(".cv-t .cv-st.on").length:0} of ${cams.length} Live${now!=null&&wall?` · Picture ${LV[now]}`:""}`};
 const active=()=>S.ready&&me()&&S.route.mod==="home"&&S.route.tab==="cctv"&&!document.hidden;
 function stop(){run++;ctl?.abort();ctl=null;shut();wall?.querySelectorAll(".cv-t").forEach(t=>{t._p?.close();t.querySelector(".cv-st").className="cv-st"})}
 async function load(){if(busy)return;busy=true;try{const f=db();if(f)away=(await f.collection("cctv").get({source:"server"})).docs.map(d=>({pc:d.id,n:d.data().n||"Cameras",t:d.data().turn||null}))}catch(e){away=[];if(e.code!=="permission-denied")console.warn("cctv",e)}
@@ -99,17 +112,17 @@ function build(){stop();wall=document.createElement("div");wall.className="cv-wa
   for(const c of cams){const t=document.createElement("div");t.className="cv-t";t.innerHTML=`<video></video><span class="cv-n">${esc(c.name)}</span><span class="cv-st">Connecting</span><button type="button" class="cv-e" data-a="cvEdit" data-x="${c.l}|${esc(c.id)}" title="Change or remove this camera" aria-label="Change ${esc(c.name)}">✎</button>`;
     t._c=c;t._p=new Tile(t.querySelector("video"),s=>dot(t,s));t.addEventListener("click",e=>{if(!e.target.closest(".cv-e"))zoom(c)});wall.appendChild(t)}size()}
 const size=()=>{if(wall)wall.style.gridTemplateColumns=cols()==="auto"?"":`repeat(${+cols()},minmax(0,1fr))`};
-function begin(){if(ctl||!wall||!active())return;const c=ctl=new AbortController(),my=++run;
-  links().forEach(async(l,i)=>{const T=[...wall.querySelectorAll(".cv-t")].filter(t=>t._c.l===i);if(!T.length)return;let w=2;
-    while(run===my){const t0=Date.now();try{await play(l,T.map(t=>t._c.id),false,T.map(t=>t._p),c.signal)}catch(e){if(e.name==="AbortError"||run!==my)return;if(e.pin){stop();return void load()}T.forEach(t=>dot(t,"reconnecting"))}
-      w=Date.now()-t0>20000?1:Math.min(w+2,10);await new Promise(r=>setTimeout(r,w*1000))}})}
-function shut(){if(!big)return;const b=big;big=null;b.off?.();b.c.abort();b.p.close();b.el.remove()}
+function begin(){if(ctl||big||!wall||!active())return;const c=ctl=new AbortController(),my=++run;
+  links().forEach(async(l,i)=>{const T=[...wall.querySelectorAll(".cv-t")].filter(t=>t._c.l===i);if(!T.length)return;let w=.3;
+    while(run===my){const t0=Date.now();try{await play(l,T.map(t=>t._c.id),false,T.map(t=>t._p),c.signal)}catch(e){if(e.name==="AbortError"||run!==my)return;if(e.pin){stop();return void load()}T.forEach(t=>dot(t,"line"))}
+      w=Date.now()-t0>15000?.3:Math.min(w*2+.5,5);await new Promise(r=>setTimeout(r,w*1000))}})}
+function shut(){if(!big)return;const b=big;big=null;b.off?.();b.c.abort();b.p.close();b.el.remove();setTimeout(look,0)}
 const ICO=d=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 function zoom(c){shut();const el=document.createElement("div");el.className="cv-big";el.setAttribute("role","dialog");el.setAttribute("aria-label",c.name);const arrow=(k,t,d)=>`<button type="button" class="cv-ar cv-${k}" data-m="${k}" aria-label="Move ${t}">${ICO(`<path d="${d}"/>`)}</button>`;
   el.innerHTML=`<video></video><span class="cv-n">${esc(c.name)} · HD</span><span class="cv-st">Connecting</span><div class="cv-bar"><button type="button" class="btn cv-x">← Back</button><button type="button" class="btn cv-snd">Sound Off</button><button type="button" class="btn cv-talk" hidden>Hold To Talk</button><span class="cv-msg" role="status">Checking what this camera can do…</span></div><div class="cv-pad" hidden>${arrow("u","up","M6 15l6-6 6 6")}${arrow("l","left","M15 6l-6 6 6 6")}${arrow("r","right","M9 6l6 6-6 6")}${arrow("d","down","M6 9l6 6 6-6")}</div>`;(document.fullscreenElement||document.body).appendChild(el);
-  const $=q=>el.querySelector(q),l=links()[c.l],v=$("video"),p=new Tile(v,s=>dot(el,s)),b=big={el,p,c:new AbortController()},msg=t=>{$(".cv-msg").textContent=t||""};$(".cv-x").onclick=shut;$(".cv-x").focus();
+  const $=q=>el.querySelector(q),l=links()[c.l],v=$("video"),p=new Tile(v,s=>dot(el,s)),b=big={el,p,c:new AbortController()},msg=t=>{$(".cv-msg").textContent=t||""};run++;ctl?.abort();ctl=null;/* the whole line is for the big picture */$(".cv-x").onclick=shut;$(".cv-x").focus();
   $(".cv-snd").onclick=()=>{v.muted=!v.muted;$(".cv-snd").textContent=v.muted?"Sound Off":"Sound On"};
-  (async()=>{while(big===b){try{await play(l,[c.id],true,[p],b.c.signal)}catch(e){if(big!==b)return;if(e.pin){shut();stop();return void load()}dot(el,"reconnecting")}await new Promise(r=>setTimeout(r,1500))}})();
+  (async()=>{while(big===b){try{await play(l,[c.id],true,[p],b.c.signal)}catch(e){if(big!==b)return;if(e.pin){shut();stop();return void load()}dot(el,"line")}await new Promise(r=>setTimeout(r,700))}})();
   /* moving: runs while a button is held; the camera stops by itself after 2 seconds if this line breaks */
   const D={u:[0,.6],d:[0,-.6],l:[-.6,0],r:[.6,0]};let tick=0,sent=Promise.resolve();const ptz=d=>sent=sent.then(()=>ask(l,"/ptz",{id:c.id,...(d?{x:d[0],y:d[1]}:{})})).then(()=>msg(""),e=>msg(e.message));
   const halt=()=>{if(!tick)return;clearInterval(tick);tick=0;ptz()};
@@ -124,6 +137,8 @@ function zoom(c){shut();const el=document.createElement("div");el.className="cv-
   const T=$(".cv-talk");T.onpointerdown=e=>{e.preventDefault();T.setPointerCapture?.(e.pointerId);speak()};T.onpointerup=T.onpointercancel=T.onlostpointercapture=hush;T.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&!e.repeat){e.preventDefault();speak()}};T.onkeyup=hush;T.oncontextmenu=e=>e.preventDefault();b.off=()=>{halt();hush()};
   ask(l,"/can",{id:c.id}).then(k=>{if(big!==b)return;$(".cv-pad").hidden=!k.ptz;T.hidden=!k.talk;msg([!k.ptz&&"Moving",!k.talk&&"Talking"].filter(Boolean).join(" and ")+(k.ptz&&k.talk?"":" is not offered by this camera outside its own app."));if(k.ptz&&k.talk)msg("")},e=>big===b&&msg(/not found/i.test(e.message)?"To move and talk, update the program on the camera PC (Setup.bat, version 4).":e.message))}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&big)shut()});
+setInterval(()=>{if(ctl&&!document.hidden)wall?.querySelectorAll(".cv-t").forEach(t=>t._p.check());big?.p.check()},3000);
+window.addEventListener("online",hang);{const n=navigator.connection;let t=n?.type;n?.addEventListener?.("change",()=>{if(n.type!==t){t=n.type;hang()}})}
 let idle=0;const look=()=>{const h=document.getElementById("cvHost");clearTimeout(idle);if(active()&&h){if(!wall)return void load();if(wall.parentNode!==h)h.appendChild(wall);wall.querySelectorAll("video").forEach(v=>v.src&&v.play().catch(()=>{}));count();begin()}else{if(ctl||big)stop();if(Object.keys(line).length)idle=setTimeout(hang,60000)}};
 J.afterRender.push(look);document.addEventListener("visibilitychange",look);
 
@@ -135,14 +150,21 @@ const page=()=>{const L=links();if(!L.length)return CSS+(busy||!wall?`<div class
   const bad=Object.entries(err).map(([i,e])=>`<p class="err">${esc(L[i]?.n||"")}: ${esc(e)}</p>`).join("");
   return CSS+`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><span class="chip ok" id="cvCount">0 of ${cams.length} Live</span><button class="btn small" data-a="cvAdd">+ Add Camera</button><button class="btn small" data-a="cvFind">Find Cameras</button>
   <select id="cvCols" style="width:auto" aria-label="Cameras per row">${[["auto","Fit Screen"],["1","1 Per Row"],["2","2 Per Row"],["3","3 Per Row"],["4","4 Per Row"]].map(([k,t])=>`<option value="${k}" ${cols()===k?"selected":""}>${t}</option>`).join("")}</select>
-  <button class="btn small" data-a="cvFull">⛶ Full Screen</button><button class="btn small" data-a="cvReload">↻ Reconnect</button><button class="btn small" data-a="cvLinks">Linked PCs</button></div>${bad}
+  <select id="cvQ" style="width:auto" aria-label="Picture quality">${[["auto","Auto Quality"],["1","Data Saver"],["3","Always Full"]].map(([k,t])=>`<option value="${k}" ${qual()===k?"selected":""}>${t}</option>`).join("")}</select>
+  <button class="btn small" data-a="cvFull">⛶ Full Screen</button><button class="btn small" data-a="cvReload">↻ Reconnect</button><button class="btn small" data-a="cvSig">Signal Check</button><button class="btn small" data-a="cvLinks">Linked PCs</button></div>${bad}
   ${L.map((l,i)=>l.u&&info[i]&&!info[i].any&&!info[i].locked?`<div class="row pb" style="gap:8px;margin-bottom:8px"><button class="btn primary" data-a="cvAny" data-x="${i}">Switch On View Anywhere</button><span class="hint">Once, on this PC. After that your login alone shows ${esc(l.n)} on any device.</span></div>`:"").join("")}<div id="cvBox"><div id="cvHost"></div></div>${busy&&!cams.length?`<div class="empty"><strong>Connecting to ${esc(L.map(l=>l.n).join(", "))}…</strong><span>This can take a few seconds.</span></div>`:L.some((l,i)=>info[i]?.locked)?`<div class="empty"><strong>Locked</strong><span>The CCTV password is needed each time this page is opened.</span><button class="btn primary" data-a="cvOpen">Enter CCTV Password</button></div>`:!cams.length&&!busy&&!bad&&wall?`<div class="empty"><strong>No camera yet</strong><span>Press Find Cameras, or Add Camera to type the IP address.</span></div>`:""}`};
-document.addEventListener("change",e=>{if(e.target.id==="cvCols"){st(()=>localStorage.setItem(KEY+"-cols",e.target.value));size()}});
+document.addEventListener("change",e=>{if(e.target.id==="cvCols"){st(()=>localStorage.setItem(KEY+"-cols",e.target.value));size()}if(e.target.id==="cvQ"){st(()=>localStorage.setItem(KEY+"-q",e.target.value));now=null;run++;ctl?.abort();ctl=null;count();begin()}});
 J.act("cvOpen",()=>{const i=links().findIndex((l,i)=>info[i]?.locked);if(i>=0)unlock(i)});J.act("cvFull",()=>document.getElementById("cvBox")?.requestFullscreen?.());J.act("cvReload",()=>{toast("Connecting again");load()});
 const F=(l,h)=>`<label class="fld" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px"><span>${l}</span>${h}</label>`;
 J.act("cvLink",()=>{const L=links();J.drawer({title:"Link A Camera PC",submit:"Link",body:F("Place",`<input name="n" required maxlength="30" value="${L.length?"":"Restaurant"}">`)+F("Address (leave as it is)",`<input name="u" required value="${LOCAL}" autocomplete="off" spellcheck="false">`)+F("Secret code",`<input name="k" type="password" required autocomplete="off">`)+`<label class="row" style="gap:8px"><input type="checkbox" name="r" ${L.length&&!remd()?"":"checked"}> Remember on this device until I sign out</label><p class="hint">On a PC that staff also use, take the tick off: the link then ends when the browser tab is closed.</p>`,
   onSubmit:async(d,f)=>{const u=addr(d.u.trim()),k=d.k.toUpperCase().replace(/[^A-Z2-7]/g,"");if(!u)return "Use http://127.0.0.1:8790 on the camera PC, or its https address ending .ts.net.";if(k.length!==32)return "The code has 32 letters and numbers.";const l={n:d.n.trim(),u,k};try{l.pc=(await ask(l,"/info")).any||""}catch(e){return e.message}
     keep([...local().filter(x=>x.u!==u),l],f.querySelector("[name=r]").checked);wall=null;cams=[];stop();toast("Linked")}})});
+J.act("cvSig",async()=>{const L=links();J.drawer({title:"Signal Check",wide:true,body:`<div id="cvSigB"><p class="hint">Checking each camera and the line, about 5 seconds…</p></div>`});const R=[];
+  for(const [i,l] of L.entries()){let ms=null;try{const c=l.u?null:await fresh(l);(await c?.pc.getStats())?.forEach(s=>{if(s.type==="candidate-pair"&&s.nominated&&s.currentRoundTripTime!=null)ms=Math.round(s.currentRoundTripTime*1000)});
+      R.push([`Internet: ${l.n} to this device`,l.u?"Not used on this PC":ms==null?"-":ms+" ms",now==null?"-":"Picture "+LV[now],l.u?"ok":ms>250||now===0?"bad":ms>120||now<3?"mid":"ok",ms>250||now<2?"Use a better Wi-Fi or network here, or choose Data Saver":""]);
+      for(const h of (await ask(l,"/health")).cams){const c=cams.find(c=>c.id===h.id);const g=h.lost>1||h.drops>5||h.ms>150?"bad":h.lost||h.drops>1||h.ms>50||h.max>400?"mid":"ok";R.push([`Camera Wi-Fi: ${c?.name||h.id}`,h.ms==null?"No answer":h.ms+" ms, worst "+h.max+" ms",`${h.lost} of 6 lost · ${h.drops} breaks in 1 hour`,g,g==="ok"?"":"Move the router or a Wi-Fi extender nearer to this camera"])}}
+    catch(e){R.push([l.n,"-","-","bad",/not found/i.test(e.message)?"Update the program on the camera PC (Setup.bat, version 6) to check the cameras":e.message])}}
+  const b=document.getElementById("cvSigB");if(b)b.innerHTML=`<div class="tbl-wrap"><table><thead><tr><th>Part Of The Way</th><th>Answer Time</th><th>Breaks</th><th>Signal</th><th>What Helps</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><span class="chip ${r[3]==="ok"?"ok":r[3]==="mid"?"warn":"bad"}">${r[3]==="ok"?"Good":r[3]==="mid"?"Fair":"Weak"}</span></td><td>${esc(r[4])}</td></tr>`).join("")}</tbody></table></div>`});
 J.act("cvLinks",()=>J.drawer({title:"Linked PCs",body:`<div class="tbl-wrap"><table><thead><tr><th>Place</th><th>Seen Through</th><th>Cameras</th><th>Mobile Relay</th><th></th></tr></thead><tbody>${links().map((l,i)=>`<tr><td>${esc(l.n)}</td><td>${l.u?"This PC":"Anywhere (your login)"}</td><td>${cams.filter(c=>c.l===i).length}</td><td>${l.t?`<span class="chip ok">On</span> `:""}<button type="button" class="btn small" data-a="cvTurn" data-x="${i}">${l.t?"Change":"Add"}</button></td><td><button type="button" class="btn small" data-a="cvUnlink" data-x="${i}">Remove</button></td></tr>`).join("")}</tbody></table></div><button type="button" class="btn" data-a="cvLink">+ Link This PC</button><p class="hint">Remove stops View Anywhere for that PC; its cameras stay saved there. Mobile Relay is needed only if a phone on mobile data cannot connect.</p>`}));
 J.act("cvUnlink",async el=>{if(el.dataset.sure!=="1"){el.dataset.sure="1";el.textContent="Tap again";return}const l=links()[+el.dataset.x],r=remd();if(!l)return;stop();try{if(l.u){await ask(l,"/anywhere",{off:1}).catch(()=>{});keep(local().filter(x=>x.u!==l.u),r)}if(l.pc)await db()?.collection("cctv").doc(l.pc).delete()}catch(e){J.drawerErr(e.message);return}hang();wall=null;cams=[];J.closeDrawer();J.render()});
 /* gives the camera PC a login of its own, which the rules let only wait for the owner's calls */
