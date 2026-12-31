@@ -1,6 +1,6 @@
 /* Staff quarter CESC · Billing Error · perks — OT adjustments, approved by the Super Admin.
-   • Quarter: a tick beside each staff name (account field qtr). The quarter's CESC connection (meta/staffQtr.conn, its bill records:
-     period + amount) is shared EQUALLY among the ticked staff in service in the bill's period month — one person alone pays the whole bill.
+   • Quarter: a tick beside each staff name (account field qtr). The quarter's CESC connection is fixed (the Staff quarter meter row of Masters & lists);
+     each bill is shared EQUALLY among those who stayed that month (month list "Set Stay", else the ticked staff in service) — one alone pays it all.
      Counted from the joining month; each share falls due in the payroll month of the bill date.
    • Billing Error shorts (js/billerr.js) fall due in the month of the bill.
    • Every month both are taken from that month's OT (Billing Error first); what OT cannot cover carries to the next month; in the exit
@@ -14,7 +14,10 @@ const J=window.J,{esc,inr,money0,r2,fmtDate,today,toast}=J;
 const arr=x=>Array.isArray(x)?x:[];
 const SA=()=>J.myRole?.()==="Super Admin";
 const FROM=()=>J.settings().payrollFrom||J.settings().startMonth||"2026-04";
-const Q=()=>J.get("meta","staffQtr")||{id:"staffQtr",conn:"ebill-05177197003",bills:{}};
+const Q=()=>J.get("meta","staffQtr")||{id:"staffQtr",bills:{}};
+/* the quarter's connection is fixed: the "Staff quarter meter" row of Masters & lists (nothing to choose, nothing to blank by mistake) */
+const qRow=()=>arr(J.get("meta","master")?.utils).find(u=>/staff\s*(qtr|quarter)/i.test((u.conn||"")+" "+(u.user||""))&&/cesc|elec/i.test((u.prov||"")+(u.util||"")));
+const conn=()=>{const u=qRow(),e=u&&J.get("meta","ebill-"+u.no);if(e)return e;const q=Q().conn;return (q&&J.get("meta",q))||J.all("meta").find(x=>/^ebill-/.test(x.id)&&/staff\s*(qtr|quarter)/i.test(J.get("accounts",x.ledger)?.name||""))||null};
 const P=()=>arr(J.get("meta","staffPerks")?.items);
 const AP=()=>J.get("meta","otAdj")?.ap||{};
 const saveMeta=async d=>{await J.store.put("meta",d);J.S.c.meta.set(d.id,d)};
@@ -29,17 +32,18 @@ const inSvc=(s,m)=>J.H?.inServiceRange?J.H.inServiceRange(s,m+"-01",mEnd(m)):tru
 const curM=()=>today().slice(0,7);
 // ---------- quarter CESC bills ----------
 /* bill records of the quarter connection: period (consumption month), bill date, amount payable (round net; gross when an earlier credit made it nil) */
-function bills(){const q=Q();const e=q.conn&&J.get("meta",q.conn);const out={};
+function bills(){const q=Q(),e=conn();const out={};
   for(const b of (Array.isArray(e?.bills)?e.bills:Object.values(e?.bills||{}))){if(!b?.period)continue;const a=+b.roundNet>0?+b.roundNet:+b.roundGross||+b.gross||0;if(a>0)out[b.period]={p:b.period,bd:b.billDate||mEnd(b.period),amt:a,no:b.billNo||""}}
   for(const [p,a] of Object.entries(q.bills||{})){if(a===""||a==null)delete out[p];else out[p]={p,bd:mEnd(p),amt:+a,no:"typed"}}return out}
-const residents=p=>J.staffList(true).filter(s=>s.qtr&&inSvc(s,p));
+/* who stayed that month: the month's own list when set (meta/staffQtr.stay[month]), else everyone ticked and in service */
+const residents=p=>{const L=Q().stay?.[p];return J.staffList(true).filter(s=>inSvc(s,p)&&(Array.isArray(L)?L.includes(s.id):s.qtr))};
 function share(p){const b=bills()[p];if(!b)return null;const R=residents(p);return {...b,ids:R.map(s=>s.id),each:R.length?r2(b.amt/R.length):0}}
 J.qtrShare=share;
-/* CESC estimate at exit: highest bill of the last 12 months ÷ people staying on the exit day, × days since the last billed period ÷ 30 */
-J.qtrEstimate=(s,exit)=>{if(!exit||!s.qtr)return {amt:0};const B=bills();const em=exit.slice(0,7);const ps=Object.keys(B).filter(p=>p<=em).sort();const last=ps.at(-1);
+/* CESC estimate at exit: highest bill of the last 12 months ÷ people staying that month, × days not yet billed ÷ 30 */
+J.qtrEstimate=(s,exit)=>{if(!exit)return {amt:0};const B=bills();const em=exit.slice(0,7);const ps=Object.keys(B).filter(p=>p<=em).sort();const last=ps.at(-1);
   const hiP=Object.keys(B).filter(p=>p>addM(em,-12)&&p<=em).sort((a,b)=>B[b].amt-B[a].amt)[0];if(!hiP||!last||last===em)return {amt:0};
-  const days=Math.max(0,dd(mEnd(last),exit));const n=Math.max(1,J.staffList(true).filter(x=>x.qtr&&J.H.inServiceRange(x,exit,exit)).length);const sh=r2(B[hiP].amt/n);
-  return {amt:Math.round(sh*days/30),hiP,hi:B[hiP].amt,n,share:sh,days}};
+  let t=0,days=0,n=0;for(let m=addM(last,1);m<=em;m=addM(m,1)){const R=residents(m);if(!R.some(x=>x.id===s.id))continue;const d=m===em?+exit.slice(8):dim(m);n=R.length;days+=d;t+=B[hiP].amt/n*d/30}
+  return {amt:Math.round(t),hiP,hi:B[hiP].amt,n,share:n?r2(B[hiP].amt/n):0,days}};
 // ---------- perks (from bills only) ----------
 const perksOf=sid=>P().filter(p=>arr(p.sids).includes(sid)).map(p=>({date:p.date,item:p.item,ref:p.ref||"",amt:r2((+p.amt||0)/arr(p.sids).length),id:p.id})).sort((a,b)=>a.date.localeCompare(b.date));
 function yearStart(s,d){const j=stints(s).filter(x=>x.join&&x.join<=d).at(-1)?.join||s.doj||"";if(!j)return "";let st=d.slice(0,4)+j.slice(4);if(st>d)st=(+d.slice(0,4)-1)+j.slice(4);return st<j?j:st}
@@ -47,13 +51,14 @@ const yearEnd=st=>{const d=new Date(st+"T12:00:00");d.setFullYear(d.getFullYear(
 J.perksYear=(s,upto)=>{const st=yearStart(s,upto);if(!st)return {st:"",en:"",list:[],tot:0};const list=perksOf(s.id).filter(p=>p.date>=st&&p.date<=upto);return {st,en:yearEnd(st),list,tot:r2(list.reduce((t,p)=>t+p.amt,0))}};
 // ---------- the plan: what falls due each month and what that month's OT can take ----------
 function berrDue(sid){const a=J.billErrAcc?.();const o={};if(!a)return o;for(const v of J.all("vouchers"))if(v.src?.col==="billerr")for(const l of v.lines)if(l.a===a&&l.s===sid&&l.dr>0){const m=v.date.slice(0,7);o[m]=r2((o[m]||0)+l.dr)}return o}
-function cesqDue(s){const o={};for(const p of Object.keys(bills())){const sh=share(p);if(!sh||!sh.ids.includes(s.id))continue;const bm=sh.bd.slice(0,7);const m=bm<p?p:bm;(o[m]??=[]).push({p,amt:sh.each,n:sh.ids.length,bill:sh.amt})}return o}
+function cesqDue(s){const o={};for(const p of Object.keys(bills())){const sh=share(p);if(!sh||!sh.ids.includes(s.id))continue;const bm=sh.bd.slice(0,7);let m=bm<p?p:bm;/* left before the bill came: it belongs to the exit month */const st=stints(s).find(x=>x.join&&x.exit&&x.join.slice(0,7)<=p&&x.exit.slice(0,7)>=p);if(st&&m>st.exit.slice(0,7))m=st.exit.slice(0,7);(o[m]??=[]).push({p,amt:sh.each,n:sh.ids.length,bill:sh.amt})}return o}
 J.otPlan=s=>{const out=[];const B=berrDue(s.id),C=cesqDue(s);if(!Object.keys(B).length&&!Object.keys(C).length&&!(lastExit(s)&&(J.perksYear(s,lastExit(s)).tot||J.qtrEstimate(s,lastExit(s)).amt)))return out;
   const last=J.H?.lastClosedMonth?.()||curM();const end=curM()>last?curM():last;let cb=0,cc=0;
   const exM=lastExit(s).slice(0,7),to=exM>end&&exM<=addM(end,3)?exM:end;/* a leaving day already recorded: its month shows before it begins */
   for(let m=FROM();m<=to;m=addM(m,1)){if(m>end&&m!==exM)continue;const nb=B[m]||0,nc=r2((C[m]||[]).reduce((t,x)=>t+x.amt,0));if(!inSvc(s,m)){cb=r2(cb+nb);cc=r2(cc+nc);continue}
     const ex=lastExit(s);const exitHere=!!ex&&ex.slice(0,7)===m;const ov=J.get("payroll",m)?.ov?.[s.id]||{};let ot=0;try{ot=Math.max(0,+J.payCalc(s,m,ov).finalOT||0)}catch(e){ot=0}
     const tb=r2(cb+nb),tc=r2(cc+nc);const db=exitHere?tb:Math.min(tb,ot),dc=exitHere?tc:Math.min(tc,Math.max(0,r2(ot-db)));
+    if(exitHere&&J.get("meta","finalSet")?.items?.[s.id+"|"+ex]){const a=AP()[m+"|"+s.id];if(a)out.push({m,ot:r2(ot),nb,nc,cesc:C[m]||[],tb:+a.berr||0,tc:+a.cesq||0,berr:+a.berr||0,cesq:+a.cesq||0,perk:+a.perk||0,qtr:+a.qtr||0,exit:ex,cfb:0,cfc:0});cb=cc=0;continue}/* finally settled: a later bill changes nothing */
     const perk=exitHere?J.perksYear(s,ex).tot:0,qe=exitHere?J.qtrEstimate(s,ex).amt:0;
     if(tb||tc||perk||qe)out.push({m,ot:r2(ot),nb,nc,cesc:C[m]||[],tb,tc,berr:r2(db),cesq:r2(dc),perk:r2(perk),qtr:r2(qe),exit:exitHere?ex:"",cfb:r2(tb-db),cfc:r2(tc-dc)});
     cb=r2(tb-db);cc=r2(tc-dc)}
@@ -65,17 +70,19 @@ J.staffExtra=(s,m)=>{const z={berr:0,cesq:0,perkRec:0,qtrEst:0,exit:""};const a=
 // ---------- UI: Payroll → Quarter & perks (Super Admin) ----------
 function vQtr(){if(!SA())return `<div class="panel pb muted">Super Admin only.</div>`;const q=Q();const B=bills();const ro=J.readOnly?.();
   const S=J.staffList(true).filter(s=>s.active!==false||s.qtr||(lastExit(s)&&lastExit(s)>=FROM()+"-01")).sort((a,b)=>(b.active!==false)-(a.active!==false)||String(a.code||"").localeCompare(String(b.code||"")));
-  const E=J.all("meta").filter(x=>/^ebill-/.test(x.id));const ps=Object.keys(B).sort().reverse();
-  return `<div class="filters"><label class="fld"><span>Staff quarter CESC connection</span><select data-ach="qtrConn" ${ro||!E.length?"disabled":""}>${E.map(e=>`<option value="${e.id}" ${q.conn===e.id?"selected":""}>${esc((e.consumerNo||e.id.slice(6))+" · "+(e.name||""))}</option>`).join("")}<option value="" ${!q.conn?"selected":""}>— none —</option></select></label>
-   ${ro?"":`<button class="btn w" data-a="qtrBill">+ Bill (typed)</button><button class="btn primary w" data-a="perkAdd">+ Give Products (Perks)</button>`}<span class="hint">Tick who stays in the quarter. Each CESC bill is shared equally among them (one person alone pays it all) and taken from OT once approved under OT adjustments.</span></div>
-  <section class="panel"><h2>Staying in the staff quarter</h2><div class="tbl-wrap"><table class="sheet" style="width:auto"><thead><tr><th>Staff</th><th>Stays</th><th>Joined</th><th>Left</th><th class="num">CESC share so far</th></tr></thead><tbody>
+  const cx=conn(),u=qRow();const lastB=Object.keys(B).sort().at(-1)||addM(curM(),-1);const ps=Object.keys(B);for(let m=addM(lastB,1);m<=curM();m=addM(m,1))ps.push(m);ps.sort().reverse();
+  return `<div class="filters"><span><b>Staff Quarter Meter</b> · ${cx?`CESC ID ${esc(cx.customerId||u?.note||"")} · consumer ${esc(cx.consumerNo||"")}`:'<span class="chip bad">Bills not loaded</span>'}</span>
+   ${ro?"":`<button class="btn w" data-a="qtrBill">+ Bill (typed)</button><button class="btn primary w" data-a="perkAdd">+ Give Products (Perks)</button>`}<span class="hint">Tick who usually stays. For a month that was different, press Set Stay on that month. One person alone pays the full bill, more share it equally; taken from OT after approval in OT adjustments.</span></div>
+  <section class="panel"><h2>Staying in the staff quarter</h2><div class="tbl-wrap"><table class="sheet" style="width:auto"><thead><tr><th>Staff</th><th>Usually Stays</th><th>Joined</th><th>Left</th><th class="num">CESC share so far</th></tr></thead><tbody>
    ${S.map(s=>{const C=cesqDue(s);const tot=r2(Object.values(C).flat().reduce((t,x)=>t+x.amt,0));const st=stints(s).at(-1)||{};return `<tr><td>${esc(sName(s))}${s.active===false?' <span class="hint">left</span>':""}</td><td><input type="checkbox" data-a="qtrTick" data-x="${s.id}" ${s.qtr?"checked":""} ${ro?"disabled":""}></td><td>${st.join?fmtDate(st.join):""}</td><td>${st.exit?fmtDate(st.exit):""}</td><td class="num">${tot?inr.format(tot):""}</td></tr>`}).join("")}</tbody></table></div></section>
-  <section class="panel"><h2>Quarter CESC bills · shared equally</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Period</th><th>Bill no.</th><th>Bill date</th><th class="num">Amount</th><th>Staying</th><th class="num">Share each</th><th>Taken in payroll</th></tr></thead><tbody>
-   ${ps.map(p=>{const sh=share(p);return `<tr><td>${J.monthLabel(p)}</td><td class="mono">${esc(sh.no)}</td><td>${fmtDate(sh.bd)}</td><td class="num">${inr.format(sh.amt)}</td><td>${sh.ids.map(id=>esc(sName(J.get("accounts",id)))).join(", ")||'<span class="hint">nobody ticked</span>'}</td><td class="num">${sh.ids.length?inr.format(sh.each):""}</td><td>${J.monthLabel(sh.bd.slice(0,7)<p?p:sh.bd.slice(0,7))}</td></tr>`}).join("")||'<tr><td colspan="7" class="muted">No bills on the chosen connection.</td></tr>'}</tbody></table></div></section>
+  <section class="panel"><h2>Quarter CESC bills · shared equally</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Period</th><th>Bill no.</th><th>Bill date</th><th class="num">Amount</th><th>Staying That Month</th><th>Basis</th><th class="num">Share Each</th><th>Taken In Payroll</th><th></th></tr></thead><tbody>
+   ${ps.map(p=>{const sh=share(p),R=residents(p),n=R.length,own=Array.isArray(q.stay?.[p]);const tk=sh?[...new Set(R.flatMap(s=>Object.entries(cesqDue(s)).filter(([,l])=>l.some(c=>c.p===p)).map(([m])=>m)))]:[];return `<tr><td>${J.monthLabel(p)}</td><td class="mono">${sh?esc(sh.no):""}</td><td>${sh?fmtDate(sh.bd):'<span class="hint">bill awaited</span>'}</td><td class="num">${sh?inr.format(sh.amt):""}</td><td>${R.map(s=>esc(sName(s))).join(", ")||'<span class="hint">Nobody · restaurant bears it</span>'}${own?' <span class="chip plain">set</span>':""}</td><td>${n>1?"Shared by "+n:n?"Alone, full bill":""}</td><td class="num">${sh&&n?inr.format(sh.each):""}</td><td>${tk.map(m=>J.monthLabel(m)).join(", ")}</td><td>${ro?"":`<button class="btn small" data-a="qtrStay" data-x="${p}">Set Stay</button>`}</td></tr>`}).join("")||'<tr><td colspan="9" class="muted">No bills yet.</td></tr>'}</tbody></table></div></section>
   ${backTable()}
   <section class="panel"><h2>Perks from bills · given back if the person leaves during the service year</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Date</th><th>Item</th><th>Bill / ref</th><th>Given To</th><th class="num">Total ₹</th><th class="num">Per Person ₹</th><th></th></tr></thead><tbody>
    ${P().slice().sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(p.item)}</td><td>${esc(p.ref||"")}</td><td>${arr(p.sids).map(id=>esc(sName(J.get("accounts",id)))).join(", ")}</td><td class="num">${inr.format(+p.amt||0)}</td><td class="num">${inr.format(r2((+p.amt||0)/Math.max(1,arr(p.sids).length)))}</td><td>${ro?"":`<button class="btn small" data-a="perkDel" data-x="${esc(p.id)}">Delete</button>`}</td></tr>`).join("")||'<tr><td colspan="7" class="muted">None yet.</td></tr>'}</tbody></table></div></section>`}
-J.act("qtrConn",async el=>{if(!SA()||J.readOnly?.()||el.value===(Q().conn||""))return;await saveMeta({...Q(),id:"staffQtr",conn:el.value});toast("Quarter connection saved");J.render()});
+J.act("qtrStay",el=>{if(!SA()||J.readOnly?.())return;const p=el.dataset.x,cur=new Set(residents(p).map(s=>s.id)),S=J.staffList(true).filter(s=>inSvc(s,p));
+  J.drawer({title:"Who Stayed In The Quarter · "+J.monthLabel(p),submit:"Save",body:`<table class="sheet" style="width:auto"><thead><tr><th>Stayed</th><th>Staff</th></tr></thead><tbody>${S.map(s=>`<tr><td><input type="checkbox" name="st_${esc(s.id)}" ${cur.has(s.id)?"checked":""}></td><td>${esc(sName(s))}</td></tr>`).join("")}</tbody></table><p class="hint">One person: full bill. More: equal share. Nobody: the restaurant bears it.</p>`,
+  onSubmit:async fd=>{const L=S.filter(s=>fd["st_"+s.id]).map(s=>s.id),def=S.filter(s=>s.qtr).map(s=>s.id),q=JSON.parse(JSON.stringify(Q()));q.id="staffQtr";q.stay={...(q.stay||{})};if(L.join()===def.join())delete q.stay[p];else q.stay[p]=L;await saveMeta(q);toast("Saved · check OT adjustments for the new share");setTimeout(()=>J.render(),50)}})});
 J.act("qtrTick",async el=>{if(!SA()||J.readOnly?.())return toast("Super Admin only");const s=J.get("accounts",el.dataset.x);if(!s)return;const n={...s,qtr:!!el.checked};await J.store.put("accounts",n);J.S.c.accounts.set(n.id,n);toast(s.name+(n.qtr?" stays in the quarter":" removed from the quarter"));J.render()});
 J.act("qtrBill",()=>{if(!SA())return;const q=Q();J.drawer({title:"Quarter CESC bill (typed)",submit:"Save",body:`<p class="hint">Only for a bill not on the connection. Leave the amount blank to remove a typed period.</p><div class="form">${J.fld("Period (consumption month)",`<input type="month" name="m" required value="${curM()}">`)}${J.fld("Amount payable ₹",`<input type="number" step="any" name="a">`)}</div>`,
   onSubmit:async fd=>{if(!fd.m)return "Pick the month.";const d=JSON.parse(JSON.stringify(q));d.id="staffQtr";d.bills??={};if(fd.a==="")delete d.bills[fd.m];else d.bills[fd.m]=+fd.a;await saveMeta(d);toast("Saved")}})});
