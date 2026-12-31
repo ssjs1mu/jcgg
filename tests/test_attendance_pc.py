@@ -34,4 +34,8 @@ D = "dd:00:00:00:00:04"; b.ask(D, "044"); t = datetime.now(); m0 = a.minute(t, b
 b.tick(t + timedelta(minutes=5), [D]); assert b.d["p"]["m:" + D]["s"] == [[m0, None]]
 b.take_staff({"v": "2", "staff": [{"i": "s4", "c": "T-044", "n": "Dev"}], "links": {D: "s4"}}); assert b.d["p"]["s4"]["s"] == [[m0, None]] and "m:" + D not in b.d["p"] and D not in b.req
 b.ask(C, "001"); b.take_staff({"v": "3", "staff": [], "links": {C: ""}}); assert "m:" + C not in b.d["p"]                          # refused: nothing stays
+from urllib.parse import quote
+for v, w in {"JCGG-003": "003", "jcgg-3": "003", "003": "003", "JCGG-011-B": "011", "jcgg 043": "043", " 7 ": "007", "ABC": "", "0034": "", "": "", "JCGG-": ""}.items(): assert a.code_of("code=" + quote(v)) == w, v
+E = "ee:00:00:00:00:05"; b.ask(E, "003", "10.0.0.5", 3); assert b.req[E]["same"] == 3 and "also" not in b.req[E]
+b.ask(E, "003"); assert "also" not in b.req[E]; b.ask(E, "011"); assert b.req[E]["also"] == ["003"]                               # two people behind one address
 print("attendance PC: all passed")

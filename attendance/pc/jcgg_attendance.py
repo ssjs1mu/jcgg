@@ -10,11 +10,11 @@ back = in again. The page behind the attendance QR is served by this PC, so it o
 staff code, and attendance counts from that minute; the owner approves the phone once. After that nobody scans anything. The day is kept on this PC and copied to Google Drive; JCGG Suite reads it there.
 A phone that is off is never marked absent, and minutes when this PC was off are noted, never counted against anybody."""
 from __future__ import annotations
-import base64, html, http.server, ipaddress, json, os, re, socket, subprocess, sys, threading, time, traceback, urllib.request
+import base64, html, http.server, ipaddress, json, os, re, socket, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
-VER = "1"
+VER = "2"
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("JCGG_ATT_DATA") or HERE / "data")
 PORT = int(os.environ.get("JCGG_ATT_PORT") or 8788)
@@ -222,12 +222,14 @@ class Book:
             self.save()
             return rolled
 
-    def ask(self, mac, code):
+    def ask(self, mac, code, ip="", same=1):
         with LOCK:
             if mac not in self.req and len(self.req) >= 30:
                 return False
             now = datetime.now()
-            self.req[mac] = {"code": code, "at": now.isoformat(timespec="minutes")}
+            o = self.req.get(mac, {})                   # a second code from one address: an extender stands between, not one phone
+            also = sorted({*o.get("also", []), *([o["code"]] if o else [])} - {code})
+            self.req[mac] = {"code": code, "at": now.isoformat(timespec="minutes"), "ip": ip, "same": same, **({"also": also} if also else {})}
             self.roll(now)
             m, r = minute(now, self.day), self.rec("m:" + mac)      # attendance is booked from the scan itself
             if not r["s"] or r["s"][-1][1] is not None:
@@ -280,7 +282,7 @@ def post(c, d, timeout=60):
 
 
 class Sync:
-    """Sends a change within a minute, a sign of life every 10 minutes; without internet it keeps everything here and sends it later."""
+    """Sends a change within a minute, a sign of life every 10 minutes (2 while a phone waits for approval); without internet it keeps everything here and sends it later."""
     def __init__(self, book):
         self.b, self.last, self.old, self.bad = book, 0, set(), 0
 
@@ -289,7 +291,7 @@ class Sync:
         c = conf()
         if not c.get("u"):
             return
-        if not (force or b.dirty or self.old or time.time() - self.last > 600):
+        if not (force or b.dirty or self.old or time.time() - self.last > (120 if b.req else 600)):
             return
         with LOCK:
             day, d = b.day, json.loads(json.dumps(b.d))
@@ -325,9 +327,9 @@ def home(b, mac):
         w = b.req.get(mac)
         refused = mac in b.staff.get("links", {})
         if w and not refused:
-            return page(f"<div class=c><h1>Request Sent</h1><p>Staff code <b>{html.escape(w['code'])}</b></p><p style='font-weight:700;color:#15803d'>Your attendance is counted from now ✓</p><p>Waiting for the owner's approval, once only.</p><p class=t>मालिक की मंज़ूरी का इंतज़ार है</p><p class=t>মালিকের অনুমোদনের অপেক্ষায়</p></div>")
-        return page("<div class=c><h1>JCGG Attendance</h1><p>Link this phone once. Type your staff code number (JCGG-<b>043</b>).</p><p class=t>अपना स्टाफ कोड नंबर लिखें</p><p class=t>আপনার স্টাফ কোড নম্বর লিখুন</p>"
-                    "<form method=post action=/link><input type=text name=code inputmode=numeric maxlength=3 pattern='[0-9]{1,3}' required autocomplete=off><button class=b>Link My Phone</button></form>"
+            return page(f"<div class=c><h1>Request Sent</h1><p>Staff code <b>JCGG-{html.escape(w['code'])}</b></p><p style='font-weight:700;color:#15803d'>Your attendance is counted from now ✓</p><p>Waiting for the owner's approval, once only.</p><p class=t>मालिक की मंज़ूरी का इंतज़ार है</p><p class=t>মালিকের অনুমোদনের অপেক্ষায়</p></div>")
+        return page("<div class=c><h1>JCGG Attendance</h1><p>Link this phone once. Type your staff code, like <b>JCGG-043</b> or only <b>043</b>.</p><p class=t>अपना स्टाफ कोड नंबर लिखें</p><p class=t>আপনার স্টাফ কোড নম্বর লিখুন</p>"
+                    "<form method=post action=/link><input type=text name=code maxlength=12 autocapitalize=characters placeholder='JCGG-043' required autocomplete=off><button class=b>Link My Phone</button></form>"
                     "<p><small>This page sees only that your phone is on the restaurant Wi-Fi. It does not follow you outside.</small></p></div>")
     r = b.d["p"].get(p["i"], {"s": []})
     t = "".join(f"<tr><td>{hm(i)}</td><td>{hm(o) if o is not None else 'Here Now'}</td></tr>" for i, o in r["s"])
@@ -335,6 +337,13 @@ def home(b, mac):
                 "<p style='font-weight:700;color:#15803d'>Phone linked ✓ No need to scan again</p><p>Keep Wi-Fi on. In and Out are marked by themselves.</p>"
                 "<p class=t>वाई-फ़ाई चालू रखें, दोबारा स्कैन की ज़रूरत नहीं</p><p class=t>ওয়াই-ফাই চালু রাখুন, আবার স্ক্যান করার দরকার নেই</p></div>"
                 + (f"<div class=c><table><tr><td><b>In</b></td><td><b>Out</b></td></tr>{t}</table></div>" if t else ""))
+
+
+def code_of(raw):
+    """JCGG-003, jcgg 3, 003 or JCGG-011-B: the number of the staff code, 3 digits; '' if it is not a code."""
+    v = (urllib.parse.parse_qs(raw).get("code") or [""])[0].strip()
+    m = re.fullmatch(r"(?:JCGG)?[\s-]*(\d{1,3})(?:[\s-]*[A-Z])?", v, re.I)
+    return m.group(1).zfill(3) if m else ""
 
 
 def serve(b, stop=None):
@@ -384,13 +393,14 @@ def serve(b, stop=None):
             raw = self.rfile.read(n).decode("utf-8", "replace")
             m = self.mac()
             if self.path == "/link":
-                c = re.search(r"code=(\d{1,3})\b", raw)
-                if m and c and not b.who(m) and b.ask(m, c.group(1).zfill(3)):
+                c = code_of(raw)
+                ip = self.headers.get("X-Test-Ip") if fake else self.client_address[0]
+                if m and c and not b.who(m) and b.ask(m, c, ip, sum(x[0] == m for x in table().values())):
                     self.send_response(303)
                     self.send_header("Location", "/")
                     self.send_header("Content-Length", "0")
                     return self.end_headers()
-                return self.send(page("<div class=c><p>Not possible. Ask the owner.</p></div>"), 400)
+                return self.send(page("<div class=c><p>This code is not right. Type it like JCGG-043 or 043. If it still does not work, ask the owner.</p><p><a href=/>Try Again</a></p></div>"), 400)
             self.send("", 404)
 
     s = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H)
