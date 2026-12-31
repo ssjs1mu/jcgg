@@ -151,7 +151,7 @@ const F=[
  ["mintsyrup","Mint Syrup",/mint syrup|mojito syrup/,/mint mocktail syrup/,null,{d:1.3}],
  ["mangocrush","Mango Crush",/mango (crush|pulp|syrup)/,/mango crush/,null,{d:1.3}],
  ["chocsyrup","Chocolate Syrup",/chocolate (syrup|sauce)/,/chocolate syrup/,null,{d:1.3}],
- ["soda","Soda Water",/soda water|club soda|chilled soda|\bsoda\b/,/kinley.*soda|soda \(kinley|bisleri.*soda/,null,{pc:250}],
+ ["soda","Soda Water",/soda water|club soda|chilled soda|\bsoda\b/,/kinley.*soda|soda \(kinley|bisleri.*soda/,null,{pc:320}],
  ["kewra","Kewra Water",/kewra/,/kewra/],
  ["papad","Papad",/papad/,/papad/,null,{pc:15}],
  ["bhujiya","Bhujiya / Sev",/bhujiya|\bsev\b/,/bhujiya/],
@@ -220,7 +220,7 @@ function parseReport(rows){const hi=rows.findIndex(r=>r.some(c=>/^invoice\s*no/i
 /* fizzy drinks: a bottle leaves the stock whole on the day it is opened; later serves use the open one until it is `days` old, then the rest is flat wastage.
    st = {ml (left in the open bottle), day, flat:[{d,ml}]}; take() opens a new bottle and gives its size, 0 when none is left. Returns what could not be served. */
 const dayNo=d=>Date.parse(d)/864e5;
-function goFlat(st,d,days){if(st.ml>1e-6&&dayNo(d)-dayNo(st.day)>=days){(st.flat??=[]).push({d:st.day,ml:st.ml});st.ml=0}return st}
+function goFlat(st,d,days){if(st.ml>1e-6&&dayNo(d)-dayNo(st.day)>=days){(st.flat??=[]).push({d:st.day,ml:st.ml,...(st.item?{i:st.item}:{})});st.ml=0}return st}
 function pour(st,d,amt,days,take){goFlat(st,d,days);let left=amt;for(;;){const u=Math.min(left,st.ml||0);st.ml=(st.ml||0)-u;left-=u;if(left<=1e-6)return 0;const b=take();if(!(b>0))return left;st.ml=b;st.day=d}}
 const api={pour,goFlat,lineIssue,guess,countDiffs,anchorsOf,usage,F,ingFam,isItem,pack,units,factor,ledger,packBill,readBill,parseReport};
 if(typeof window==="undefined")module.exports=api;else window.STOCKFAM=api;
