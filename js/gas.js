@@ -1,6 +1,6 @@
 /* Gas Cylinders (Assets & Agreements → Gas Cylinders): the restaurant's cylinders (own, or arranged for a time and to be given back) go round and round:
    Booked → Received → Storage Room → Kitchen → Empty, then the next refill. Every refill is one round with the date of each step and who marked it.
-   A cylinder that is on loan ends with Returned. Steps are marked here or on the JCGG Store phone app (Gas tab, storeedits f.gas; js/storeapp.js hands
+   A cylinder that is on loan ends with Returned. Steps are marked here or on the JCGG Store phone app (Gas tab, storeedits f.gcyl; js/storeapp.js hands
    them to J.gasFromStore). What was paid is read from the Gas / LPG ledger and is never typed again; the page posts nothing. Records live in meta/gas:
    {types:[{id,n,kg}], own:{id:{id,l,k:"own"|"loan",t}}, cyl:{round:{id,o,t,at,d:{b,r,s,k,e,x},m:{step:{h,a}},z}}, q:{"voucherId|line":cylinders}, nt:{same key:note}}. */
 (()=>{
@@ -37,14 +37,14 @@ async function mark(oid,s,d,who,at,rid){const o=doc().own?.[oid];if(!o||o.z)retu
   const n={...R.d,[s]:d},b=bad(n);if(b)return o.l+": "+b;await put("cyl",{[R.id]:{...R,d:n,m:{...R.m,[s]:{h:who,a:at}}}});return ""}
 
 /* an entry from the Store phone. A new round takes its id from the entry, so the same entry is never saved twice */
-J.gasFromStore=async e=>{const g=e.f.gas,who=e.hand||e.by||"",rid="gr-"+e.id;const hold=t=>({held:[t],n:0});if(!g.o)return hold("Sent by an old version of the Store app. Press Update on the phone and mark again");
+J.gasFromStore=async e=>{const g=e.f.gcyl||e.f.gas,who=e.hand||e.by||"",rid="gr-"+e.id;const hold=t=>({held:[t],n:0});if(!g.o)return hold("Sent by an old version of the Store app. Press Update on the phone and mark again");
   if(doc().cyl?.[rid])return {n:0};const R=lastOf(g.o);
   if(g.op==="undo"){const c=one(g.r);if(!c||c.z||!c.d[g.s])return {n:0};if(!R||R.id!==g.r||cur(c)!==g.s)return hold("Only the last step can be taken back");if(Object.keys(c.d).length===1){await put("cyl",{[c.id]:{...c,z:{h:who,a:e.at}}});return {n:1}}
     const d={...c.d},m={...c.m};delete d[g.s];delete m[g.s];await put("cyl",{[c.id]:{...c,d,m}});return {n:1}}
   if(R&&R.d[g.s]===g.d&&(R.id===g.r||R.m[g.s]?.a>=e.at-864e5))return {n:0};
   if(R&&R.d[g.s]&&!steps(doc().own[g.o]||{},R).includes(g.s))return hold(`${noOf(R)} was already marked ${SN[g.s]} on ${dm(R.d[g.s])}`);
   const b=await mark(g.o,g.s,g.d,who,e.at,rid);if(b)return hold(b);return {n:1}};
-J.gasText=e=>{const g=e.f.gas;return `${esc(doc().own?.[g.o]?.l||g.l||"")} ${g.op==="undo"?"take back "+(SN[g.s]||""):"→ "+(SN[g.s]||"")+" "+dm(g.d)}`};
+J.gasText=e=>{const g=e.f.gcyl||e.f.gas;return `${esc(doc().own?.[g.o]?.l||g.l||"")} ${g.op==="undo"?"take back "+(SN[g.s]||""):"→ "+(SN[g.s]||"")+" "+dm(g.d)}`};
 /* the copy for the phones: the cylinders and the rounds of the last 200 days, never an amount */
 J.gasStoreCopy=()=>{const f=J.addDays(today(),-200),L=new Set(own().map(o=>lastOf(o.id)?.id));return {v:2,t:types().map(t=>({id:t.id,n:t.n})),o:own().map(o=>({i:o.id,l:o.l,k:o.k||"own",t:o.t||""})),
   c:cyls().filter(c=>L.has(c.id)||Object.values(c.d).some(d=>d>=f)).map(c=>({i:c.id,o:c.o,at:+c.at||0,d:c.d,m:Object.fromEntries(Object.entries(c.m).map(([k,v])=>[k,{h:v.h||"",a:+v.a||0}]))}))}};

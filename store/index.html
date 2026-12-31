@@ -139,7 +139,7 @@ nav button[aria-pressed=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--pr
    storeedits and JCGG Suite applies them; Staff KOT entries go the same way. Wrong-looking input is checked before saving; anything saved despite a warning
    carries the warnings (fl) and reaches the Super Admin as a Store alert. */
 (()=>{
-const VER="20270101c";
+const VER="20270101d";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const arr=x=>Array.isArray(x)?x:[];
@@ -549,20 +549,20 @@ function kSend(){const d=kd(),D=kDraft(d),M=kMenu(),P=new Map(kPeople(d).map(p=>
 
 /* ---------- gas cylinders ----------
    The restaurant's cylinders go round: Booked → Received → Storage Room → Kitchen → Empty, then the next refill (a new round). One on loan ends with Returned.
-   storestock/gas = the cylinders and their rounds (no amounts); a mark made here is a storeedit (kind info, f.gas), shows at once on this phone and enters
+   storestock/gas = the cylinders and their rounds (no amounts); a mark made here is a storeedit (kind info, f.gcyl), shows at once on this phone and enters
    JCGG Suite when it is opened next. The steps and the ids of new rounds follow the same rule as js/gas.js. */
 const GS=[["b","Booked"],["r","Received"],["s","Storage Room"],["k","Kitchen"],["e","Empty"],["x","Returned"]],GN=Object.fromEntries(GS),GK=GS.map(x=>x[0]);
 const gCur=c=>c?GK.filter(s=>c.d[s]).at(-1)||"":"";const gFirst=c=>GK.map(k=>c.d[k]).find(Boolean)||"";
 const gSteps=(o,R)=>{const loan=o.k==="loan";if(!R)return GK.slice(0,5);if(R.d.x)return [];const s=gCur(R);return s==="e"?[...(loan?["x"]:[]),"b","r","s","k"]:[...GK.slice(GK.indexOf(s)+1,5),...(loan?["x"]:[])]};
 const gBad=(R,s,d)=>{if(!d)return "Enter the date.";if(d>today())return "The date is in the future.";const c=gCur(R);return c&&d<R.d[c]?`${GN[s]} cannot be before ${GN[c]} (${fd(R.d[c])}).`:""};
-const gEd=()=>[...EDITS.values()].filter(e=>e.f?.gas?.o).sort((a,b)=>a.at-b.at);
+const gEd=()=>[...EDITS.values()].filter(e=>e.f?.gcyl).sort((a,b)=>a.at-b.at);
 function gData(){const O=arr(GAS?.o),M=new Map(arr(GAS?.c).filter(c=>c.o).map(c=>[c.i,{...c,d:{...c.d},m:{...c.m}}]));const by=o=>[...M.values()].filter(c=>c.o===o).sort((a,b)=>gFirst(a).localeCompare(gFirst(b))||a.at-b.at);
-  for(const e of gEd()){if(["done","held"].includes(e.st))continue;const g=e.f.gas,m={h:e.hand,a:e.at},o=O.find(x=>x.i===g.o),R=by(g.o).at(-1),rid="gr-"+e.id;if(!o||M.has(rid))continue;
+  for(const e of gEd()){if(["done","held"].includes(e.st))continue;const g=e.f.gcyl,m={h:e.hand,a:e.at},o=O.find(x=>x.i===g.o),R=by(g.o).at(-1),rid="gr-"+e.id;if(!o||M.has(rid))continue;
     if(g.op==="undo"){const c=M.get(g.r);if(c&&c.d[g.s]){delete c.d[g.s];delete c.m[g.s];if(!Object.keys(c.d).length)M.delete(g.r)}continue}
     if(R&&R.d[g.s]===g.d||!gSteps(o,R).includes(g.s))continue;if(!R||R.d.e&&g.s!=="x")M.set(rid,{i:rid,o:g.o,at:e.at,d:{[g.s]:g.d},m:{[g.s]:m}});else{R.d[g.s]=g.d;R.m[g.s]=m}}
   return {C:[...M.values()],L:O.map(o=>({o,R:by(o.i).at(-1)||null}))}}
 const gSize=t=>arr(GAS?.t).find(x=>x.id===t)?.n||"";
-function gPut(g,Wn){const id=uid("se-");const doc={id,item:"",kind:"info",f:{gas:{v:2,...g}},batch:null,fl:Wn||[],by:EMAIL,hand:NAME,at:Math.max(Date.now(),(gPut.t||0)+1),applied:false,open:true};gPut.t=doc.at;
+function gPut(g,Wn){const id=uid("se-");const doc={id,item:"",kind:"info",f:{gcyl:{v:2,...g}},batch:null,fl:Wn||[],by:EMAIL,hand:NAME,at:Math.max(Date.now(),(gPut.t||0)+1),applied:false,open:true};gPut.t=doc.at;
   db.collection("storeedits").doc(id).set(doc).catch(e=>{EDITS.delete(id);toast("Not saved: "+(e.code||e.message)+". Try again.");render(true)});EDITS.set(id,doc)}
 function vGas(){const {C,L}=gData(),n=s=>L.filter(x=>gCur(x.R)===s).length;const held=gEd().filter(e=>e.st==="held").length;if(!L.length)return '<div class="empty">The cylinder list is not on the phones yet. It comes by itself once JCGG Suite is opened by the owner.</div>';
   const col={b:"",r:"ok",s:"ok",k:"warn",e:"bad",x:""};const ms=[0,-1,-2,-3,-4,-5].map(monthId),cm=(s,m)=>C.filter(c=>(c.d[s]||"").slice(0,7)===m).length,full=n("r")+n("s");

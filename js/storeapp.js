@@ -93,7 +93,7 @@ async function kotCopy(force){if(kbusy&&!force||!cloud()||!ssGot||!J.skStoreRef)
 /* the database gives the fields of an object back in another order, so they are compared field by field */
 const same=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=="object"||typeof b!=="object")return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>same(a[x],b[x]))};
 /* Gas cylinders (js/gas.js): the phones get the cylinders and their steps, never an amount */
-const isGas=e=>!!e.f?.gas;
+/* f.gcyl since 20270101d: a Suite window still on 20270101a / b would refuse f.gas (it passes f.gcyl by as unknown, and this one takes it) */const isGas=e=>!!(e.f?.gcyl||e.f?.gas);
 async function gasCopy(){if(!cloud()||!ssGot||!J.gasStoreCopy)return;try{if(!(await J.whenSynced?.(["meta"],60000)))return;const x=J.gasStoreCopy(),o=SS.get("gas");if(o&&same(o.x,x))return;const z={id:"gas",x,at:Date.now()};await F().collection("storestock").doc("gas").set(z);SS.set("gas",z);J.dbCount?.("w",1)}catch(e){console.warn("gas copy",e)}}
 async function applyGas(e){if(["done","held"].includes(e.st)||!J.gasFromStore)return;if(!(await J.whenSynced?.(["meta"],60000)))return;const ref=F().collection("storeedits").doc(e.id);const c=(await ref.get()).data();if(!c||["done","held"].includes(c.st)||!c.open&&c.st!=="gone")return;
   const r=await J.gasFromStore(e);if(!r.held)await gasCopy();const at={appliedAt:Date.now(),appliedBy:S.me.email};
