@@ -11,7 +11,10 @@ const TYPES=[{id:"c19",n:"Commercial 19 Kg",kg:19}];
 const doc=()=>J.get("meta","gas")||{id:"gas"};
 const types=()=>{const t=doc().types;return Array.isArray(t)&&t.length?t:TYPES};
 const typeOf=c=>types().find(t=>t.id===c.t)||types()[0];
-const cyls=()=>Object.values(doc().cyl||{}).filter(c=>c&&!c.z).sort((a,b)=>a.no-b.no);
+/* a save merges into the record, so a step taken back is kept as null: dropped again on reading */
+const has=o=>Object.fromEntries(Object.entries(o||{}).filter(x=>x[1])),ALL=o=>Object.fromEntries(SK.map(k=>[k,o?.[k]||null]));
+const one=id=>{const c=(doc().cyl||{})[id];return c?{...c,d:has(c.d),m:has(c.m)}:null};
+const cyls=()=>Object.keys(doc().cyl||{}).map(one).filter(c=>c&&!c.z).sort((a,b)=>a.no-b.no);
 const noOf=c=>"G-"+String(c.no).padStart(3,"0");
 const cur=c=>SK.filter(s=>c.d?.[s]).at(-1)||"b";
 const dm=d=>d?d.slice(8)+"-"+d.slice(5,7)+"-"+d.slice(2,4):"";
@@ -19,8 +22,8 @@ const f2=(n,d=2)=>n==null||!isFinite(n)?"":Number(n).toLocaleString("en-IN",{min
 const fyStart=d=>{const y=+d.slice(0,4);return (+d.slice(5,7)>=4?y:y-1)+"-04-01"},fyLbl=s=>"FY "+s.slice(0,4)+"-"+String(+s.slice(0,4)+1).slice(2);
 
 /* one part at a time, so two open computers or a phone entry never overwrite each other's cylinders */
-async function put(part,rec){if(J.S.mode==="cloud"&&!(await J.whenSynced?.(["meta"],30000)))throw new Error("The book is still loading. Try again.");const o=J.get("meta","gas");const n={...(o||{}),id:"gas",[part]:part==="types"?rec:{...(o?.[part]||{}),...rec}};
-  if(!o||J.S.mode!=="cloud")await J.store.put("meta",n);else await J.store.patch("meta","gas",part==="types"?{types:rec}:Object.fromEntries(Object.entries(rec).map(([k,v])=>[part+"."+k,v])));
+async function put(part,rec){if(part==="cyl")rec=Object.fromEntries(Object.entries(rec).map(([k,c])=>[k,{...c,d:ALL(c.d),m:ALL(c.m)}]));if(J.S.mode==="cloud"&&!(await J.whenSynced?.(["meta"],30000)))throw new Error("The book is still loading. Try again.");const o=J.get("meta","gas");const n={...(o||{}),id:"gas",[part]:part==="types"?rec:{...(o?.[part]||{}),...rec}};
+  if(!o||J.S.mode!=="cloud")await J.store.put("meta",n);else await J.store.patch("meta","gas",{[part]:rec});
   J.S.c.meta.set("gas",n)}
 /* dates must run in step order and never lie in the future */
 function bad(d){let p="";for(const s of SK){const x=d[s];if(!x)continue;if(!/^\d{4}-\d\d-\d\d$/.test(x))return SN[s]+": date not valid";if(x>today())return SN[s]+" date is in the future";if(p&&x<d[p])return `${SN[s]} (${dm(x)}) is before ${SN[p]} (${dm(d[p])})`;p=s}return p?"":"Enter at least one date"}
@@ -31,12 +34,12 @@ function make(ids,x,who,at){let no=Math.max(0,...Object.values(doc().cyl||{}).ma
 J.gasFromStore=async e=>{const g=e.f.gas,who=e.hand||e.by||"",C=doc().cyl||{};const hold=t=>({held:[t],n:0});
   if(g.op==="new"){const q=Math.round(+g.q);if(!(q>=1&&q<=20)||!SN[g.s])return hold("Quantity or step not valid");const b=bad({[g.s]:g.d});if(b)return hold(b);
     const ids=Array.from({length:q},(_,i)=>"gc-"+e.id+"-"+i).filter(i=>!C[i]);if(ids.length)await put("cyl",make(ids,g,who,e.at));return {n:ids.length}}
-  const c=C[g.id];if(!c||c.z)return hold("Cylinder not found");
+  const c=one(g.id);if(!c||c.z)return hold("Cylinder not found");
   if(g.op==="undo"){if(!c.d[g.s])return {n:0};if(cur(c)!==g.s||Object.keys(c.d).length<2)return hold("Only the last step can be taken back");const d={...c.d},m={...c.m};delete d[g.s];delete m[g.s];await put("cyl",{[c.id]:{...c,d,m}});return {n:1}}
   if(!SN[g.s])return hold("Step not known");if(c.d[g.s])return c.d[g.s]===g.d?{n:0}:hold(`${noOf(c)} was already marked ${SN[g.s]} on ${dm(c.d[g.s])}`);
   const d={...c.d,[g.s]:g.d},b=bad(d);if(b)return hold(noOf(c)+": "+b);
   await put("cyl",{[c.id]:{...c,...(g.sn?{sn:g.sn}:{}),d,m:{...c.m,[g.s]:{h:who,a:e.at}}}});return {n:1}};
-J.gasText=e=>{const g=e.f.gas,c=(doc().cyl||{})[g.id];return g.op==="new"?`Add ${+g.q||0} cylinder${+g.q===1?"":"s"} · ${SN[g.s]||""} ${dm(g.d)}`:`${c?noOf(c):esc(g.no||"")} ${g.op==="undo"?"take back "+(SN[g.s]||""):"→ "+(SN[g.s]||"")+" "+dm(g.d)}`};
+J.gasText=e=>{const g=e.f.gas,c=one(g.id);return g.op==="new"?`Add ${+g.q||0} cylinder${+g.q===1?"":"s"} · ${SN[g.s]||""} ${dm(g.d)}`:`${c?noOf(c):esc(g.no||"")} ${g.op==="undo"?"take back "+(SN[g.s]||""):"→ "+(SN[g.s]||"")+" "+dm(g.d)}`};
 /* the copy for the phones: cylinders still here and those of the last 200 days, never an amount */
 J.gasStoreCopy=()=>{const f=J.addDays(today(),-200);return {t:types().map(t=>({id:t.id,n:t.n})),no:Math.max(0,...Object.values(doc().cyl||{}).map(c=>+c.no||0)),
   c:cyls().filter(c=>cur(c)!=="x"||c.d.x>=f).map(c=>({i:c.id,n:c.no,sn:c.sn||"",t:c.t||"",d:c.d,m:Object.fromEntries(Object.entries(c.m||{}).map(([k,v])=>[k,{h:v.h||"",a:+v.a||0}]))}))}};
@@ -87,12 +90,12 @@ function view(){const U=J.ui("gas",{fy:"",f:"open"}),{C,P,by,M,start}=J.gasCalc(
 const who=()=>J.S.me?.name||J.S.me?.email||"";
 J.act("gasNew",()=>J.drawer({title:"Book / Add Cylinder",submit:"Save",body:`<div class="form">${fld("How Many",`<input name="q" type="number" min="1" max="20" step="1" value="1">`)}${fld("Size",J.selO("t",types().map(t=>[t.id,t.n]),types()[0].id))}${fld("Step It Is In Now",J.selO("s",ST.slice(0,5),"b"))}${fld("Date Of That Step",`<input type="date" name="d" value="${today()}" max="${today()}">`)}${fld("Serial No. (Optional, One Cylinder)",J.txt("sn",""))}</div><p class="hint">New booking: leave it on Booked. A cylinder that is already here: choose the step it is in.</p>`,
   onSubmit:async fd=>{const q=Math.round(+fd.q);if(!(q>=1&&q<=20))return "How many: 1 to 20.";const b=bad({[fd.s]:fd.d});if(b)return b;const k=J.uid();await put("cyl",make(Array.from({length:q},(_,i)=>"gc-"+k+"-"+i),fd,who(),Date.now()));toast(q+" cylinder"+(q===1?"":"s")+" added")}}));
-J.act("gasMark",el=>{const [id,s]=el.dataset.x.split("|"),c=(doc().cyl||{})[id];if(!c)return;J.drawer({title:noOf(c)+" → "+SN[s],submit:"Mark "+SN[s],body:`<div class="form">${fld("Date",`<input type="date" name="d" value="${today()}" max="${today()}">`)}${c.sn?"":fld("Serial No. (Optional)",J.txt("sn",""))}</div><p class="hint">Skipped a step? Press the cylinder number and type its date.</p>`,
-  onSubmit:async fd=>{const x=(doc().cyl||{})[id],d={...x.d,[s]:fd.d},b=fd.d?bad(d):"Enter the date.";if(b)return b;await put("cyl",{[id]:{...x,sn:x.sn||String(fd.sn||"").trim(),d,m:{...x.m,[s]:{h:who(),a:Date.now()}}}});toast(noOf(x)+" marked "+SN[s])}})});
-J.act("gasEdit",el=>{const id=el.dataset.x,c=(doc().cyl||{})[id];if(!c)return;J.drawer({title:"Cylinder "+noOf(c),submit:"Save",danger:`<button type="button" class="btn danger" data-a="gasDel" data-x="${esc(id)}">Delete</button>`,
+J.act("gasMark",el=>{const [id,s]=el.dataset.x.split("|"),c=one(id);if(!c)return;J.drawer({title:noOf(c)+" → "+SN[s],submit:"Mark "+SN[s],body:`<div class="form">${fld("Date",`<input type="date" name="d" value="${today()}" max="${today()}">`)}${c.sn?"":fld("Serial No. (Optional)",J.txt("sn",""))}</div><p class="hint">Skipped a step? Press the cylinder number and type its date.</p>`,
+  onSubmit:async fd=>{const x=one(id),d={...x.d,[s]:fd.d},b=fd.d?bad(d):"Enter the date.";if(b)return b;await put("cyl",{[id]:{...x,sn:x.sn||String(fd.sn||"").trim(),d,m:{...x.m,[s]:{h:who(),a:Date.now()}}}});toast(noOf(x)+" marked "+SN[s])}})});
+J.act("gasEdit",el=>{const id=el.dataset.x,c=one(id);if(!c)return;J.drawer({title:"Cylinder "+noOf(c),submit:"Save",danger:`<button type="button" class="btn danger" data-a="gasDel" data-x="${esc(id)}">Delete</button>`,
   body:`<div class="form">${fld("Serial No.",J.txt("sn",c.sn||""))}${fld("Size",J.selO("t",types().map(t=>[t.id,t.n]),c.t))}</div><div class="tbl-wrap"><table><thead><tr><th>Step</th><th>Date</th><th>Marked By</th></tr></thead><tbody>${ST.map(([k,n])=>`<tr><td>${n}</td><td><input type="date" name="d_${k}" value="${esc(c.d[k]||"")}" max="${today()}"></td><td>${c.m?.[k]?esc(c.m[k].h||"")+" · "+new Date(c.m[k].a).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"numeric",minute:"2-digit"}):"—"}</td></tr>`).join("")}</tbody></table></div><p class="hint">Clear a date to take that step back.</p>`,
-  onSubmit:async fd=>{const x=(doc().cyl||{})[id],d={},m={};for(const s of SK){const v=fd["d_"+s];if(!v)continue;d[s]=v;m[s]=x.d[s]===v&&x.m?.[s]?x.m[s]:{h:who(),a:Date.now()}}const b=bad(d);if(b)return b;await put("cyl",{[id]:{...x,sn:String(fd.sn||"").trim(),t:fd.t,d,m}});toast("Saved")}})});
-J.act("gasDel",async el=>{if(!el.dataset.armed){el.dataset.armed="1";el.textContent="Tap Again To Delete";setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent="Delete"}},4000);return}const c=(doc().cyl||{})[el.dataset.x];if(!c)return;await J.safe(()=>put("cyl",{[c.id]:{...c,z:{h:who(),a:Date.now()}}}),noOf(c)+" deleted");J.closeDrawer();J.render()});
+  onSubmit:async fd=>{const x=one(id),d={},m={};for(const s of SK){const v=fd["d_"+s];if(!v)continue;d[s]=v;m[s]=x.d[s]===v&&x.m?.[s]?x.m[s]:{h:who(),a:Date.now()}}const b=bad(d);if(b)return b;await put("cyl",{[id]:{...x,sn:String(fd.sn||"").trim(),t:fd.t,d,m}});toast("Saved")}})});
+J.act("gasDel",async el=>{if(!el.dataset.armed){el.dataset.armed="1";el.textContent="Tap Again To Delete";setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent="Delete"}},4000);return}const c=one(el.dataset.x);if(!c)return;await J.safe(()=>put("cyl",{[c.id]:{...c,z:{h:who(),a:Date.now()}}}),noOf(c)+" deleted");J.closeDrawer();J.render()});
 J.act("gasQty",async el=>{const v=String(el.value).trim(),n=v===""?null:Math.round(+v);if(n!=null&&!(n>=0&&n<=50)){toast("Type a whole number");return J.render()}await J.safe(()=>put("q",{[el.dataset.x]:n}),"Saved");J.render()});
 J.act("gasTypes",()=>{const T=types(),used=id=>cyls().some(c=>(c.t||T[0].id)===id);J.drawer({title:"Cylinder Sizes",submit:"Save",body:[...T,{id:"new",n:"",kg:""}].map(t=>`<div class="form">${fld(t.id==="new"?"Add Size":"Name",J.txt("n_"+t.id,t.n,"e.g. Commercial 47.5 Kg"))}${fld("Gas In Kg",J.num("k_"+t.id,t.kg,"19"))}</div>`).join(""),
   onSubmit:async fd=>{const out=[];for(const t of [...T,{id:"new"}]){const n=String(fd["n_"+t.id]||"").trim(),kg=+fd["k_"+t.id]||0;if(!n){if(t.id!=="new"&&used(t.id))return "“"+t.n+"” is in use.";continue}if(!(kg>0))return n+": type the gas in kg.";out.push({id:t.id==="new"?"t"+Date.now().toString(36):t.id,n,kg})}if(!out.length)return "Keep at least one size.";await put("types",out);toast("Sizes saved")}})});
