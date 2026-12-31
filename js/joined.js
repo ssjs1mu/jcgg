@@ -24,7 +24,7 @@ const PLAN={
   jdash:{order:[g("snap","Morning snapshot",["directory:snap"])]},
   kitchen:{full:1,order:[g("kmenu","Menu",["kitchen:menu","kitchen:pics"]),g("krec","Recipes",["kitchen:masala","kitchen:new","kitchen:drinks"]),g("kcost","Costing",["kitchen:cost","inventory:recipes"])]},
   staff:{full:1,order:[g("steam","Team",["staff:team","staff:terms"]),g("satt","Attendance",["staff:attendance","staff:wifiatt","staff:empatt"]),g("spay","Payroll",["staff:payroll","staff:fset","staff:lateok","staff:otadj","staff:qtr","staff:escrow"]),"advances","notebook","policy"]},
-  assets:{full:1,order:[g("agr","Agreements",["agreements:list","agreements:cmp"]),g("areg","Asset register",["assets:register"]),g("rep","Repairs & service",["assets:repairs","assets:plans"]),g("adep","Depreciation",["assets:schedule"]),g("amlg","Vehicle Mileage",["assets:mileage"])]},
+  assets:{full:1,order:[g("agr","Agreements",["agreements:list","agreements:cmp"]),g("areg","Asset register",["assets:register"]),g("rep","Repairs & service",["assets:repairs","assets:plans"]),g("adep","Depreciation",["assets:schedule"]),g("amlg","Vehicle Mileage",["assets:mileage"]),g("agas","Gas Cylinders",["assets:gas"])]},
   settings:{order:[g("biz","Business",["settings:business","promo:brand"])],at:0},
   mkjacc:{full:1,order:["over",g("mbook","Day book",["mkjacc:book","mkjacc:settle"]),g("mpur","Purchases",["mkjinv:purch"]),g("mast","Assets",["mkjassets:register","mkjassets:schedule"])]}};
 const DROP={"sales|todo":["home","todo"]};            /* the same screen lives at the target */
