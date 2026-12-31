@@ -871,3 +871,14 @@ tr.wk-done td{opacity:.55;text-decoration:line-through}tr.wk-done td:first-child
 .card-leave{background:linear-gradient(160deg,color-mix(in srgb,#f97316 30%,var(--sheet)),color-mix(in srgb,#e11d48 16%,var(--sheet)));border:2px solid #ea580c}
 .leave-tag{align-self:flex-start;background:#c2410c;color:#fff;font-weight:700;font-size:12px;border-radius:99px;padding:2px 10px}
 tr.row-leave td{background:color-mix(in srgb,#f97316 14%,var(--sheet))}
+/* Payroll statement (js/paysheet.js) */
+table.ps{border-collapse:collapse;width:100%;font-size:13.5px}
+table.ps th,table.ps td{border:1px solid var(--line,#d9dde3);padding:7px 9px;vertical-align:middle;line-height:1.3}
+table.ps thead th{background:var(--panel2,#f1f3f6);white-space:nowrap}
+table.ps tbody tr:nth-child(even){background:rgba(127,127,127,.045)}
+table.ps tr.psr{cursor:pointer}table.ps tr.psr:hover{background:rgba(29,78,216,.07)}
+table.ps tfoot td{font-weight:700;background:var(--panel2,#f1f3f6)}
+table.ps td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.ps td:first-child,table.ps th:first-child{position:sticky;left:0;background:var(--sheet,#fff);z-index:1}
+table.ps .linkbtn{text-align:left}
+tr.psn td{border-top:2px solid var(--line,#cfd4dc);background:rgba(127,127,127,.07)}

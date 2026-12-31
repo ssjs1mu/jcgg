@@ -12,7 +12,7 @@ FILES = {
   "inventory": ["js/mod-inventory.js", "js/reusables.js", "js/amzbill.js", "js/bills.js", "js/pod.js", "js/picpick.js", "js/salesstock.js", "js/recipestock.js", "js/stockfam.js", "js/stockcount.js", "js/itemtrail.js", "js/master.js", "js/storeapp.js", "store/index.html", "store/sw.js", "store/manifest.webmanifest", "store/version.txt", "android-store/app/src/main/java/app/joshiscorner/store/MainActivity.java", ".github/workflows/apk-store.yml"],
   "kitchen": ["js/mod-kitchen.js", "js/kitchen-plus.js", "js/masala.js", "js/recipe-lib.js", "js/picpick.js"],
   "kot": ["js/mod-staffkot.js", "js/mod-kot.js", "js/skpay.js"],
-  "staff": ["js/mod-staff.js", "js/wifiatt.js", "js/rejoin.js", "js/staffxtra.js", "js/lateok.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/staffterms.js", "js/access.js"],
+  "staff": ["js/mod-staff.js", "js/wifiatt.js", "js/rejoin.js", "js/staffxtra.js", "js/lateok.js", "js/paysheet.js", "js/escrow.js", "js/mod-people.js", "js/mod-rules.js", "js/staffnew.js", "js/staffterms.js", "js/access.js"],
   "care": ["js/care.js", "docs/customer-care.md", "care/index.html", "care/sw.js", "care/manifest.webmanifest", "care/version.txt"],
   "agreements": ["js/agreements.js"],
   "directory": ["js/mod-directory.js", "js/mod-clients.js", "js/dir-snapshot.js"],
