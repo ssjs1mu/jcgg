@@ -1,0 +1,19 @@
+// Final Settlement: deposit, unpaid salary kept aside and pre-book deductions in one escrow ledger are told apart, and approval leaves every ledger at nil
+const {chromium}=require('playwright');const assert=require('assert');
+(async()=>{const b=await chromium.launch();const p=await b.newPage();p.on('pageerror',e=>console.log('pageerror',e.message));await p.route(/gstatic|googleapis|firebase|cdnjs|jsdelivr|unpkg/,r=>r.abort());await p.goto('http://localhost:8765/index.html',{waitUntil:'load'});
+  const r=await p.evaluate(async()=>{const J=window.J,S=J.S,z=t=>new Promise(r=>setTimeout(r,t));S.mode="local";S.me={owner:true,name:"T",email:"t@l",role:"owner"};S.ready=true;try{J.gate()}catch(e){}
+    const m=J.H.lastClosedMonth(),out={};const cash=J.sysAcc("cash")?.id||await J.ensureAcc("Cash in Hand","cash","cash");await J.store.put("meta",{...J.settings(),id:"settings",startMonth:m,payrollFrom:m});
+    const sha=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");await J.store.put("meta",{id:"hrKey",salt:"s",hash:await sha("ssecret1")});
+    const days={};for(let i=1;i<=20;i++){days[i]={};for(const k of ["t-a","t-b"])days[i][k]={s:"P",in:"11:30",out:"22:00"}}await J.store.put("attendance",{id:m,days});
+    for(const k of ["t-a","t-b"])await J.store.put("accounts",{id:k,kind:"staff",name:k,code:"JCGG-9"+k,active:false,sal:{gross:15000},stints:[{join:m+"-01",exit:m+"-20",exitReason:"Resigned",startSal:15000,endSal:15000}]});
+    await J.H.syncMonth(m,"x");await z(200);const esc=async(sid,a,label,f)=>{const e=await J.escAcc(sid);await J.postVoucher({type:"payment",noTwin:true,date:m+"-25",lines:[{a:sid,dr:a,cr:0},{a:e,dr:0,cr:a}],party:sid,narr:label,src:{col:"payroll",id:m,label},f})};
+    const J0=J.ensureAcc;const pre=await J0("Opening","capital");for(const k of ["t-a","t-b"])await J.postVoucher({type:"journal",date:m+"-02",lines:[{a:pre,dr:68,cr:0},{a:k,dr:0,cr:68}],narr:"b/f"});
+    // a: kept aside MORE than the salary now is (attendance corrected later) + deduction; b: same + a real deposit
+    await esc("t-a",12000,"Salary difference",{reason:"Payment difference"});await esc("t-a",68,"Salary on hold",{reason:"March 2026 dues leftover held"});
+    await esc("t-b",3000,"Salary difference",{reason:"Payment difference"});await esc("t-b",68,"Salary on hold",{reason:"March 2026 dues leftover held"});await esc("t-b",2000,"Salary on hold",{hold:1,holdMonth:m});J.derive();await z(200);
+    const F=(k,w)=>{const f=J.finalSettle(J.get("accounts",k),w);return {t:f.total,dep:f.dep,ded:f.ded,aside:f.aside,R:f.R.map(x=>[x.t,x.plus,x.less])}};out.a=F("t-a");out.b=F("t-b");out.bf=F("t-b","forfeit");
+    const nil=k=>[k,"adv-"+k,"esc-"+k].map(i=>J.r2(J.balanceOf(i)));
+    const approve=async(k,held)=>{J.go("staff","fset");await z(100);J.run("fsOpen",k);await z(200);if(held){const s=document.querySelector('[data-ach="fsHeld"]');s.value=held;s.dispatchEvent(new Event("change",{bubbles:true}));await z(300)}const f=document.getElementById("drawerForm");f.querySelector("#fs-dec").value="cash";f.querySelector("[name=pw]").value="secret1";f.requestSubmit();await z(5000);out["err"+k]=document.getElementById("drawerErr")?.innerText;return {n:nil(k),done:J.finalSettle(J.get("accounts",k)).done?.total}};
+    out.selA=(J.go("staff","fset"),await z(100),J.run("fsOpen","t-a"),await z(200),!!document.querySelector('[data-ach="fsHeld"]'));out.txt=document.getElementById("drawerForm").innerText.slice(0,900);
+    out.apA=await approve("t-a");out.apB=await approve("t-b","forfeit");return out});
+  console.log(JSON.stringify(r,null,1));assert.equal(r.a.t,10500);assert.equal(r.a.dep,0);assert(!r.selA);assert.equal(r.b.t,10500);assert.equal(r.bf.t,8500);assert.deepEqual(r.apA,{n:[0,0,0],done:10500});assert.deepEqual(r.apB,{n:[0,0,0],done:8500});console.log("ok");await b.close()})().catch(e=>{console.error(e);process.exit(1)});
