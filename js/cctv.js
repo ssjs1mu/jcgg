@@ -15,7 +15,7 @@ const links=()=>{const L=local();return [...L,...away.filter(a=>!L.some(l=>l.pc=
 const local=()=>{for(const s of ["sessionStorage","localStorage"]){const v=st(()=>JSON.parse(window[s].getItem(KEY)));if(v?.length)return v}return []};
 const keep=(L,rem)=>{st(()=>sessionStorage.removeItem(KEY));st(()=>localStorage.removeItem(KEY));if(L.length)st(()=>window[rem?"localStorage":"sessionStorage"].setItem(KEY,JSON.stringify(L)))};
 const remd=()=>!!st(()=>localStorage.getItem(KEY));
-{const out=J.signOut;J.signOut=async w=>{stop();hang();keep([]);return out(w)}}
+{const out=J.signOut;J.signOut=async w=>{stop();hang();own?.app?.delete().catch(()=>{});own=null;keep([]);return out(w)}}
 /* only this PC, or the owner's private Tailscale network */
 const addr=u=>{const x=st(()=>new URL(/^https?:/i.test(u)?u:"https://"+u));if(!x)return "";const l=["127.0.0.1","localhost"].includes(x.hostname);return (l&&x.protocol==="http:")||(x.protocol==="https:"&&/\.ts\.net$/i.test(x.hostname))?x.origin:""};
 
@@ -23,6 +23,9 @@ const addr=u=>{const x=st(()=>new URL(/^https?:/i.test(u)?u:"https://"+u));if(!x
 const NOWAY="This internet line blocks a direct view of the camera PC. Try another Wi-Fi, or add a Mobile Relay under Linked PCs.";
 const keys={};/* proof of the owner password for this visit only, never stored */const kid=l=>l.pc||l.u;
 const db=()=>S.mode==="cloud"&&J.fdb?.();const line={};
+/* a database line of its own (same Google login): the main one is busy for a while loading the books after the app opens */
+let own=null;const quick=()=>{const u=st(()=>firebase.auth().currentUser);if(!db())return Promise.resolve(null);if(!u||!window.JCGG_CONFIG?.firebase)return Promise.resolve(db());
+  if(own?.id===u.uid)return own.p;own?.app?.delete().catch(()=>{});const o=own={id:u.uid};return o.p=(async()=>{try{o.app=firebase.initializeApp(window.JCGG_CONFIG.firebase,"cctv-line-"+Date.now());const a=o.app.auth();await a.setPersistence(firebase.auth.Auth.Persistence.NONE);await a.updateCurrentUser(u);return o.app.firestore()}catch(e){console.warn("cctv line",e.code||e.message);o.app?.delete().catch(()=>{});return db()}})()};
 const hang=()=>{for(const k in line){line[k].then(c=>c.lost(),()=>{});delete line[k]}};
 /* A try can miss on lines that change ports, so the next one starts before the first has failed; the first to get through is kept. */
 const dial=l=>line[l.pc]??=race(l).catch(e=>{delete line[l.pc];throw e});
@@ -34,7 +37,7 @@ const fresh=async l=>{const c=await dial(l);if(Date.now()-c.last<8000)return c;l
    when two finder servers saw two different ports, the next ones are offered as well and the reply lands. */
 const guess=(sdp,cs)=>{const v=cs.filter(c=>c.type==="srflx"&&/^\d+\.\d+\.\d+\.\d+$/.test(c.address||"")),ip=v[0]?.address,ps=[...new Set(v.filter(c=>c.address===ip).map(c=>c.port))];if(ps.length<2)return sdp;
   const top=Math.max(...ps),L=[];for(let i=1;i<=30&&top+i<65536;i++)L.push(`a=candidate:${900000+i} 1 udp ${1600000000-i} ${ip} ${top+i} typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n`);return sdp.replace("a=ice-ufrag",()=>L.join("")+"a=ice-ufrag")};
-const ring=(l,x)=>(async()=>{const f=db();if(!f)throw Object.assign(new Error("Sign in first"),{stop:1});const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
+const ring=(l,x)=>(async()=>{const f=await quick();if(!f)throw Object.assign(new Error("Sign in first"),{stop:1});const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
   try{return await new Promise(async(ok,no)=>{x.kill=()=>no(new Error("Not needed"));tm=setTimeout(()=>no(new Error(pc?NOWAY:"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),14000);
     let got=false;off=ref.onSnapshot(async s=>{const d=s.data();if(!d?.offer||got)return;got=true;try{
       pc=new RTCPeerConnection({iceServers:[...JSON.parse(d.ice),...(l.t?[{urls:l.t.u,username:l.t.n,credential:l.t.p}]:[])]});const cs=[];pc.addEventListener("icecandidate",e=>e.candidate&&cs.push(e.candidate));
@@ -102,7 +105,7 @@ const dot=(el,s)=>{const c=el.querySelector(".cv-st");c.textContent=s==="live"?"
 const count=()=>{const e=document.getElementById("cvCount");if(e)e.textContent=`${wall?wall.querySelectorAll(".cv-t .cv-st.on").length:0} of ${cams.length} Live${now!=null&&wall?` · Picture ${LV[now]}`:""}`};
 const active=()=>S.ready&&me()&&S.route.mod==="home"&&S.route.tab==="cctv"&&!document.hidden;
 function stop(){run++;ctl?.abort();ctl=null;shut();wall?.querySelectorAll(".cv-t").forEach(t=>{t._p?.close();t.querySelector(".cv-st").className="cv-st"})}
-async function load(){if(busy)return;busy=true;try{const f=db();if(f)away=(await f.collection("cctv").get({source:"server"})).docs.map(d=>({pc:d.id,n:d.data().n||"Cameras",t:d.data().turn||null}))}catch(e){away=[];if(e.code!=="permission-denied")console.warn("cctv",e)}
+async function load(){if(busy)return;busy=true;try{const f=await quick();if(f)away=(await f.collection("cctv").get({source:"server"})).docs.map(d=>({pc:d.id,n:d.data().n||"Cameras",t:d.data().turn||null}))}catch(e){away=[];if(e.code!=="permission-denied")console.warn("cctv",e)}
   const L=links();const out=[];err={};info={};if(active())J.render();
   await Promise.all(L.map(async(l,i)=>{try{const j=await ask(l,"/info");info[i]=j;j.cams.forEach(c=>out.push({...c,l:i}))}catch(e){err[i]=e.message}}));
   busy=false;cams=out.sort((a,b)=>a.l-b.l);build();if(active()){J.render();begin();const i=L.findIndex((l,i)=>info[i]?.locked);if(i>=0&&!document.getElementById("drawerForm"))unlock(i)}}
