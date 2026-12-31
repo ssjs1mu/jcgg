@@ -27,7 +27,7 @@ R.shiftLabel=s=>{const sh=s?.sal?.shift&&R.rules().shifts[s.sal.shift];const seg
 R.segsFor=(s,rec)=>{let sh=rec?.sh&&R.rules().shifts[rec.sh];if(!sh&&rec?.in&&rec.sh!=="")try{const k=R.inferShift(rec,s);if(k)sh=R.rules().shifts[k];else if(k==="")return R.segsOf(s)}catch(e){}return sh?sh.segs:R.segsOf(s)};
 // reporting only after Shift 2's first spell has ended = second-spell (half-day) duty, timed against Shift 2's second spell
 R.secondSeg=()=>{const s2=R.rules().shifts.S2||Object.values(R.rules().shifts).at(-1);return s2?.segs?.[1]||null};
-R.secondOnly=(s,rec)=>{const seg=R.secondSeg();const i=toMin(rec?.in);if(!seg||i==null||rec?.st)return false;const s2=R.rules().shifts.S2||Object.values(R.rules().shifts).at(-1);return i>=toMin(s2.segs[0][1])};
+R.secondOnly=(s,rec)=>{if(rec?.lw?.k==="h10")return false;const seg=R.secondSeg();const i=toMin(rec?.in);if(!seg||i==null||rec?.st)return false;const s2=R.rules().shifts.S2||Object.values(R.rules().shifts).at(-1);return i>=toMin(s2.segs[0][1])};
 R.startOf=(s,rec)=>toMin(rec?.st)??(R.secondOnly(s,rec)?toMin(R.secondSeg()[0]):toMin(R.segsFor(s,rec)[0]?.[0]));
 // which rule shift a day's punches belong to (closest start and finish); null if no punches
 R.inferShift=(rec,s)=>{const i=toMin(rec?.in);if(i==null)return null;const SH=R.rules().shifts,f1=SH.S1&&toMin(SH.S1.segs[0][0]);if(SH.S2&&f1!=null&&i>=f1+(+R.rules().secondAfterHrs||4)*60)return "S2"; // reporting 4+ hours after the morning start = Shift 2 only
@@ -36,7 +36,7 @@ R.inferShift=(rec,s)=>{const i=toMin(rec?.in);if(i==null)return null;const SH=R.
   for(const [k,x] of cands){const bnd=x.segs.length>1?[x.segs[0][0],x.segs[0][1],x.segs[1][0],x.segs[1][1]]:[x.segs[0][0],null,null,x.segs[0][1]];let d=0;for(let j=0;j<4;j++){const a=toMin(pun[j]),b=toMin(bnd[j]);if(a!=null&&b!=null)d+=Math.abs(a-b)}if(d<bd){bd=d;best=k}}return best};
 // minutes late on the first punch-in of the day
 R.flexible=s=>/FLEX|EXEMPT|PART/i.test(s?.tracking||"");
-R.lateMin=(s,rec)=>{if(!rec?.in||R.flexible(s))return 0;const st=R.startOf(s,rec),i=toMin(rec.in);if(st==null||i==null)return 0;return Math.max(0,i-st)};
+R.lateMin=(s,rec)=>{if(!rec?.in||R.flexible(s)||rec.lw?.k==="h10")return 0;/* 10-hour basis approved for the day (js/lateok.js) */const st=R.startOf(s,rec),i=toMin(rec.in);if(st==null||i==null)return 0;return Math.max(0,i-st)};
 R.lateFrac=mins=>{if(!mins)return 0;for(const [a,b,f] of R.rules().slabs)if(mins>=a&&mins<=b)return +f||0;return 1};
 R.slabText=mins=>{const f=R.lateFrac(mins);return f?Math.round(f*100)+"% of a day":"grace"};
 // minutes worked: two punch pairs if given, otherwise first-in to last-out less the scheduled rest break
@@ -45,7 +45,7 @@ R.workMin=(s,rec)=>{if(!rec)return 0;const i=toMin(rec.in),o=toMin(rec.out),i2=t
   if(i==null||o==null)return 0;return span(i,o)}; // no rest punches (out/in) recorded = no rest taken: the whole stretch counts as work
 // overtime hours: a number typed on the day wins; otherwise time worked beyond the daily limit
 // scheduled duty minutes of the shift that applies to the day (second-spell-only = that spell alone)
-R.dutyMin=(s,rec)=>{const sp=(a,b)=>{a=toMin(a);b=toMin(b);return a==null||b==null?0:(b>=a?b-a:b+1440-a)};if(R.secondOnly(s,rec)){const g=R.secondSeg();return g?sp(g[0],g[1]):0}return (R.segsFor(s,rec)||[]).reduce((t,g)=>t+sp(g[0],g[1]),0)};
+R.dutyMin=(s,rec)=>{if(rec?.lw?.k==="h10")return (+R.rules().otAfter||10)*60;const sp=(a,b)=>{a=toMin(a);b=toMin(b);return a==null||b==null?0:(b>=a?b-a:b+1440-a)};if(R.secondOnly(s,rec)){const g=R.secondSeg();return g?sp(g[0],g[1]):0}return (R.segsFor(s,rec)||[]).reduce((t,g)=>t+sp(g[0],g[1]),0)};
 R.otLimit=(s,rec)=>R.dutyMin(s,rec)||(+R.rules().otAfter||10)*60;
 R.otHours=(s,rec)=>{if(rec&&rec.ot!==""&&rec.ot!=null&&!isNaN(+rec.ot))return +rec.ot;const w=R.workMin(s,rec);const lim=R.otLimit(s,rec);return w>lim?Math.round((w-lim)/60*100)/100:0};
 R.autoOT=(s,rec)=>{const w=R.workMin(s,rec);const lim=R.otLimit(s,rec);return w>lim?Math.round((w-lim)/60*100)/100:0};
