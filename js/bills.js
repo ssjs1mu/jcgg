@@ -81,12 +81,15 @@ const expOf=(d,hsn)=>/delivery|convenience|platform|handling|fee/i.test(d)?"deli
 const words=s=>String(s).toLowerCase().replace(/\(.*?\)/g," ").split(/[^a-z]+/).filter(w=>w.length>2&&!/^(the|and|with|economy|premium|fresh|desi|peeled|orange|indian|refined|pack|pouch)$/.test(w));
 const norm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
 // exact (spacing / case / punctuation ignored) match only; anything else is added as a new stock item named as on the bill
-function matchItem(name,desc){const k=[norm(name),norm(desc)].filter(Boolean);return J.all("items").find(it=>k.includes(norm(it.name)))||null}
+// an item joined into another (mergedInto) gives that other one; aka = other printed names of the same item
+function matchItem(name,desc){const k=[norm(name),norm(desc)].filter(Boolean);const I=J.all("items");const it=I.find(it=>k.includes(norm(it.name)))||I.find(it=>Array.isArray(it.aka)&&it.aka.some(a=>k.includes(norm(a))))||null;return it?.mergedInto?J.get("items",it.mergedInto)||it:it}
+// stock units in one billed unit: an item counted in single pieces (each) takes "Pack of 24" as 24
+const perIt=(desc,it)=>it.each&&String(it.unit||"").toUpperCase()==="PCS"?+(String(desc).match(/pack of (\d+)/i)||[])[1]||1:perOf(PACK(desc),it.unit);
 const SUBRE={"Beverages":[["Packaged water",/water/i],["Soft drinks",/cola|sprite|coke|pepsi|fanta|soft drink|soda|thums|limca|mirinda/i],["Juices & ready drinks",/juice|aamras|panna|ampanna|guava|mango|lassi|buttermilk|energy|boba/i],["Tea & coffee",/tea|coffee/i]],"Oils & Ghee":[["Refined oil",/refined|soya|sunflower|palm|rice bran/i],["Mustard oil",/mustard/i],["Ghee & vanaspati",/ghee|vanaspati|dalda/i]],"Dairy":[["Milk",/milk/i],["Paneer & cheese",/paneer|cheese/i],["Curd & butter",/curd|dahi|butter|cream/i]]};
 const subOf=(cat,d)=>((SUBRE[cat]||[]).find(([,re])=>re.test(d))||[])[0]||"";
 // default mapping for a parsed line
 function mapLine(l,isCharge){const exp=isCharge?expOf(l.desc,l.hsn)||"delivch":expOf(l.desc,l.hsn);if(exp)return {kind:"exp",exp};const pk=PACK(l.desc);const nm=String(l.desc).replace(/\s+/g," ").trim();const ex=matchItem(nm,nameOf(l.desc));
-  const cat0=catOf(l.desc,l.hsn);return {kind:"stock",item:ex?.id||"new",newName:nm,cat:cat0,sub:subOf(cat0,l.desc),...(ex?{unit:ex.unit,perPack:perOf(pk,ex.unit)}:/^(kg|kgs|ltr|l|gm|g|ml)$/i.test(String(l.uom||"").trim())&&pk?{unit:pk.unit,perPack:pk.q}:{unit:"PCS",perPack:1})}}
+  const cat0=catOf(l.desc,l.hsn);return {kind:"stock",item:ex?.id||"new",newName:nm,cat:cat0,sub:subOf(cat0,l.desc),...(ex?{unit:ex.unit,perPack:perIt(l.desc,ex)}:/^(kg|kgs|ltr|l|gm|g|ml)$/i.test(String(l.uom||"").trim())&&pk?{unit:pk.unit,perPack:pk.q}:{unit:"PCS",perPack:1})}}
 // ---------------- upload & review ----------------
 const STG={bills:[]};let NEWN=[];
 // division a new bill starts in: Amazon is the owner's own shopping (Personal); everything else is business. Every bill carries a switch afterwards.
@@ -142,7 +145,7 @@ J.act("billDiv",async el=>{const id=el.dataset.x,d=el.value;await J.safe(async()
 J.act("billPlat",el=>{const b=STG.bills[+el.dataset.x];if(b){b.vendorName=el.value;const st=document.getElementById("drawerForm")?.scrollTop;reviewDrawer();const fm=document.getElementById("drawerForm");if(fm)fm.scrollTop=st}});
 J.act("billCatAll",el=>{const bi=+el.dataset.x;const cat=document.getElementById("bc-cat-"+bi)?.value,sub=(document.getElementById("bc-sub-"+bi)?.value||"").trim();for(const l of STG.bills[bi].lines)if(l.map.kind==="stock"&&l.map.item==="new"){l.map.cat=cat;l.map.sub=sub}const st=document.getElementById("drawerForm")?.scrollTop;reviewDrawer();const fm=document.getElementById("drawerForm");if(fm)fm.scrollTop=st});
 J.act("billMap",el=>{const [bi,kind,li]=el.dataset.k.split("-");const l=STG.bills[+bi][kind][+li];const f=el.dataset.f;
-  if(f==="stockQty"){l.map.stockQty=+el.value;return}l.map[f]=el.value;if(f==="item"&&el.value!=="new"){const it=J.get("items",el.value);const pk=PACK(l.desc);l.map.perPack=perOf(pk,it.unit);l.map.unit=it.unit}
+  if(f==="stockQty"){l.map.stockQty=+el.value;return}l.map[f]=el.value;if(f==="item"&&el.value!=="new"){const it=J.get("items",el.value);l.map.perPack=perIt(l.desc,it);l.map.unit=it.unit}
   if(f==="unit"){const pk=PACK(l.desc);l.map.perPack=perOf(pk,el.value)}if(f==="kind"&&el.value==="exp"&&!l.map.exp)l.map.exp=expOf(l.desc,l.hsn)||"miscexp";
   const st=document.getElementById("drawerForm")?.scrollTop;reviewDrawer();const fm=document.getElementById("drawerForm");if(fm)fm.scrollTop=st});
 async function vendorId(b){if(b.vendorKey==="hyperpure"){const v=J.all("accounts").find(a=>a.kind==="vendor"&&/hyperpure/i.test(a.name));if(v)return v.id}

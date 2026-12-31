@@ -151,7 +151,7 @@ const F=[
  ["mintsyrup","Mint Syrup",/mint syrup|mojito syrup/,/mint mocktail syrup/,null,{d:1.3}],
  ["mangocrush","Mango Crush",/mango (crush|pulp|syrup)/,/mango crush/,null,{d:1.3}],
  ["chocsyrup","Chocolate Syrup",/chocolate (syrup|sauce)/,/chocolate syrup/,null,{d:1.3}],
- ["soda","Soda Water",/soda water|club soda|chilled soda|\bsoda\b/,/kinley.*soda|soda \(kinley|bisleri - soda/,null,{pc:300}],
+ ["soda","Soda Water",/soda water|club soda|chilled soda|\bsoda\b/,/kinley.*soda|soda \(kinley|bisleri.*soda/,null,{pc:250}],
  ["kewra","Kewra Water",/kewra/,/kewra/],
  ["papad","Papad",/papad/,/papad/,null,{pc:15}],
  ["bhujiya","Bhujiya / Sev",/bhujiya|\bsev\b/,/bhujiya/],
