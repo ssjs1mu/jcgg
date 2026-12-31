@@ -22,12 +22,12 @@ const addr=u=>{const x=st(()=>new URL(/^https?:/i.test(u)?u:"https://"+u));if(!x
 const NOWAY="This internet line blocks a direct view of the camera PC. Try another Wi-Fi, or add a Mobile Relay under Linked PCs.";
 const db=()=>S.mode==="cloud"&&J.fdb?.();const line={};
 const hang=()=>{for(const k in line){line[k].then(c=>c.pc.close(),()=>{});delete line[k]}};
-const dial=l=>line[l.pc]??=(async()=>{for(let i=1;;i++)try{return await ring(l)}catch(e){if(!e.again||i>3){delete line[l.pc];throw e}}})();
+const dial=l=>line[l.pc]??=(async()=>{for(let i=1;;i++)try{return await ring(l,i)}catch(e){if(!e.again||i>3){delete line[l.pc];throw e}}})();
 /* Some internet lines give each destination a new port, so the camera PC's reply would miss this device. Those ports mostly run in sequence:
    when two finder servers saw two different ports, the next ones are offered as well and the reply lands. */
 const guess=(sdp,cs)=>{const v=cs.filter(c=>c.type==="srflx"&&/^\d+\.\d+\.\d+\.\d+$/.test(c.address||"")),ip=v[0]?.address,ps=[...new Set(v.filter(c=>c.address===ip).map(c=>c.port))];if(ps.length<2)return sdp;
   const top=Math.max(...ps),L=[];for(let i=1;i<=30&&top+i<65536;i++)L.push(`a=candidate:${900000+i} 1 udp ${1600000000-i} ${ip} ${top+i} typ srflx raddr 0.0.0.0 rport 0 generation 0\r\n`);return sdp.replace("a=ice-ufrag",()=>L.join("")+"a=ice-ufrag")};
-const ring=l=>(async()=>{const f=db();if(!f)throw new Error("Sign in first");const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
+const ring=(l,i)=>(async()=>{const f=db();if(!f)throw new Error("Sign in first");const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
   try{return await new Promise(async(ok,no)=>{tm=setTimeout(()=>no(new Error(pc?NOWAY:"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),30000);
     let got=false;off=ref.onSnapshot(async s=>{const d=s.data();if(!d?.offer||got)return;got=true;try{
       pc=new RTCPeerConnection({iceServers:[...JSON.parse(d.ice),...(l.t?[{urls:l.t.u,username:l.t.n,credential:l.t.p}]:[])]});const cs=[];pc.addEventListener("icecandidate",e=>e.candidate&&cs.push(e.candidate));
@@ -38,7 +38,7 @@ const ring=l=>(async()=>{const f=db();if(!f)throw new Error("Sign in first");con
         const go=()=>ok(c);dc.readyState==="open"?go():dc.onopen=go};
       await pc.setRemoteDescription({type:"offer",sdp:d.offer});await pc.setLocalDescription(await pc.createAnswer());
       await new Promise(r=>{if(pc.iceGatheringState==="complete")return r();pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());setTimeout(r,l.t?3000:1500)});
-      await ref.update({answer:guess(pc.localDescription.sdp,cs)})}catch(e){no(e)}},no);
+      await ref.update({answer:guess(pc.localDescription.sdp,cs)});setTimeout(()=>no(Object.assign(new Error(NOWAY),{again:1})),i===1?6000:i===2?10000:16000)}catch(e){no(e)}},no);
     ref.set({pc:l.pc,at:firebase.firestore.FieldValue.serverTimestamp()}).catch(no)})}
   catch(e){pc?.close();if(e.code==="permission-denied")throw new Error("The database rules for CCTV are not published yet.");throw e}finally{clearTimeout(tm);off();ref.delete().catch(()=>{})}})();
 async function far(l,path,data,signal){const c=await dial(l);const id=++c.n;return new Promise((ok,no)=>{let out,ctl;const over=e=>{delete c.w[id];signal?.removeEventListener("abort",ab)};
