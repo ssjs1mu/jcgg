@@ -889,3 +889,4 @@ table.ps td.num .chip{display:table;margin:2px 0 0 auto}
 table.ps tr.psr{cursor:default}table.ps td.psc{cursor:pointer}table.ps td.psc:hover,table.ps td.psc:focus-visible{background:rgba(29,78,216,.13);outline:0;box-shadow:inset 0 0 0 1px #1d4ed8}
 #psPop{position:fixed;z-index:60;width:max-content;max-width:min(680px,calc(100vw - 16px));min-width:min(280px,calc(100vw - 16px));background:var(--sheet,#fff);border:1px solid var(--line,#cfd4dc);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.3);padding:12px 14px;font-size:13px}
 #psPop .psb{max-height:min(56vh,460px);overflow:auto;margin-top:8px}#psPop td,#psPop th{padding:5px 8px;vertical-align:top}#psPop td.num{white-space:nowrap}#psPop h4{font-size:12.5px}
+#psPop td:first-child{white-space:nowrap}
