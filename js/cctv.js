@@ -1,27 +1,55 @@
 /* Home → CCTV (owner only): live cameras on one page.
-   The video does not come from the internet: a small program on the PC beside the cameras (kept outside this public repo) sends it, only to a
-   device linked with its secret code. This file holds no camera, address or password. The code stays in this browser, signs every request
-   (it is never sent itself) and is wiped on Sign out. Nothing about the cameras is written to the database. */
+   A small program on the PC beside the cameras (kept outside this public repo) sends the video.
+   - Anywhere: the owner's Google login is the key. The page leaves a call in cctvcall (the database rules let only the owner do that), the camera
+     PC answers it and the two talk directly, encrypted end to end (WebRTC). No address, no installation, no code on this device.
+   - On the camera PC itself: once, with the secret code of the program, to switch that on.
+   This file holds no camera, address or password; no picture and no camera detail is written to the database. */
 (()=>{
 const J=window.J,{S,esc,toast}=J,KEY="jcgg-cctv";
 const me=()=>!!S.me&&S.me.owner===true;
 const APPS={ezykam:"ezyKam+",ezviz:"EZVIZ",ezyliv:"ezyLiv"},LOCAL="http://127.0.0.1:8790";
 const st=f=>{try{return f()}catch(e){return null}};
-const links=()=>{for(const s of ["sessionStorage","localStorage"]){const v=st(()=>JSON.parse(window[s].getItem(KEY)));if(v?.length)return v}return []};
+let away=[];/* camera PCs known to the owner's login: {pc, n} */
+const links=()=>{const L=local();return [...L,...away.filter(a=>!L.some(l=>l.pc===a.pc))]};
+const local=()=>{for(const s of ["sessionStorage","localStorage"]){const v=st(()=>JSON.parse(window[s].getItem(KEY)));if(v?.length)return v}return []};
 const keep=(L,rem)=>{st(()=>sessionStorage.removeItem(KEY));st(()=>localStorage.removeItem(KEY));if(L.length)st(()=>window[rem?"localStorage":"sessionStorage"].setItem(KEY,JSON.stringify(L)))};
 const remd=()=>!!st(()=>localStorage.getItem(KEY));
-{const out=J.signOut;J.signOut=async w=>{stop();keep([]);return out(w)}}
+{const out=J.signOut;J.signOut=async w=>{stop();hang();keep([]);return out(w)}}
 /* only this PC, or the owner's private Tailscale network */
 const addr=u=>{const x=st(()=>new URL(/^https?:/i.test(u)?u:"https://"+u));if(!x)return "";const l=["127.0.0.1","localhost"].includes(x.hostname);return (l&&x.protocol==="http:")||(x.protocol==="https:"&&/\.ts\.net$/i.test(x.hostname))?x.origin:""};
 
+/* ---------- the owner's call to a camera PC ---------- */
+const db=()=>S.mode==="cloud"&&J.fdb?.();const line={};
+const hang=()=>{for(const k in line){line[k].then(c=>c.pc.close(),()=>{});delete line[k]}};
+const dial=l=>line[l.pc]??=(async()=>{const f=db();if(!f)throw new Error("Sign in first");const ref=f.collection("cctvcall").doc();let off=()=>{},pc,tm;
+  try{return await new Promise(async(ok,no)=>{tm=setTimeout(()=>no(new Error(pc?"This network does not let the two devices meet directly. Try Wi-Fi, or add the Mobile Relay (Linked PCs).":"The camera PC does not answer. Is it on, signed in to Windows and on the internet?")),30000);
+    let got=false;off=ref.onSnapshot(async s=>{const d=s.data();if(!d?.offer||got)return;got=true;try{
+      pc=new RTCPeerConnection({iceServers:JSON.parse(d.ice)});pc.ondatachannel=e=>{const dc=e.channel,c={pc,dc,n:0,w:{}};dc.binaryType="arraybuffer";
+        const lost=()=>{if(line[l.pc]){delete line[l.pc]}for(const k in c.w)c.w[k].fail(new Error("Line lost"));c.w={};pc.close()};
+        dc.onclose=lost;pc.onconnectionstatechange=()=>["failed","closed"].includes(pc.connectionState)&&lost();
+        dc.onmessage=m=>{if(typeof m.data==="string"){const j=JSON.parse(m.data);c.w[j.id]?.msg(j)}else c.w[new DataView(m.data).getUint32(0)]?.bytes(new Uint8Array(m.data,4))};
+        const go=()=>ok(c);dc.readyState==="open"?go():dc.onopen=go};
+      await pc.setRemoteDescription({type:"offer",sdp:d.offer});await pc.setLocalDescription(await pc.createAnswer());
+      await new Promise(r=>{if(pc.iceGatheringState==="complete")return r();pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());setTimeout(r,3000)});
+      await ref.update({answer:pc.localDescription.sdp})}catch(e){no(e)}},no);
+    ref.set({pc:l.pc,at:firebase.firestore.FieldValue.serverTimestamp()}).catch(no)})}
+  catch(e){pc?.close();delete line[l.pc];if(e.code==="permission-denied")throw new Error("The database rules for CCTV are not published yet.");throw e}finally{clearTimeout(tm);off();ref.delete().catch(()=>{})}})();
+async function far(l,path,data,signal){const c=await dial(l);const id=++c.n;return new Promise((ok,no)=>{let out,ctl;const over=e=>{delete c.w[id];signal?.removeEventListener("abort",ab)};
+    const ab=()=>{over();try{c.dc.send(JSON.stringify({stop:id}))}catch(e){}const e=new DOMException("stopped","AbortError");no(e);try{ctl?.error(e)}catch(x){}};
+    if(signal?.aborted)return ab();signal?.addEventListener("abort",ab);
+    c.w[id]={fail:e=>{over();no(e);try{ctl?.error(e)}catch(x){}},bytes:b=>{try{ctl?.enqueue(b)}catch(e){}},
+      msg:j=>{if(j.end&&ctl){over();try{ctl.close()}catch(e){}return}if(j.j){over();return ok({ok:j.s===200,status:j.s,json:async()=>j.j})}out=new ReadableStream({start:x=>{ctl=x},cancel:ab});ok({ok:j.s===200,status:j.s,json:async()=>({}),body:out})}};
+    try{c.dc.send(JSON.stringify({id,path,...(data?{data}:{})}))}catch(e){c.w[id].fail(new Error("Line lost"))}})}
+
 /* ---------- signed requests ---------- */
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
-async function call(l,path,data,signal){if(!me())throw new Error("Owner only");const body=data?JSON.stringify(data):"",t=String(Math.floor(Date.now()/1000)),n=hex(crypto.getRandomValues(new Uint8Array(16))),m=data?"POST":"GET";
+async function call(l,path,data,signal){if(!me())throw new Error("Owner only");if(l.pc&&!l.u)return answer(await far(l,path,data,signal));const body=data?JSON.stringify(data):"",t=String(Math.floor(Date.now()/1000)),n=hex(crypto.getRandomValues(new Uint8Array(16))),m=data?"POST":"GET";
   const k=await crypto.subtle.importKey("raw",enc.encode(l.k),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const s=hex(await crypto.subtle.sign("HMAC",k,enc.encode([t,n,m,path,hex(await crypto.subtle.digest("SHA-256",enc.encode(body)))].join("\n"))));
   let r;try{r=await fetch(l.u+path,{method:m,headers:{"X-T":t,"X-N":n,"X-S":s,...(data?{"Content-Type":"application/json"}:{})},...(data?{body}:{}),signal,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"})}
-  catch(e){if(e.name==="AbortError")throw e;throw new Error(l.u===LOCAL?"No answer from this PC. This address works only on the camera PC itself; on another PC or phone use its .ts.net address. On the camera PC: open Check.bat, and press Allow if the browser asks about the local network.":"No answer. Is the camera PC on, and is Tailscale switched on here and there?")}
-  if(r.ok)return r;const j=await r.json().catch(()=>({}));throw new Error(j.err==="code"?"The secret code or this device's clock is not correct.":j.err||"Error "+r.status)}
+  catch(e){if(e.name==="AbortError")throw e;throw new Error(l.u===LOCAL?"No answer from this PC. Link This PC is only for the PC beside the cameras. There: open Check.bat, and press Allow if the browser asks about the local network.":"No answer. Is the camera PC on, and is Tailscale switched on here and there?")}
+  return answer(r)}
+async function answer(r){if(r.ok)return r;const j=await r.json().catch(()=>({}));throw new Error(j.err==="code"?"The secret code or this device's clock is not correct.":j.err||"Error "+r.status)}
 const ask=async(l,p,d)=>(await call(l,p,d)).json();
 
 /* ---------- player: one line per PC carries all its cameras ---------- */
@@ -43,13 +71,14 @@ async function play(l,ids,hd,tiles,signal){const r=await call(l,"/live?c="+ids.j
   finally{rd.cancel().catch(()=>{})}}
 
 /* ---------- the wall: kept alive while the page redraws around it ---------- */
-let wall=null,ctl=null,cams=[],err={},busy=false,big=null,run=0;const cols=()=>st(()=>localStorage.getItem(KEY+"-cols"))||"auto";
+let info={},wall=null,ctl=null,cams=[],err={},busy=false,big=null,run=0;const cols=()=>st(()=>localStorage.getItem(KEY+"-cols"))||"auto";
 const dot=(el,s)=>{const c=el.querySelector(".cv-st");c.textContent=s==="live"?"Live":s==="connecting"?"Connecting":s==="reconnecting"?"Reconnecting":s;c.className="cv-st "+(s==="live"?"on":"");count()};
 const count=()=>{const e=document.getElementById("cvCount");if(e)e.textContent=`${wall?wall.querySelectorAll(".cv-t .cv-st.on").length:0} of ${cams.length} Live`};
 const active=()=>S.ready&&me()&&S.route.mod==="home"&&S.route.tab==="cctv"&&!document.hidden;
 function stop(){run++;ctl?.abort();ctl=null;shut();wall?.querySelectorAll(".cv-t").forEach(t=>{t._p?.close();t.querySelector(".cv-st").className="cv-st"})}
-async function load(){const L=links();if(busy)return;busy=true;const out=[];err={};
-  await Promise.all(L.map(async(l,i)=>{try{(await ask(l,"/info")).cams.forEach(c=>out.push({...c,l:i}))}catch(e){err[i]=e.message}}));
+async function load(){if(busy)return;busy=true;try{const f=db();if(f)away=(await f.collection("cctv").get({source:"server"})).docs.map(d=>({pc:d.id,n:d.data().n||"Cameras"}))}catch(e){away=[];if(e.code!=="permission-denied")console.warn("cctv",e)}
+  const L=links();const out=[];err={};info={};
+  await Promise.all(L.map(async(l,i)=>{try{const j=await ask(l,"/info");info[i]=j;j.cams.forEach(c=>out.push({...c,l:i}))}catch(e){err[i]=e.message}}));
   busy=false;cams=out.sort((a,b)=>a.l-b.l);build();if(active()){J.render();begin()}}
 function build(){stop();wall=document.createElement("div");wall.className="cv-wall";
   for(const c of cams){const t=document.createElement("div");t.className="cv-t";t.innerHTML=`<video></video><span class="cv-n">${esc(c.name)}</span><span class="cv-st">Connecting</span><button type="button" class="cv-e" data-a="cvEdit" data-x="${c.l}|${esc(c.id)}" title="Change or remove this camera" aria-label="Change ${esc(c.name)}">✎</button>`;
@@ -64,26 +93,36 @@ function zoom(c){shut();const el=document.createElement("div");el.className="cv-
   const p=new Tile(el.querySelector("video"),s=>dot(el,s)),b=big={el,p,c:new AbortController()};el.querySelector(".cv-x").onclick=shut;el.querySelector(".cv-x").focus();
   (async()=>{while(big===b){try{await play(links()[c.l],[c.id],true,[p],b.c.signal)}catch(e){if(big!==b)return;dot(el,"reconnecting")}await new Promise(r=>setTimeout(r,3000))}})()}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&big)shut()});
-const look=()=>{const h=document.getElementById("cvHost");if(active()&&h){if(!wall)return load();if(wall.parentNode!==h)h.appendChild(wall);wall.querySelectorAll("video").forEach(v=>v.src&&v.play().catch(()=>{}));count();begin()}else if(ctl||big)stop()};
+let idle=0;const look=()=>{const h=document.getElementById("cvHost");clearTimeout(idle);if(active()&&h){if(!wall)return void load();if(wall.parentNode!==h)h.appendChild(wall);wall.querySelectorAll("video").forEach(v=>v.src&&v.play().catch(()=>{}));count();begin()}else{if(ctl||big)stop();if(Object.keys(line).length)idle=setTimeout(hang,60000)}};
 J.afterRender.push(look);document.addEventListener("visibilitychange",look);
 
 /* ---------- page ---------- */
 const CSS=`<style>.cv-wall{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}.cv-t{position:relative;aspect-ratio:16/9;background:#10131a;border-radius:10px;overflow:hidden;cursor:zoom-in}.cv-t video,.cv-big video{width:100%;height:100%;object-fit:contain;display:block}.cv-n,.cv-st{position:absolute;top:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:9px;max-width:60%;overflow:hidden;text-overflow:ellipsis}.cv-n{left:8px}.cv-st{right:8px;background:#9a3412}.cv-st.on{background:#15803d}.cv-e{position:absolute;right:8px;bottom:8px;border:0;border-radius:8px;background:rgba(0,0,0,.65);color:#fff;width:34px;height:34px;font-size:16px;cursor:pointer}.cv-big{position:fixed;inset:0;z-index:9000;background:#000}.cv-big .cv-x{position:absolute;left:12px;bottom:12px}#cvBox:fullscreen{background:#10131a;padding:8px;overflow:auto}.cv-steps td{vertical-align:top}</style>`;
-const page=()=>{const L=links();if(!L.length)return CSS+`<section class="panel"><h2>CCTV: Link This Device Once</h2><div class="tbl-wrap"><table class="cv-steps"><thead><tr><th>Where You Are</th><th>What To Do</th></tr></thead><tbody><tr><td><b>On The Camera PC (Restaurant)</b></td><td>Open Setup.bat in the JCGG-CCTV folder for the secret code. Press Link This Device, leave the address as it is, type the code. Then add the cameras one by one.</td></tr><tr><td><b>On Any Other PC Or Phone</b></td><td>1. On the camera PC, open Outside View.bat once and note its address (ends .ts.net).<br>2. Here, install Tailscale and sign in with the same account.<br>3. Press Link This Device, put that address in place of the one shown, type the same code. The cameras come by themselves.</td></tr></tbody></table></div>
-  <div class="pb row" style="gap:8px;margin-top:8px"><button class="btn primary" data-a="cvLink">Link This Device</button><span class="hint">If the browser asks about the local network, press Allow. Visible to the owner only. Camera passwords stay on the camera PC.</span></div></section>`;
+const page=()=>{const L=links();if(!L.length)return CSS+(busy||!wall?`<div class="empty"><strong>Looking for your cameras…</strong></div><div id="cvHost" hidden></div>`:`<section class="panel"><h2>CCTV: Once On The Camera PC</h2><div class="tbl-wrap"><table class="cv-steps"><thead><tr><th>Step</th><th>On The PC Beside The Cameras (Restaurant)</th></tr></thead><tbody>
+  <tr><td>1</td><td>Open Setup.bat in the JCGG-CCTV folder; it shows the secret code.</td></tr><tr><td>2</td><td>Open this page there, press Link This PC, leave the address as it is and type the code.</td></tr><tr><td>3</td><td>Press Switch On View Anywhere. From then on your login shows the cameras on every phone, tab and PC, with nothing to install.</td></tr></tbody></table></div>
+  <div class="pb row" style="gap:8px;margin-top:8px"><button class="btn primary" data-a="cvLink">Link This PC</button><button class="btn" data-a="cvReload">↻ Look Again</button><span class="hint">Visible to the owner only. Camera passwords stay on the camera PC.</span></div></section><div id="cvHost" hidden></div>`);
   const bad=Object.entries(err).map(([i,e])=>`<p class="err">${esc(L[i]?.n||"")}: ${esc(e)}</p>`).join("");
   return CSS+`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><span class="chip ok" id="cvCount">0 of ${cams.length} Live</span><button class="btn small" data-a="cvAdd">+ Add Camera</button><button class="btn small" data-a="cvFind">Find Cameras</button>
   <select id="cvCols" style="width:auto" aria-label="Cameras per row">${[["auto","Fit Screen"],["1","1 Per Row"],["2","2 Per Row"],["3","3 Per Row"],["4","4 Per Row"]].map(([k,t])=>`<option value="${k}" ${cols()===k?"selected":""}>${t}</option>`).join("")}</select>
   <button class="btn small" data-a="cvFull">⛶ Full Screen</button><button class="btn small" data-a="cvReload">↻ Reconnect</button><button class="btn small" data-a="cvLinks">Linked PCs</button></div>${bad}
-  <div id="cvBox"><div id="cvHost"></div></div>${!cams.length&&!busy&&!bad&&wall?`<div class="empty"><strong>No camera yet</strong><span>Press Find Cameras, or Add Camera to type the IP address.</span></div>`:""}`};
+  ${L.map((l,i)=>l.u&&info[i]&&!info[i].any?`<div class="row pb" style="gap:8px;margin-bottom:8px"><button class="btn primary" data-a="cvAny" data-x="${i}">Switch On View Anywhere</button><span class="hint">Once, on this PC. After that your login alone shows ${esc(l.n)} on any device.</span></div>`:"").join("")}<div id="cvBox"><div id="cvHost"></div></div>${!cams.length&&!busy&&!bad&&wall?`<div class="empty"><strong>No camera yet</strong><span>Press Find Cameras, or Add Camera to type the IP address.</span></div>`:""}`};
 document.addEventListener("change",e=>{if(e.target.id==="cvCols"){st(()=>localStorage.setItem(KEY+"-cols",e.target.value));size()}});
 J.act("cvFull",()=>document.getElementById("cvBox")?.requestFullscreen?.());J.act("cvReload",()=>{toast("Connecting again");load()});
 const F=(l,h)=>`<label class="fld" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px"><span>${l}</span>${h}</label>`;
-J.act("cvLink",()=>{const L=links();J.drawer({title:"Link A Camera PC",submit:"Link",body:F("Place",`<input name="n" required maxlength="30" value="${L.length?"":"Restaurant"}">`)+F("Address (leave as it is on the camera PC itself; elsewhere its private Tailscale address, ending .ts.net)",`<input name="u" required value="${LOCAL}" autocomplete="off" spellcheck="false">`)+F("Secret code",`<input name="k" type="password" required autocomplete="off">`)+`<label class="row" style="gap:8px"><input type="checkbox" name="r" ${L.length&&!remd()?"":"checked"}> Remember on this device until I sign out</label><p class="hint">On a PC that staff also use, take the tick off: the link then ends when the browser tab is closed.</p>`,
-  onSubmit:async(d,f)=>{const u=addr(d.u.trim()),k=d.k.toUpperCase().replace(/[^A-Z2-7]/g,"");if(!u)return "Use http://127.0.0.1:8790 on the camera PC, or its https address ending .ts.net.";if(k.length!==32)return "The code has 32 letters and numbers.";const l={n:d.n.trim(),u,k};try{await ask(l,"/info")}catch(e){return e.message}
-    keep([...links().filter(x=>x.u!==u),l],f.querySelector("[name=r]").checked);wall=null;cams=[];stop();toast("Linked")}})});
-J.act("cvLinks",()=>J.drawer({title:"Linked PCs",body:`<div class="tbl-wrap"><table><thead><tr><th>Place</th><th>Address</th><th>Cameras</th><th></th></tr></thead><tbody>${links().map((l,i)=>`<tr><td>${esc(l.n)}</td><td class="mono">${esc(l.u)}</td><td>${cams.filter(c=>c.l===i).length}</td><td><button type="button" class="btn small" data-a="cvUnlink" data-x="${i}">Remove</button></td></tr>`).join("")}</tbody></table></div><button type="button" class="btn" data-a="cvLink">+ Link Another PC</button><p class="hint">Remove only forgets the PC on this device; its cameras stay saved there.</p>`}));
-J.act("cvUnlink",el=>{const r=remd();stop();keep(links().filter((l,i)=>i!==+el.dataset.x),r);wall=null;cams=[];J.closeDrawer();J.render()});
+J.act("cvLink",()=>{const L=links();J.drawer({title:"Link A Camera PC",submit:"Link",body:F("Place",`<input name="n" required maxlength="30" value="${L.length?"":"Restaurant"}">`)+F("Address (leave as it is)",`<input name="u" required value="${LOCAL}" autocomplete="off" spellcheck="false">`)+F("Secret code",`<input name="k" type="password" required autocomplete="off">`)+`<label class="row" style="gap:8px"><input type="checkbox" name="r" ${L.length&&!remd()?"":"checked"}> Remember on this device until I sign out</label><p class="hint">On a PC that staff also use, take the tick off: the link then ends when the browser tab is closed.</p>`,
+  onSubmit:async(d,f)=>{const u=addr(d.u.trim()),k=d.k.toUpperCase().replace(/[^A-Z2-7]/g,"");if(!u)return "Use http://127.0.0.1:8790 on the camera PC, or its https address ending .ts.net.";if(k.length!==32)return "The code has 32 letters and numbers.";const l={n:d.n.trim(),u,k};try{l.pc=(await ask(l,"/info")).any||""}catch(e){return e.message}
+    keep([...local().filter(x=>x.u!==u),l],f.querySelector("[name=r]").checked);wall=null;cams=[];stop();toast("Linked")}})});
+J.act("cvLinks",()=>J.drawer({title:"Linked PCs",body:`<div class="tbl-wrap"><table><thead><tr><th>Place</th><th>Seen Through</th><th>Cameras</th><th>Mobile Relay</th><th></th></tr></thead><tbody>${links().map((l,i)=>`<tr><td>${esc(l.n)}</td><td>${l.u?"This PC":"Anywhere (your login)"}</td><td>${cams.filter(c=>c.l===i).length}</td><td>${info[i]?.turn?`<span class="chip ok">On</span> `:""}<button type="button" class="btn small" data-a="cvTurn" data-x="${i}">${info[i]?.turn?"Change":"Add"}</button></td><td><button type="button" class="btn small" data-a="cvUnlink" data-x="${i}">Remove</button></td></tr>`).join("")}</tbody></table></div><button type="button" class="btn" data-a="cvLink">+ Link This PC</button><p class="hint">Remove stops View Anywhere for that PC; its cameras stay saved there. Mobile Relay is needed only if a phone on mobile data cannot connect.</p>`}));
+J.act("cvUnlink",async el=>{if(el.dataset.sure!=="1"){el.dataset.sure="1";el.textContent="Tap again";return}const l=links()[+el.dataset.x],r=remd();if(!l)return;stop();try{if(l.u){await ask(l,"/anywhere",{off:1}).catch(()=>{});keep(local().filter(x=>x.u!==l.u),r)}if(l.pc)await db()?.collection("cctv").doc(l.pc).delete()}catch(e){J.drawerErr(e.message);return}hang();wall=null;cams=[];J.closeDrawer();J.render()});
+/* gives the camera PC a login of its own, which the rules let only wait for the owner's calls */
+J.act("cvAny",async el=>{const l=links()[+el.dataset.x],f=db();if(!l?.u||!f||!me())return;el.disabled=true;el.textContent="Switching on…";let app;
+  try{await f.collection("cctv").get({source:"server"});const fb=window.JCGG_CONFIG.firebase,rnd=k=>hex(crypto.getRandomValues(new Uint8Array(k))),email="cctv-"+rnd(8)+"@jcgg-camera.app",pw=rnd(24);
+    app=firebase.initializeApp(fb,"cctv"+Date.now());const au=app.auth();await au.setPersistence(firebase.auth.Auth.Persistence.NONE);const uid=(await au.createUserWithEmailAndPassword(email,pw)).user.uid;await au.signOut();
+    await f.collection("cctv").doc(uid).set({n:l.n,at:Date.now()});await ask(l,"/anywhere",{email,pw,uid,fb});const r=remd();keep(local().map(x=>x.u===l.u?{...x,pc:uid}:x),r);
+    let t="";for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,2000));t=(await ask(l,"/info")).anySt;if(t==="ready"||/:/.test(t))break}
+    if(t!=="ready")throw new Error("The camera PC says: "+t);toast("View Anywhere is on");await load()}
+  catch(e){toast(e.code==="permission-denied"?"The database rules for CCTV are not published yet.":e.message);el.disabled=false;el.textContent="Switch On View Anywhere"}finally{app?.delete().catch(()=>{})}});
+J.act("cvTurn",el=>{const l=links()[+el.dataset.x];J.drawer({title:"Mobile Relay (Cloudflare, Free Up To 1,000 GB A Month)",submit:"Test And Save",body:F("Turn Key ID",`<input name="id" autocomplete="off">`)+F("API token",`<input name="key" type="password" autocomplete="off">`)+`<p class="hint">Only for networks that block a direct line. The relay passes on encrypted video that it cannot see. Leave both empty to switch it off.</p>`,onSubmit:async d=>{try{await ask(l,"/turn",{id:d.id.trim(),key:d.key.trim()})}catch(e){return e.message}hang();toast("Saved");await load()}})});
 function form(c,l){const L=links();const edit=!!c.id;J.drawer({title:edit?"Change Camera":"Add Camera",submit:"Test And Save",danger:edit?`<button type="button" class="btn" data-a="cvDel" data-x="${l}|${esc(c.id)}">Remove Camera</button>`:"",
   body:(L.length>1&&!edit?F("Place",`<select name="l">${L.map((x,i)=>`<option value="${i}" ${i===l?"selected":""}>${esc(x.n)}</option>`).join("")}</select>`):"")+F("Camera name (Kitchen, Counter…)",`<input name="name" required maxlength="40" value="${esc(c.name||"")}">`)+F("App",`<select name="app">${Object.entries(APPS).map(([k,t])=>`<option value="${k}" ${c.app===k?"selected":""}>${t}</option>`).join("")}</select>`)
     +F("IP address (on the Onvif screen of the app)",`<input name="ip" required inputmode="decimal" placeholder="192.168.1.25" value="${esc(c.ip||"")}" autocomplete="off">`)+F("User (mostly admin)",`<input name="user" value="${esc(c.user??"admin")}" autocomplete="off">`)+F(edit?"Password (leave empty to keep the same)":"Password (the Onvif password; for EZVIZ the verification code)",`<input name="pw" type="password" autocomplete="new-password" ${edit?"":"required"}>`)+`<p class="hint">The test takes up to a minute. The password goes straight to the camera PC and is not saved in JCGG Suite.</p>`,
