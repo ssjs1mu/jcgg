@@ -142,7 +142,7 @@ J.otApply=async(sid,proof)=>{const s=J.get("accounts",sid),x=J.otPlan(s).find(x=
   if(!x.rem||!exitRowHas(x))return 0;await unlockDb([x.m],proof);const r=await J.H.syncMonth(x.m,"final settlement of "+s.name);return (r?.main||0)+(r?.adj||0)};
 const exitRowHas=x=>Object.values(x.rem||{}).some(v=>Math.abs(v)>=.005);
 // ---------- UI: Payroll → OT adjustments (Super Admin) ----------
-function rowsAll(){const R=[];for(const s of J.staffList(true))for(const x of J.otPlan(s))if(!x.fz||x.nw||x.exit||["berr","cesq","perk","qtr"].some(k=>Math.abs(x[k])>=.5))R.push({s,x});
+function rowsAll(){const R=[];for(const s of J.staffList(true))for(const x of J.otPlan(s))if(!x.fz||x.exit||canTake({s,x})||["berr","cesq","perk","qtr"].some(k=>Math.abs(x[k])>=.5))R.push({s,x});
   return R.sort((p,q)=>q.x.m.localeCompare(p.x.m)||String(p.s.code||"").localeCompare(String(q.s.code||"")))}
 /* the last finished month, processed but not paid: its open amounts can still be taken there with the password */
 const canTake=r=>{const x=r.x;return x.fz&&!x.exit&&x.m===J.H.lastClosedMonth()&&!paidFor(x.m,r.s.id)&&Math.abs(x.cfb+x.cfc)>=.5};
