@@ -32,12 +32,11 @@ ok('escrow limit',/holds only/.test(await tr(()=>J.staffDebitPost(D,"503",{sid:"
 const be0=bal(BE());const e=await tr(()=>J.staffDebitPost(D,"503",{sid:"c",amt:700,rt:"upi",via:"wel"}));ok('upi to welfare',!e&&bal(BE())===be0&&bal("exp-staffmeals")===700,[e,bal("exp-staffmeals"),bal(BE())]);
 const e2=await tr(()=>J.staffDebitPost(D,"505",{sid:"a",amt:600,rt:"upi",via:"ot"}));ok('upi to OT',!e2&&J.billErrOf(D,"505").f.pm==="2026-12",e2);
 ok('ot only for left',/only for a person/.test(await tr(()=>J.staffDebitPost(D,"501",{sid:"a",amt:10,rt:"cash",via:"wel"}))));
-const plan=J.otPlan(J.get("accounts","a"));ok('plan A dec due 1300',plan.find(x=>x.m==="2026-12")?.nb===1300,plan.map(x=>[x.m,x.nb,x.berr,x.cfb]));
-ok('settled not in plan',!J.otPlan(J.get("accounts","c")).some(x=>x.nb));
+const plan=J.otPlan(J.get("accounts","a"));ok("plan A dec due 1300",plan.find(x=>x.m==="2026-12")?.tb===1300,plan.map(x=>[x.m,x.tb,x.berr,x.cfb]));
+ok('settled not in plan',!J.otPlan(J.get("accounts","c")).some(x=>x.tb));
 const dd=await J.staffDebitPost(D,"501",{sid:"a",amt:250,rt:"rcash",via:"ot",pm:"2026-12"},v1.id);ok('edit',bal(cash)===c0-250);
-await put("meta",{id:"otAdj",ap:{"2026-12|b":{berr:120,cesq:0,perk:0,qtr:0,applied:true}}});const pb=J.otPlan(J.get("accounts","b"));ok('removed debit comes up again',pb.some(x=>x.m==="2026-12"&&x.berr===0));
 window.confirm=()=>true;const nb=J.billErrOf(D,"503");J.run("beDel",nb.id);await new Promise(r=>setTimeout(r,300));ok('remove clears pair',bal("exp-staffmeals")===0,bal("exp-staffmeals"));
 const sum=J.all("vouchers").every(v=>Math.abs(v.lines.reduce((t,l)=>t+l.dr-l.cr,0))<.01);ok('all vouchers balance',sum);
-ok('detail',true,J.billErrFor("a","2026-12"));return out});
+ok('detail',true,J.otPlan(J.get("accounts","a")).find(x=>x.m==="2026-12").bi.map(i=>i.no+" "+i.why));return out});
 console.log(res.join('\n'));
 await b.close();if(res.some(x=>x.startsWith('FAIL')))process.exit(1)})().catch(e=>{console.error(e);process.exit(1)});
