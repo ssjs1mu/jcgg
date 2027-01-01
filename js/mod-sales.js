@@ -86,7 +86,7 @@ async function postDay(date,orders,acc){const os=orders.filter(o=>counted(o,date
   const hp=r2(hos.reduce((s,o)=>s+o.pays.filter(p=>p.m!=="due").reduce((a,p)=>a+p.amt,0),0));
   const narr=`Petpooja sales ${fmtDate(date)} · ${os.length} orders${hp?" + staff food "+inr0.format(hp)+" received from "+J.accName(hk.acc):""} · cash ${inr0.format(by("cash"))}, UPI ${inr0.format(by("upi"))}, online ${inr0.format(by("online"))}${by("due")?", due "+inr0.format(by("due")):""}`;
   return J.postVoucher({id:old?id:undefined,newId:id,type:"sale",date,lines,narr,ref:"PP "+date,src:{col:"ppday",id:date,label:"Petpooja sales"},rec:old?.rec||{}})}
-J.ppPostDay=postDay;J.ppRepost=async d=>{const x=J.get("ppday",d);if(!x)return;const v=await postDay(d,x.orders,await L());if((v?.id||"")!==(x.vid||""))await J.store.patch("ppday",d,{vid:v?.id||""})};
+J.ppPostDay=postDay;J.ppDueAcc=dueAcc;J.ppRepost=async d=>{const x=J.get("ppday",d);if(!x)return;const v=await postDay(d,x.orders,await L());if((v?.id||"")!==(x.vid||""))await J.store.patch("ppday",d,{vid:v?.id||""})};
 // ---------- upload ----------
 async function readRows(file){if(/\.(xlsx|xls|xlsm|ods)$/i.test(file.name)){const X=await J.loadXLSX();const wb=X.read(await file.arrayBuffer(),{type:"array"});const out=[];for(const n of wb.SheetNames)out.push(...X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}));return out}return J.parseCSV((await file.text()).replace(/^﻿/,""))}
 J.act("ppUpload",()=>{if(J.isCC?.())return toast("The Petpooja upload is done by the owner or a manager.");const i=document.createElement("input");i.type="file";i.accept=".csv,.xlsx,.xls";

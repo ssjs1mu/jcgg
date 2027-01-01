@@ -2,7 +2,7 @@
    • Quarter: a tick beside each staff name (account field qtr). The quarter's CESC connection is fixed (the Staff quarter meter row of Masters & lists);
      each bill is shared EQUALLY among those who stayed that month (month list "Set Stay", else the ticked staff in service) — one alone pays it all.
      Counted from the joining month; each share falls due in the payroll month of the bill date.
-   • Billing Error shorts (js/billerr.js) fall due in the month of the bill.
+   • Billing Error shorts (js/billerr.js) and Staff Debits fall due in the month of the bill, or in the salary month kept on the entry (f.pm).
    • Every month both are taken from that month's OT (Billing Error first); what OT cannot cover carries to the next month; in the exit
      month the whole balance is taken, plus perks of the running service year (from bills, meta/staffPerks) and a CESC estimate for days
      after the last bill (share of the highest bill of the last 12 months × days ÷ 30).
@@ -50,9 +50,11 @@ function yearStart(s,d){const j=stints(s).filter(x=>x.join&&x.join<=d).at(-1)?.j
 const yearEnd=st=>{const d=new Date(st+"T12:00:00");d.setFullYear(d.getFullYear()+1);d.setDate(d.getDate()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 J.perksYear=(s,upto)=>{const st=yearStart(s,upto);if(!st)return {st:"",en:"",list:[],tot:0};const list=perksOf(s.id).filter(p=>p.date>=st&&p.date<=upto);return {st,en:yearEnd(st),list,tot:r2(list.reduce((t,p)=>t+p.amt,0))}};
 // ---------- the plan: what falls due each month and what that month's OT can take ----------
-function berrDue(sid){const a=J.billErrAcc?.();const o={};if(!a)return o;for(const v of J.all("vouchers"))if(v.src?.col==="billerr")for(const l of v.lines)if(l.a===a&&l.s===sid&&l.dr>0){const m=v.date.slice(0,7);o[m]=r2((o[m]||0)+l.dr)}return o}
+function berrDue(sid){const a=J.billErrAcc?.();const o={};if(!a)return o;for(const v of J.all("vouchers"))if(v.src?.col==="billerr")for(const l of v.lines)if(l.a===a&&l.s===sid&&l.dr>0){const m=v.f?.pm||v.date.slice(0,7);o[m]=r2((o[m]||0)+l.dr)}return o}
+/* a month approved with a cut that is no longer due (entry removed or moved to another person) must come up again */
+const cutOf=a=>!!a&&["berr","cesq","perk","qtr"].some(k=>Math.abs(+a[k]||0)>=0.5);
 function cesqDue(s){const o={};for(const p of Object.keys(bills())){const sh=share(p);if(!sh||!sh.ids.includes(s.id))continue;const bm=sh.bd.slice(0,7);let m=bm<p?p:bm;/* left before the bill came: it belongs to the exit month */const st=stints(s).find(x=>x.join&&x.exit&&x.join.slice(0,7)<=p&&x.exit.slice(0,7)>=p);if(st&&m>st.exit.slice(0,7))m=st.exit.slice(0,7);(o[m]??=[]).push({p,amt:sh.each,n:sh.ids.length,bill:sh.amt})}return o}
-J.otPlan=s=>{const out=[];const B=berrDue(s.id),C=cesqDue(s);if(!Object.keys(B).length&&!Object.keys(C).length&&!(lastExit(s)&&(J.perksYear(s,lastExit(s)).tot||J.qtrEstimate(s,lastExit(s)).amt)))return out;
+J.otPlan=s=>{const out=[];const B=berrDue(s.id),C=cesqDue(s),old=Object.keys(AP()).some(k=>k.endsWith("|"+s.id)&&cutOf(AP()[k]));if(!old&&!Object.keys(B).length&&!Object.keys(C).length&&!(lastExit(s)&&(J.perksYear(s,lastExit(s)).tot||J.qtrEstimate(s,lastExit(s)).amt)))return out;
   const last=J.H?.lastClosedMonth?.()||curM();const end=curM()>last?curM():last;let cb=0,cc=0;
   const exM=lastExit(s).slice(0,7),to=exM>end&&exM<=addM(end,3)?exM:end;/* a leaving day already recorded: its month shows before it begins */
   for(let m=FROM();m<=to;m=addM(m,1)){if(m>end&&m!==exM)continue;const nb=B[m]||0,nc=r2((C[m]||[]).reduce((t,x)=>t+x.amt,0));if(!inSvc(s,m)){cb=r2(cb+nb);cc=r2(cc+nc);continue}
@@ -60,7 +62,7 @@ J.otPlan=s=>{const out=[];const B=berrDue(s.id),C=cesqDue(s);if(!Object.keys(B).
     const tb=r2(cb+nb),tc=r2(cc+nc);const db=exitHere?tb:Math.min(tb,ot),dc=exitHere?tc:Math.min(tc,Math.max(0,r2(ot-db)));
     if(exitHere&&J.get("meta","finalSet")?.items?.[s.id+"|"+ex]){const a=AP()[m+"|"+s.id];if(a)out.push({m,ot:r2(ot),nb,nc,cesc:C[m]||[],tb:+a.berr||0,tc:+a.cesq||0,berr:+a.berr||0,cesq:+a.cesq||0,perk:+a.perk||0,qtr:+a.qtr||0,exit:ex,cfb:0,cfc:0});cb=cc=0;continue}/* finally settled: a later bill changes nothing */
     const perk=exitHere?J.perksYear(s,ex).tot:0,qe=exitHere?J.qtrEstimate(s,ex).amt:0;
-    if(tb||tc||perk||qe)out.push({m,ot:r2(ot),nb,nc,cesc:C[m]||[],tb,tc,berr:r2(db),cesq:r2(dc),perk:r2(perk),qtr:r2(qe),exit:exitHere?ex:"",cfb:r2(tb-db),cfc:r2(tc-dc)});
+    if(tb||tc||perk||qe||cutOf(AP()[m+"|"+s.id]))out.push({m,ot:r2(ot),nb,nc,cesc:C[m]||[],tb,tc,berr:r2(db),cesq:r2(dc),perk:r2(perk),qtr:r2(qe),exit:exitHere?ex:"",cfb:r2(tb-db),cfc:r2(tc-dc)});
     cb=r2(tb-db);cc=r2(tc-dc)}
   return out};
 const same=(a,x)=>a&&["berr","cesq","perk","qtr"].every(k=>Math.abs((+a[k]||0)-(+x[k]||0))<0.5);
