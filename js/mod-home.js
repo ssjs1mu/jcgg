@@ -15,6 +15,7 @@ function alerts(){const out=[];const t=today();const add=(lvl,text,go,tab)=>out.
   for(const p of J.canSee("insurance")?J.all("policies"):[]){if(p.status==="quote")continue;const r=J.policyRenew(p);if(r&&r[2]<=30)add(r[2]<0?"bad":r[2]<=15?"crit":"warn",p.type+" policy "+(r[2]<0?"expired on ":"expires ")+fmtDate(p.end),"insurance","radar")}
   for(const a of J.all("assets"))if(a.ent!=="mkj"&&a.amc?.till&&!a.disposed&&daysBetween(t,a.amc.till)<=30)add(daysBetween(t,a.amc.till)<0?"bad":"warn","AMC for "+a.name+(daysBetween(t,a.amc.till)<0?" lapsed ":" ends ")+fmtDate(a.amc.till),"assets","register");
   try{if(J.myRole?.()==="Super Admin")for(const x of J.escAlerts?.()||[])add(x.lvl,x.text,x.go,x.tab)}catch(e){}
+  try{if(J.myRole?.()==="Super Admin")for(const x of J.payAlerts?.()||[])add(x.lvl,x.text,x.go,x.tab)}catch(e){}
   try{for(const x of J.duesAlerts?.()||[])add(x.lvl,x.text,x.go,x.tab)}catch(e){}
   try{for(const x of J.upkeepAlerts?.()||[])add(x.lvl,x.text,x.go,x.tab)}catch(e){}
   try{for(const x of J.promoAlerts?.()||[])add(x.lvl,x.text,x.go,x.tab)}catch(e){}
