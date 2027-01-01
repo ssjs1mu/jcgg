@@ -55,6 +55,10 @@ J.go("staff","otadj");await z(150);J.run("otTake","b|"+pm);await z(200);f=docume
 const ex=J.today();await put("accounts",{...J.get("accounts","b"),stints:[{...J.get("accounts","b").stints[0],exit:ex,exitReason:"Resigned"}]});await z(20);const X=row("b",cm);ok("leaver: highest of last 6, his share",near(X.qtr,150),[X.qtr,X.E]);
 const fs=J.finalSettle(J.get("accounts","b"));ok("in the final settlement",fs.R.some(r=>/estimate/i.test(r.t)&&near(r.less,150)),fs.R.map(r=>[r.t,r.plus,r.less]));
 ok("gate for a leaver",J.payGate(["b"],pm,()=>{})===true&&/Final Settlement Pending/.test(document.body.innerText));J.closeDrawer();ok("no gate for others",J.payGate(["a"],pm,()=>{})===false);
+/* rejoined: old debit belongs to the earlier service */
+const od=p2+"-20";await put("accounts",{...J.get("accounts","d"),stints:[{join:"2026-04-01",exit:od,startSal:12000,endSal:12000,exitReason:"Absconded"},{join:cm+"-01",exit:"",startSal:12000,endSal:12000}],active:true,exit:""});await put("ppday",{id:p2+"-12",m:p2,vid:"",at:1,orders:[o("601",500,[{m:"cash",amt:500}])]});
+await put("meta",{...J.get("meta","attLock"),staff:{...J.get("meta","attLock").staff,[p2+"|d"]:{by:"t",at:1}}});await J.H.syncMonth(p2,"t");await J.staffDebitPost(p2+"-12","601",{sid:"d",amt:105,rt:"cash",pm:p2});await z(20);
+const fd=J.finalSettle(J.get("accounts","d"));ok("rejoined: debit in the old settlement, not the new salary",near(pc("d",cm).berr,0)&&!row("d",cm)?.tb&&fd.R.some(r=>r.t==="Billing error"&&near(r.less,105))&&J.leavers().some(f=>f.s.id==="d"),fd.R.map(r=>[r.t,r.h,r.plus,r.less]));
 J.go("staff","payroll");await z(200);ok("blinks",!!V().querySelector(".apbar .apblink"));
 ok("all balance",J.all("vouchers").every(v=>Math.abs(v.lines.reduce((t,l)=>t+l.dr-l.cr,0))<.01));const t0=performance.now();for(let i=0;i<5;i++)J.render();ok("ms per render",true,Math.round((performance.now()-t0)/5));
 return out});

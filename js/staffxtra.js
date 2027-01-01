@@ -8,6 +8,7 @@
    • Billing errors / Staff Debits: out of that month's OT; what OT cannot cover goes to the next month.
    • Leaving: the whole balance, the perks of the running service year, and, when the CESC bill is not raised yet, his share of the highest of the
      last 6 bills. They reach the final settlement report, which the Super Admin approves anyway.
+   • Rejoined: what belongs to the earlier service is taken from that service's final settlement, never from the salary after rejoining.
    • Only a changed CESC amount needs approval: the Super Admin types it with a reason (meta/otAdj.man["m|sid"]); the difference is not recovered.
    • A processed month (locked, or paid) is never touched: what was not cut there goes to the next open month, for a leaver to the final settlement.
      The cut of a processed month is read from its posted salary entry; meta/otAdj.ap holds the cuts written in with the password. */
@@ -66,15 +67,19 @@ const sum=q=>r2(q.reduce((t,i)=>t+i.left,0));
 function take(q,a){const out=q.map(i=>({...i,due:i.left,t:0}));const all=Math.abs(sum(q)-a)<0.5;let r=a;out.forEach(i=>{if(all)i.t=i.left;else if(i.left>0){i.t=r2(Math.max(0,Math.min(i.left,r)));r=r2(r-i.t)}});const rest=all?[]:out.map(i=>({...i,left:r2(i.left-i.t)})).filter(i=>Math.abs(i.left)>=0.005);if(!all&&r>0.5)rest.push({k:"x",why:"Cut earlier, no longer due",amt:-r,left:-r});return {out,rest}}
 let inPlan=false;
 J.otPlan=s=>{const h=C0();if(h.plan.has(s.id))return h.plan.get(s.id);if(inPlan)return [];inPlan=true;let out=[];try{out=plan(s)}finally{inPlan=false}C0().plan.set(s.id,out);return out};
-function plan(s){const out=[],B=berrDue(s.id),C=cesqDue(s),ex=lastExit(s);posted("","");const was=[...C0().post.keys(),...Object.keys(AP())].some(k=>k.endsWith("|"+s.id));
-  if(!was&&!Object.keys(B).length&&!Object.keys(C).length&&!(ex&&(J.perksYear(s,ex).tot||J.qtrEstimate(s,ex).amt)))return out;
-  const last=J.H?.lastClosedMonth?.()||curM();const end=curM()>last?curM():last;const exM=ex.slice(0,7),to=exM>end&&exM<=addM(end,3)?exM:end;/* a leaving day already recorded: its month shows before it begins */
+/* last days of earlier services inside these books, when the person rejoined in a later month */
+const oldExits=s=>{const S=stints(s);return S.slice(0,-1).filter((x,i)=>x.exit&&x.exit.slice(0,7)>=FROM()&&(S[i+1].join||"").slice(0,7)>x.exit.slice(0,7)).map(x=>x.exit)};
+/* the service the final settlement report is about: the last one that ended (js/fset.js) */
+const setEx=s=>stints(s).filter(x=>x.exit).at(-1)?.exit||"";
+function plan(s){const out=[],OX=oldExits(s),B=berrDue(s.id),C=cesqDue(s),ex0=lastExit(s);posted("","");const was=[...C0().post.keys(),...Object.keys(AP())].some(k=>k.endsWith("|"+s.id));
+  if(!was&&!Object.keys(B).length&&!Object.keys(C).length&&![ex0,...OX].some(ex=>ex&&(J.perksYear(s,ex).tot||J.qtrEstimate(s,ex).amt)))return out;
+  const last=J.H?.lastClosedMonth?.()||curM();const end=curM()>last?curM():last;const exM=ex0.slice(0,7),to=exM>end&&exM<=addM(end,3)?exM:end;/* a leaving day already recorded: its month shows before it begins */
   let qb=[],qc=[];for(let m=FROM();m<=to;m=addM(m,1)){if(m>end&&m!==exM)continue;qb.push(...(B[m]||[]));qc.push(...(C[m]||[]));if(!inSvc(s,m))continue;
-    const exitHere=!!ex&&exM===m,A=AP()[m+"|"+s.id],M=MAN()[m+"|"+s.id]||{},done=exitHere&&!!J.get("meta","finalSet")?.items?.[s.id+"|"+ex],fz=done||frozen(m,s.id);
+    const ex=OX.find(x=>x.slice(0,7)===m)||ex0,exitHere=!!ex&&ex.slice(0,7)===m,A=AP()[m+"|"+s.id],M=MAN()[m+"|"+s.id]||{},done=exitHere&&!!J.get("meta","finalSet")?.items?.[s.id+"|"+ex],fz=done||frozen(m,s.id);
     const W=M.cesq!=null?r2((+M.auto||0)-(+M.cesq)):0;/* part given up (or added) when the amount was changed */const tb=sum(qb),tc=sum(qc),perk=exitHere?J.perksYear(s,ex).tot:0,E=exitHere?J.qtrEstimate(s,ex):{amt:0},qe=M.qtr!=null&&exitHere?+M.qtr:E.amt;let c,rem=null,ot=0;
     if(fz){const a=A?.applied?A:posted(m,s.id)||ZERO();c={berr:+a.berr||0,cesq:+a.cesq||0,perk:+a.perk||0,qtr:+a.qtr||0};if(exitHere&&!done)rem={berr:r2(tb-c.berr),cesq:r2(tc-W-c.cesq),perk:r2(perk-c.perk),qtr:r2(qe-c.qtr)}}
     else{try{ot=Math.max(0,+J.payCalc(s,m,J.get("payroll",m)?.ov?.[s.id]||{}).finalOT||0)}catch(e){ot=0}c={berr:r2(exitHere||tb<0?tb:Math.min(tb,ot)),cesq:r2(tc-W),perk:r2(perk),qtr:r2(qe)}}
-    const X=take(qb,c.berr),Y=take(qc,r2(c.cesq+(Math.abs(c.cesq)<.005&&fz?0:W))),nw=!!(B[m]||C[m]);qb=X.rest;qc=Y.rest;if(W)for(let i=Y.out.length-1,w=W;i>=0&&Math.abs(w)>.004;i--){const d=w>0?Math.min(w,Y.out[i].t):w;Y.out[i].t=r2(Y.out[i].t-d);w=r2(w-d)}if(done){qb=[];qc=[]}
+    const X=take(qb,c.berr),Y=take(qc,r2(c.cesq+(Math.abs(c.cesq)<.005&&fz?0:W))),nw=!!(B[m]||C[m]);qb=X.rest;qc=Y.rest;if(W)for(let i=Y.out.length-1,w=W;i>=0&&Math.abs(w)>.004;i--){const d=w>0?Math.min(w,Y.out[i].t):w;Y.out[i].t=r2(Y.out[i].t-d);w=r2(w-d)}if(done||rem){qb=[];qc=[]}/* belongs to that settlement, not to a later service */
     if(nw||tb||tc||perk||qe||Object.values(c).some(v=>Math.abs(v)>=.5))out.push({m,...c,ot:r2(ot),fz,done,nw,tb,tc,rem,exit:exitHere?ex:"",E,M,bi:X.out,ci:Y.out,cfb:rem?0:sum(qb),cfc:rem?0:sum(qc)})}
   return out}
 // ---------- payroll hook ----------
@@ -134,15 +139,15 @@ J.act("perkDel",async el=>{const p=P().find(x=>x.id===el.dataset.x);if(!SA()||!p
 const holders=()=>J.staffList(true).map(s=>{const ex=lastExit(s),y=J.perksYear(s,ex||today());return {s,ex,y}}).filter(x=>x.y.tot&&(!x.ex||x.ex>=FROM()+"-01"));
 function backTable(){const R=holders();if(!R.length)return "";return `<section class="panel"><h2>Perks By Staff</h2><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Staff</th><th>Joined</th><th>Service Year Ends</th><th>Items</th><th class="num">Value ₹</th><th>Last Day</th><th class="num">To Take Back ₹</th><th>Status</th></tr></thead><tbody>${R.map(({s,ex,y})=>{const back=ex&&ex<y.en,m=ex.slice(0,7),a=AP()[m+"|"+s.id];return `<tr><td>${esc(sName(s))}</td><td>${fmtDate(stints(s).at(-1)?.join||y.st)}</td><td>${fmtDate(y.en)}</td><td>${y.list.map(p=>esc(p.item)).join(", ")}</td><td class="num">${inr.format(y.tot)}</td><td>${ex?fmtDate(ex):""}</td><td class="num dr">${back?inr.format(y.tot):""}</td><td>${!back?'<span class="hint">Nothing to take back while in service</span>':`<button class="btn small" data-go="staff" data-tab="fset">In Final Settlement</button>`}</td></tr>`}).join("")}</tbody></table></div></section>`}
 /* for the final settlement: what the processed exit month did not cut yet, and writing it in with an already checked password */
-const exitRow=s=>J.otPlan(s).find(x=>x.exit&&x.rem&&Object.values(x.rem).some(v=>Math.abs(v)>=.5));
+const exitRow=s=>J.otPlan(s).find(x=>x.exit&&x.exit===setEx(s)&&x.rem&&Object.values(x.rem).some(v=>Math.abs(v)>=.5));
 J.otPending=sid=>{const s=J.get("accounts",sid),x=s&&exitRow(s);return x?[{...x,...x.rem}]:[]};
 const unlockDb=async(ms,proof)=>{const dbl=arr(J.get("meta","attLock")?.dbl);for(const m of ms)if(dbl.includes(m))await J.fdb().collection("dbunlock").doc(m).set({proof,until:Date.now()+29*60000,by:J.S.me?.name||J.S.me?.email||""})};
 const writeAp=async(m,sid,v,t)=>{const cur=J.get("meta","otAdj")||{id:"otAdj"},by=J.S.me?.name||J.S.me?.email||"";await saveMeta({...cur,id:"otAdj",ap:{...(cur.ap||{}),[m+"|"+sid]:{...v,by,at:Date.now(),applied:true}},log:[...arr(cur.log),{at:Date.now(),by,t}].slice(-200)})};
-J.otApply=async(sid,proof)=>{const s=J.get("accounts",sid),x=J.otPlan(s).find(x=>x.exit);if(!x||x.done)return 0;const v={exit:x.exit};for(const k in ZERO())v[k]=r2(x[k]+(x.rem?.[k]||0));await writeAp(x.m,sid,v,"final settlement of "+s.name);
+J.otApply=async(sid,proof)=>{const s=J.get("accounts",sid),x=J.otPlan(s).find(x=>x.exit&&x.exit===setEx(s));if(!x||x.done)return 0;const v={exit:x.exit};for(const k in ZERO())v[k]=r2(x[k]+(x.rem?.[k]||0));await writeAp(x.m,sid,v,"final settlement of "+s.name);
   if(!x.rem||!exitRowHas(x))return 0;await unlockDb([x.m],proof);const r=await J.H.syncMonth(x.m,"final settlement of "+s.name);return (r?.main||0)+(r?.adj||0)};
 const exitRowHas=x=>Object.values(x.rem||{}).some(v=>Math.abs(v)>=.005);
 // ---------- UI: Payroll → OT adjustments (Super Admin) ----------
-function rowsAll(){const R=[];for(const s of J.staffList(true))for(const x of J.otPlan(s))if(!x.fz||x.exit||canTake({s,x})||["berr","cesq","perk","qtr"].some(k=>Math.abs(x[k])>=.5))R.push({s,x});
+function rowsAll(){const R=[];for(const s of J.staffList(true))for(const x of J.otPlan(s))if(!x.fz||x.exit&&!(x.done&&x.exit!==lastExit(s))||canTake({s,x})||["berr","cesq","perk","qtr"].some(k=>Math.abs(x[k])>=.5))R.push({s,x});
   return R.sort((p,q)=>q.x.m.localeCompare(p.x.m)||String(p.s.code||"").localeCompare(String(q.s.code||"")))}
 /* the last finished month, processed but not paid: its open amounts can still be taken there with the password */
 const canTake=r=>{const x=r.x;return x.fz&&!x.exit&&x.m===J.H.lastClosedMonth()&&!paidFor(x.m,r.s.id)&&Math.abs(x.cfb+x.cfc)>=.5};
@@ -160,7 +165,7 @@ function vOtAdj(){if(!SA())return `<div class="panel pb muted">Super Admin only.
   <section class="panel"><div class="tbl-wrap"><table class="sheet"><thead><tr><th>Month</th><th>Staff</th><th>For</th><th>Bill And Reason</th><th class="num">Due ₹</th><th class="num">Cut ₹</th><th class="num">Carried ₹</th><th>Status</th></tr></thead><tbody>${R.map(rows).join("")||'<tr><td colspan="8" class="muted">Nothing to adjust.</td></tr>'}</tbody></table></div></section>`}
 J.act("otF",el=>{J.S.ui.otadjSid=el.value;J.render()});
 /* the only approval: a CESC amount different from the automatic one */
-J.act("otChange",el=>{if(!SA())return toast("Super Admin only");if(J.readOnly?.())return toast("View only");const [sid,m0]=el.dataset.x.split("|"),s=J.get("accounts",sid),x=s&&J.otPlan(s).find(x=>m0?x.m===m0:x.exit);if(!x||x.done||(x.fz&&!x.rem))return toast("No open CESC amount for this person");const k=x.m+"|"+sid,M=x.M,est=x.exit&&x.E.amt;
+J.act("otChange",el=>{if(!SA())return toast("Super Admin only");if(J.readOnly?.())return toast("View only");const [sid,m0]=el.dataset.x.split("|"),s=J.get("accounts",sid),x=s&&J.otPlan(s).find(x=>m0?x.m===m0:x.exit&&x.exit===setEx(s));if(!x||x.done||(x.fz&&!x.rem))return toast("No open CESC amount for this person");const k=x.m+"|"+sid,M=x.M,est=x.exit&&x.E.amt;
   J.drawer({title:"Change CESC Amount · "+s.name+" · "+J.monthLabel(x.m),submit:"Approve Change",body:`<div class="form">${J.fld("Bill share ₹ (automatic "+inr.format(x.tc)+")",`<input type="number" name="cesq" step="any" min="0" value="${M.cesq??""}" placeholder="${inr.format(x.tc)}">`)}${est?J.fld("Bill not raised ₹ (automatic "+inr.format(x.E.amt)+")",`<input type="number" name="qtr" step="any" min="0" value="${M.qtr??""}" placeholder="${inr.format(x.E.amt)}">`):""}${J.fld("Reason",`<input name="why" maxlength="120" value="${esc(M.why||"")}">`)}</div><p class="hint">Blank = automatic. The difference is not recovered later.</p>`,
    onSubmit:async fd=>{const v={};for(const q of ["cesq","qtr"])if(fd[q]!==undefined&&fd[q]!==""){if(!(+fd[q]>=0))return "Enter a proper amount.";v[q]=r2(+fd[q])}if(v.cesq!=null)v.auto=x.tc;const any=Object.keys(v).length;if(any&&!String(fd.why||"").trim())return "Write the reason.";const cur=J.get("meta","otAdj")||{id:"otAdj"},by=J.S.me?.name||J.S.me?.email||"",man={...(cur.man||{})};if(any)man[k]={...v,why:fd.why.trim(),by,at:Date.now()};else delete man[k];
      await saveMeta({...cur,id:"otAdj",man,log:[...arr(cur.log),{at:Date.now(),by,t:(any?"CESC amount changed":"CESC amount back to automatic")+" · "+s.name+" · "+x.m+(any?" · "+["cesq","qtr"].filter(q=>v[q]!=null).map(q=>"₹"+inr.format(v[q])).join(" + ")+" · "+fd.why.trim():"")}].slice(-200)});if(x.m<=J.H.lastClosedMonth()&&!x.fz)J.H.syncSoon("CESC amount changed for "+s.name);toast(any?"Change approved":"Back to automatic");setTimeout(()=>J.render(),60)}})});
