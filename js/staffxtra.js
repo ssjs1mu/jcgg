@@ -68,7 +68,7 @@ function take(q,a){const out=q.map(i=>({...i,due:i.left,t:0}));const all=Math.ab
 let inPlan=false;
 J.otPlan=s=>{const h=C0();if(h.plan.has(s.id))return h.plan.get(s.id);if(inPlan)return [];inPlan=true;let out=[];try{out=plan(s)}finally{inPlan=false}C0().plan.set(s.id,out);return out};
 /* last days of earlier services inside these books, when the person rejoined in a later month */
-const oldExits=s=>{const S=stints(s);return S.slice(0,-1).filter((x,i)=>x.exit&&x.exit.slice(0,7)>=FROM()&&(S[i+1].join||"").slice(0,7)>x.exit.slice(0,7)).map(x=>x.exit)};
+const oldExits=s=>{const S=stints(s);return S.slice(0,-1).filter((x,i)=>x.exit&&x.exit.slice(0,7)>=(J.settings().startMonth||FROM())&&(S[i+1].join||"").slice(0,7)>x.exit.slice(0,7)).map(x=>x.exit)};
 /* the service the final settlement report is about: the last one that ended (js/fset.js) */
 const setEx=s=>stints(s).filter(x=>x.exit).at(-1)?.exit||"";
 function plan(s){const out=[],OX=oldExits(s),B=berrDue(s.id),C=cesqDue(s),ex0=lastExit(s);posted("","");const was=[...C0().post.keys(),...Object.keys(AP())].some(k=>k.endsWith("|"+s.id));
