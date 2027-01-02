@@ -74,7 +74,8 @@ J.ownUpiBank=(txt,vpa,target)=>{const k=String(vpa||"").toLowerCase();if(!k)retu
   const seen=String(txt||"").split("/").map(x=>(x.trim().match(/^([A-Z]{4})(?:0[A-Z0-9]{6})?$/)||[])[1]).filter(c=>codes.has(c));return own&&seen.length&&!seen.includes(own)?null:L[0].id};
 J.xferTwin=(acc,side,amt,date,impId,skip,txt)=>J.all("vouchers").map(v=>({v,x:xfer(v)})).filter(({v,x})=>x&&(!skip||!skip.has(v.id))&&!J.lineTaken(v,acc,date,txt)&&(!impId||v.imp!==impId)&&(side==="out"?x.from:x.to)===acc&&Math.abs(x.amt-amt)<0.01&&days(v.date,date)<=5)
   .sort((a,b)=>days(a.v.date,date)-days(b.v.date,date))[0]?.v||null;
-J.findDups=()=>{const vs=J.all("vouchers");const imp=vs.filter(v=>v.imp);const out={twice:[],pairs:[],xfer:[]};
+/* an entry marked unmatched was ruled a separate payment (by the owner or by Undo): it is never paired again */
+J.findDups=()=>{const vs=J.all("vouchers").filter(v=>!v.unmatched);const imp=vs.filter(v=>v.imp);const out={twice:[],pairs:[],xfer:[]};
   {const T=vs.map(v=>({v,x:xfer(v)})).filter(t=>t.x).sort((a,b)=>(a.v.imp?1:0)-(b.v.imp?1:0)||(a.v.createdAt||0)-(b.v.createdAt||0)||String(a.v.no).localeCompare(String(b.v.no)));const u=new Set();
    for(let i=0;i<T.length;i++){if(u.has(i))continue;for(let j=i+1;j<T.length;j++){if(u.has(j))continue;const a=T[i],b=T[j];
      if(a.x.from===b.x.from&&a.x.to===b.x.to&&Math.abs(a.x.amt-b.x.amt)<0.01&&days(a.v.date,b.v.date)<=3&&((a.v.imp||"")!==(b.v.imp||""))){u.add(i);u.add(j);out.xfer.push({keep:a.v,extra:b.v,from:a.x.from,to:a.x.to,amt:a.x.amt});break}}}}

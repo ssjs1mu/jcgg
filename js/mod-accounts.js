@@ -101,7 +101,7 @@ J.postVoucher=async spec=>{
   if(!lines.length)throw new Error("Nothing to post.");
   const old=spec.id?J.get("vouchers",spec.id):null;
   const rec={...(spec.rec||{})};if(old?.rec)for(const [a,d] of Object.entries(old.rec))if(d&&lines.some(l=>l.a===a))rec[a]=d;
-  const v={id:spec.id||spec.newId||uid(),no:nextNo(spec.type,spec.date,old?.no),type:spec.type,date:spec.date,m:spec.date.slice(0,7),lines,party:spec.party||"",narr:spec.narr||"",ref:spec.ref||"",f:spec.f||{},rec,gst:spec.gst||null,src:spec.src||null,imp:spec.imp||old?.imp||"",...(spec.bank||old?.bank?{bank:spec.bank||old.bank}:{}),...(old?.docs?{docs:old.docs,docsAt:old.docsAt||0}:{}),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+  const v={id:spec.id||spec.newId||uid(),no:nextNo(spec.type,spec.date,old?.no),type:spec.type,date:spec.date,m:spec.date.slice(0,7),lines,party:spec.party||"",narr:spec.narr||"",ref:spec.ref||"",f:spec.f||{},rec,gst:spec.gst||null,src:spec.src||null,imp:spec.imp||old?.imp||"",...(spec.bank||old?.bank?{bank:spec.bank||old.bank}:{}),...(old?.docs?{docs:old.docs,docsAt:old.docsAt||0}:{}),...(old?.unmatched?{unmatched:old.unmatched}:{}),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
   await J.store.put("vouchers",v);S.c.vouchers.set(v.id,v);return v};
 // every staff member has a salary ledger (the staff account) plus separate Advance and Loan ledgers
 J.staffSubAcc=async(sid,k)=>{const id=k+"-"+sid;const s=J.get("accounts",sid);const cur=J.get("accounts",id);const name=(k==="adv"?"Advance — ":"Loan — ")+(s?.name||sid);const want={id,name,kind:k==="adv"?"staffadv":"staffloan",opening:cur?.opening||0,active:s?.active!==false,staff:sid,code:s?.code||""};

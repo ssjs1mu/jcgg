@@ -127,7 +127,7 @@ function markDups(recs){const used=new Set();for(const r of recs){if(r.err.lengt
     .filter(({v,s})=>s&&s.acc!==r.target&&J.get("accounts",s.acc)?.kind==="bank"&&s.side===(r.out?"in":"out")&&Math.abs(s.amt-amt)<0.005&&s.others.every(a=>J.get("accounts",a)?.kind==="suspense"))
     .sort((a,b)=>Math.abs(daysBetween(a.v.date,r.d))-Math.abs(daysBetween(b.v.date,r.d)))[0];
   if(pv){used.add(pv.v.id);r.pairV=pv.v.id;r.dup=pv.v.no;r.pairFrom=J.accName(pv.s.acc);if(r.inc===undefined)r.inc=true;continue}
-  const mv=J.all("vouchers").filter(v=>!v.imp&&!v.bank?.from&&!used.has(v.id)&&Math.abs(daysBetween(v.date,r.d))<=5).map(v=>({v,s:J.bankShape?.(v.lines)}))
+  const mv=J.all("vouchers").filter(v=>!v.imp&&!v.unmatched&&!v.bank?.from&&!used.has(v.id)&&Math.abs(daysBetween(v.date,r.d))<=5).map(v=>({v,s:J.bankShape?.(v.lines)}))
     .find(({v,s})=>s&&s.acc!==r.target&&J.get("accounts",s.acc)?.kind==="cash"&&s.side===(r.out?"out":"in")&&Math.abs(s.amt-amt)<0.005&&who(v));
   if(mv){used.add(mv.v.id);r.relink=mv.v.id;r.dup=mv.v.no;r.relinkFrom=J.accName(mv.s.acc);if(r.inc===undefined)r.inc=true;continue}
   if(r.inc===undefined)r.inc=true}}

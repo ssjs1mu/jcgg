@@ -9,7 +9,7 @@
      alias, UPI name or UPI id), and that party owes or is owed at least that amount → posted to the party ledger; the
      ledger clears its oldest open bills first (FIFO), so Bills & dues shows them paid.
    - Every automatic change is logged with a copy of the entries as they were (meta amlog-*, kept 60 days) and can be
-     undone from Weekly reconcile. */
+     undone from Weekly reconcile. An undone match is not applied again (the entries carry "unmatched"). */
 (()=>{
 const J=window.J,{esc,inr,fmtDate,toast}=J;
 const arr=x=>Array.isArray(x)?x:[];
@@ -26,7 +26,7 @@ const frozen=v=>{try{return J.lock?.on?.()&&!J.lock.open()&&J.lock.isFrozen(v)}c
 function partyRule(used){const P=[];const shape=J.bankShape;if(!shape)return P;
   const parties=J.all("accounts").filter(a=>(a.kind==="vendor"||a.kind==="customer")&&a.active!==false).map(a=>({a,k:keys(a)})).filter(x=>x.k.length);
   if(!parties.length)return P;
-  for(const v of J.all("vouchers")){if(!v.imp||used.has(v.id))continue;const s=shape(v.lines);if(!s||s.others.length!==1||kind(s.others[0])!=="suspense")continue;
+  for(const v of J.all("vouchers")){if(!v.imp||v.unmatched||used.has(v.id))continue;const s=shape(v.lines);if(!s||s.others.length!==1||kind(s.others[0])!=="suspense")continue;
     if(!["bank","card","wallet"].includes(kind(s.acc)))continue;const t=txt(v);if(!t)continue;
     const hit=parties.filter(p=>p.k.some(w=>t.includes(w)));if(hit.length!==1)continue;const p=hit[0].a;
     const bal=r2(J.balanceOf?.(p.id)||0);
@@ -47,7 +47,8 @@ async function writeLog(items){if(!items.length)return;const id="amlog-"+Date.no
   try{await J.store.put("meta",d);J.S.c.meta.set(id,d)}catch(e){console.warn("amlog",e)}
   const old=LOGS().filter(m=>Date.now()-(m.at||0)>60*864e5);for(const m of old){try{await J.store.del("meta",m.id)}catch(e){}}}
 J.amUndo=async(logId,i)=>{const L=J.get("meta",logId);const it=L?.items?.[i];if(!it||it.undone)return;
-  for(const v of arr(it.before)){await J.store.put("vouchers",v);try{J.S.c.vouchers.set(v.id,v)}catch(e){}}
+  /* marked as separate, so the next automatic run does not join them again */
+  for(const b of arr(it.before)){const v={...b,unmatched:{at:Date.now(),why:"Auto-match undone",by:J.S.me?.email||""}};await J.store.put("vouchers",v);try{J.S.c.vouchers.set(v.id,v)}catch(e){}}
   const items=L.items.map((x,j)=>j===i?{...x,undone:Date.now()}:x);const d={...L,items};await J.store.put("meta",d);J.S.c.meta.set(L.id,d)};
 
 /* ---- the automatic run ---- */

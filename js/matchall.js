@@ -15,7 +15,7 @@ const texts=v=>[v.narr,v.ref,v.bank?.narr,v.bank?.ref,...arr(v.lines).map(l=>l.n
 const toks=v=>[...new Set(texts(v).match(/\d{12,16}/g)||[])];
 const rec=(a,b)=>({...(a||{}),...(b||{})});
 async function put(v,over){const m={...v,...over};await J.postVoucher({id:m.id,type:m.type,date:m.date,lines:m.lines,party:m.party,narr:m.narr,ref:m.ref,f:m.f,rec:m.rec,gst:m.gst,src:m.src,imp:m.imp,bank:m.bank})}
-J.matchAllPlan=()=>{const P=[];const used=new Set();const V=J.all("vouchers");
+J.matchAllPlan=()=>{const P=[];const used=new Set();const V=J.all("vouchers").filter(v=>!v.unmatched);
   const add=(o)=>{P.push(o);for(const id of o.ids)used.add(id)};
   // 1. same UTR in two entries
   const by={};for(const v of V){if(!arr(v.lines).some(l=>kind(l.a)==="bank"))continue;for(const t of toks(v))(by[t]??=[]).push(v)}
