@@ -2,7 +2,7 @@
    balance in the bank statement / passbook / card app: if it agrees with the books the ledger is marked “tallied” on that date (even
    when there are no recent transactions). The mark turns amber as soon as any later entry changes the balance, so a stale tick never
    misleads. Kept in meta/tally; nothing is posted.
-   Beside it: "⬇ Statement" opens the bank's own site in a new tab to download the statement, "⬆" opens the upload for that account. */
+   Beside it: "⬇ Stmt" (under the date) opens the bank's own site in a new tab to download the statement, "⬆" opens the upload for that account. */
 (()=>{
 const J=window.J,{esc,fmtDate,today,fld}=J;
 const r2=x=>Math.round(x*100)/100;
@@ -22,7 +22,7 @@ const SITES=[[/kotak/i,"https://netbanking.kotak.bank.in/knb2/"],[/hdfc/i,"https
 const okUrl=u=>/^https:\/\/[^\s"'<>]+$/i.test(String(u||""));
 J.stmtUrl=a=>okUrl(a?.stmtUrl)?a.stmtUrl:["bank","card"].includes(a?.kind)?(/\bsbi\b/i.test(a.name||"")?(a.kind==="card"?"https://www.sbicard.com/":"https://sbi.bank.in/"):(SITES.find(([re])=>re.test((a.name||"")+" "+(a.bankName||"")))||[])[1]||""):"";
 J.stmtCell=a=>{const u=J.stmtUrl(a);const last=a.stmt?.to?" Last statement uploaded: to "+fmtDate(a.stmt.to)+".":"";
-  return (u?`<a class="linkbtn" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open the bank site to download the statement.${esc(last)}">⬇ Statement</a>`:"")+(["bank","card"].includes(a.kind)?` <button type="button" class="linkbtn" data-a="uploadStmt" data-x="${esc(a.id)}" title="Upload the downloaded statement" aria-label="Upload Statement">⬆ Upload</button>`:"")};
+  return !["bank","card"].includes(a.kind)&&!u?"":`<div>`+(u?`<a class="linkbtn" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open the bank site to download the statement.${esc(last)}">⬇ Stmt</a>`:"")+(["bank","card"].includes(a.kind)?` <button type="button" class="linkbtn" data-a="uploadStmt" data-x="${esc(a.id)}" title="Upload the downloaded statement" aria-label="Upload Statement">⬆</button>`:"")+"</div>"};
 J.act("tallyOpen",el=>{const id=el.dataset.x;const a=J.get("accounts",id);if(!a)return;const bal=r2(J.balanceOf(id));const r=all()[id];
   J.drawer({title:"Tally · "+a.name,submit:"Mark tallied",body:`<p class="hint" style="margin-top:0">Books balance now: <b>${J.bal(bal)}</b>. Enter the balance shown by the ${a.kind==="card"?"card statement / app":a.kind==="wallet"?"wallet":"bank statement or passbook"} for the date you checked. If both agree the ledger is marked tallied.</p>
    <div class="form">${fld("Tallied on",`<input type="date" name="on" value="${esc(today())}" max="${esc(today())}">`)}${fld("Balance per statement ₹ (positive = Dr, enter a card or overdrawn balance as negative)",`<input type="number" step="any" name="sb" inputmode="decimal" value="${bal}">`)}${fld("Note (optional)",`<input name="note" placeholder="e.g. Passbook updated, statement to 15 Nov" value="${esc(r?.note||"")}">`)}${fld("Statement link (https, optional)",`<input name="url" inputmode="url" value="${esc(a.stmtUrl||"")}" placeholder="${esc(J.stmtUrl(a)||"https://")}">`)}</div>
